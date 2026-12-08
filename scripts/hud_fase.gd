@@ -1,0 +1,248 @@
+class_name HudFase
+extends CanvasLayer
+## =============================================================================
+##  Interface das fases: escudo, turbo, bombas, laser, pontos, progresso,
+##  barra do chefe, avisos, alerta gravitacional e vinhetas de dano.
+## =============================================================================
+
+var fase: FaseBase
+
+var _escudo: ProgressBar
+var _turbo: ProgressBar
+var _info: Label
+var _estab: Label
+var _pontos: Label
+var _abates: Label
+var _nome_fase: Label
+var _progresso: ProgressBar
+var _caixa_chefe: VBoxContainer
+var _barra_chefe: ProgressBar
+var _nome_chefe: Label
+var _titulo: Label
+var _subtitulo: Label
+var _aviso: Label
+var _curto: Label
+var _gravidade: Label
+var _dicas: Label
+var _vinheta_dano: ColorRect
+var _vinheta_grav: ColorRect
+var _mat_dano: ShaderMaterial
+var _mat_grav: ShaderMaterial
+var _dano := 0.0
+var _t := 0.0
+var _pontos_exibidos := 0.0
+var _painel_msg: PanelContainer
+var _lbl_msg: Label
+var _msg_t := 0.0
+var _msg_dur := 0.0
+
+
+func _ready() -> void:
+	layer = 10
+	var raiz := Control.new()
+	UI.tela_cheia(raiz)
+	raiz.theme = UI.tema()
+	add_child(raiz)
+	# vinhetas
+	_mat_dano = Shaders.material("vinheta", {"cor": Color(1.0, 0.08, 0.05), "intensidade": 0.0})
+	_vinheta_dano = ColorRect.new()
+	UI.tela_cheia(_vinheta_dano)
+	_vinheta_dano.material = _mat_dano
+	raiz.add_child(_vinheta_dano)
+	_mat_grav = Shaders.material("vinheta", {"cor": Color(0.55, 0.2, 1.0), "intensidade": 0.0})
+	_vinheta_grav = ColorRect.new()
+	UI.tela_cheia(_vinheta_grav)
+	_vinheta_grav.material = _mat_grav
+	raiz.add_child(_vinheta_grav)
+	# canto superior esquerdo
+	var esq := VBoxContainer.new()
+	esq.position = Vector2(28, 22)
+	esq.add_theme_constant_override("separation", 4)
+	raiz.add_child(esq)
+	esq.add_child(UI.rotulo("ESCUDO", 16, UI.COR_PRIMARIA, 3))
+	_escudo = UI.barra(UI.COR_PRIMARIA, 300, 18)
+	esq.add_child(_escudo)
+	esq.add_child(UI.rotulo("TURBO", 14, UI.COR_DESTAQUE, 3))
+	_turbo = UI.barra(UI.COR_DESTAQUE, 220, 8)
+	esq.add_child(_turbo)
+	_info = UI.rotulo("", 18, UI.COR_TEXTO, 4)
+	esq.add_child(_info)
+	_estab = UI.rotulo("", 18, Color(0.8, 0.6, 1.0), 4)
+	esq.add_child(_estab)
+	# canto superior direito
+	var dir := VBoxContainer.new()
+	dir.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	dir.position = Vector2(-330, 20)
+	dir.custom_minimum_size = Vector2(300, 0)
+	raiz.add_child(dir)
+	_pontos = UI.rotulo("0", 34, Color.WHITE, 6)
+	_pontos.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	dir.add_child(_pontos)
+	_abates = UI.rotulo("", 16, UI.COR_APAGADA, 3)
+	_abates.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	dir.add_child(_abates)
+	# topo central: progresso / chefe
+	var topo := VBoxContainer.new()
+	topo.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	topo.position = Vector2(-260, 18)
+	topo.custom_minimum_size = Vector2(520, 0)
+	topo.alignment = BoxContainer.ALIGNMENT_BEGIN
+	raiz.add_child(topo)
+	_nome_fase = UI.rotulo("", 16, UI.COR_APAGADA, 3)
+	_nome_fase.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	topo.add_child(_nome_fase)
+	_progresso = UI.barra(Color(0.4, 0.8, 1.0, 0.8), 520, 6)
+	topo.add_child(_progresso)
+	_caixa_chefe = VBoxContainer.new()
+	_caixa_chefe.visible = false
+	topo.add_child(_caixa_chefe)
+	_nome_chefe = UI.rotulo("", 22, UI.COR_PERIGO, 5)
+	_nome_chefe.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_caixa_chefe.add_child(_nome_chefe)
+	_barra_chefe = UI.barra(UI.COR_PERIGO, 520, 16)
+	_caixa_chefe.add_child(_barra_chefe)
+	# centro: títulos e avisos
+	var centro := VBoxContainer.new()
+	centro.set_anchors_preset(Control.PRESET_CENTER)
+	centro.position = Vector2(-500, -190)
+	centro.custom_minimum_size = Vector2(1000, 0)
+	centro.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	raiz.add_child(centro)
+	_titulo = UI.rotulo("", 64, Color.WHITE, 10)
+	_titulo.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_titulo.modulate.a = 0.0
+	centro.add_child(_titulo)
+	_subtitulo = UI.rotulo("", 26, UI.COR_PRIMARIA, 5)
+	_subtitulo.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_subtitulo.modulate.a = 0.0
+	centro.add_child(_subtitulo)
+	_aviso = UI.rotulo("", 34, UI.COR_DESTAQUE, 7)
+	_aviso.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_aviso.modulate.a = 0.0
+	centro.add_child(_aviso)
+	_curto = UI.rotulo("", 22, UI.COR_SUCESSO, 5)
+	_curto.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_curto.modulate.a = 0.0
+	centro.add_child(_curto)
+	_gravidade = UI.rotulo("!! ANOMALIA GRAVITACIONAL !!", 30, Color(0.85, 0.6, 1.0), 7)
+	_gravidade.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	_gravidade.position = Vector2(-300, -170)
+	_gravidade.custom_minimum_size = Vector2(600, 0)
+	_gravidade.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_gravidade.visible = false
+	raiz.add_child(_gravidade)
+	_dicas = UI.rotulo("Mover: WASD / analógico   Atirar: Espaço / A   Bomba: B   Giro: Q / E (LB / RB)   Turbo: Shift (RT)   Freio: Ctrl (LT)   Pausa: Esc / Start", 16, UI.COR_APAGADA, 3)
+	_dicas.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	_dicas.position = Vector2(-700, -40)
+	_dicas.custom_minimum_size = Vector2(1400, 0)
+	_dicas.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	raiz.add_child(_dicas)
+	_nome_fase.text = "%s — %s" % [str(fase.dados["nome"]).to_upper(), str(fase.dados["subtitulo"])]
+	# transmissão (história / missão)
+	_painel_msg = PanelContainer.new()
+	_painel_msg.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	_painel_msg.position = Vector2(28, -330)
+	_painel_msg.custom_minimum_size = Vector2(600, 0)
+	_painel_msg.visible = false
+	_painel_msg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	raiz.add_child(_painel_msg)
+	var m := MarginContainer.new()
+	for lado in ["left", "right", "top", "bottom"]:
+		m.add_theme_constant_override("margin_" + lado, 14)
+	_painel_msg.add_child(m)
+	_lbl_msg = UI.rotulo("", 18, UI.COR_TEXTO, 3)
+	_lbl_msg.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_lbl_msg.custom_minimum_size = Vector2(570, 0)
+	m.add_child(_lbl_msg)
+
+
+func atualizar(delta: float) -> void:
+	_t += delta
+	var j := fase.jogador
+	_escudo.value = j.escudo
+	var cor_escudo := UI.COR_PRIMARIA if j.escudo > 35.0 else UI.COR_PERIGO.lerp(Color.WHITE, 0.5 + 0.5 * sin(_t * 12.0))
+	UI.cor_barra(_escudo, cor_escudo)
+	_turbo.value = j.energia
+	_info.text = "BOMBAS %d     LASER NV %d" % [j.bombas, j.nivel_laser]
+	_pontos_exibidos = move_toward(_pontos_exibidos, float(fase.pontos), maxf(200.0, absf(fase.pontos - _pontos_exibidos) * 6.0) * delta)
+	_pontos.text = "%08d" % int(_pontos_exibidos)
+	if fase.capsulas_criadas > 0 or fase.dados.has("povo"):
+		_abates.text = "ABATES %d   •   RESGATADOS %d" % [fase.abates, fase.resgatados]
+	else:
+		_abates.text = "ABATES %d" % fase.abates
+	if _painel_msg.visible:
+		_msg_t += delta
+		_lbl_msg.visible_characters = int(_msg_t * 55.0)
+		if _msg_t > _msg_dur:
+			_painel_msg.visible = false
+	_progresso.value = clampf(fase.distancia / fase.comprimento, 0.0, 1.0) * 100.0
+	if fase.chefe != null and is_instance_valid(fase.chefe):
+		_barra_chefe.value = fase.chefe.hp_atual() / maxf(fase.chefe.hp_max, 1.0) * 100.0
+	_dicas.modulate.a = clampf(1.0 - (fase._tempo - 14.0) / 2.0, 0.0, 1.0)
+	_dano = maxf(0.0, _dano - delta * 1.8)
+	var baixo := 0.25 + 0.15 * sin(_t * 6.0) if j.escudo <= 30.0 and j.vivo else 0.0
+	_mat_dano.set_shader_parameter("intensidade", maxf(_dano, baixo))
+
+
+func mostrar_titulo(titulo: String, sub: String, duracao: float = 3.0) -> void:
+	_titulo.text = titulo
+	_subtitulo.text = sub
+	for l in [_titulo, _subtitulo]:
+		var tw := (l as Label).create_tween()
+		tw.tween_property(l, "modulate:a", 1.0, 0.5)
+		tw.tween_interval(duracao)
+		tw.tween_property(l, "modulate:a", 0.0, 0.8)
+
+
+func aviso(msg: String, cor: Color = UI.COR_DESTAQUE, duracao: float = 2.5) -> void:
+	_aviso.text = msg
+	_aviso.label_settings.font_color = cor
+	var tw := _aviso.create_tween()
+	_aviso.modulate.a = 0.0
+	tw.tween_property(_aviso, "modulate:a", 1.0, 0.25)
+	tw.tween_interval(duracao)
+	tw.tween_property(_aviso, "modulate:a", 0.0, 0.6)
+
+
+func aviso_curto(msg: String, cor: Color = UI.COR_SUCESSO) -> void:
+	_curto.text = msg
+	_curto.label_settings.font_color = cor
+	_curto.modulate.a = 1.0
+	var tw := _curto.create_tween()
+	tw.tween_interval(1.0)
+	tw.tween_property(_curto, "modulate:a", 0.0, 0.6)
+
+
+## Mensagem de rádio no canto (história, missão, falas).
+func transmissao(titulo: String, texto: String, duracao: float = 12.0) -> void:
+	_lbl_msg.text = titulo + "\n" + texto
+	_lbl_msg.visible_characters = 0
+	_msg_t = 0.0
+	_msg_dur = duracao
+	_painel_msg.visible = true
+	Game.sfx.tocar("alerta", -16.0, 0.0)
+
+
+func flash_dano() -> void:
+	_dano = 1.0
+
+
+func mostrar_chefe(nome: String) -> void:
+	_nome_chefe.text = nome
+	_caixa_chefe.visible = true
+	_progresso.visible = false
+	_nome_fase.visible = false
+
+
+func esconder_chefe() -> void:
+	_caixa_chefe.visible = false
+
+
+func definir_gravidade(intensidade: float, estabilizador: float) -> void:
+	_mat_grav.set_shader_parameter("intensidade", intensidade * (0.7 + 0.3 * sin(_t * 8.0)))
+	_gravidade.visible = intensidade > 0.08
+	if _gravidade.visible:
+		_gravidade.modulate.a = 0.6 + 0.4 * sin(_t * 10.0)
+		var pct := int(intensidade * 100.0)
+		_gravidade.text = "!! ANOMALIA GRAVITACIONAL  %d%% !!" % pct
+	_estab.text = "ESTABILIZADOR GRAVITACIONAL %.0fs" % estabilizador if estabilizador > 0.0 else ""

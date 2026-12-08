@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="40%" r="70%">
+      <stop offset="0" stop-color="#1b2a5a"/><stop offset="1" stop-color="#05060f"/>
+    </radialGradient>
+    <linearGradient id="casco" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#9fb3c8"/>
+    </linearGradient>
+  </defs>
+  <rect width="128" height="128" rx="24" fill="url(#bg)"/>
+  <circle cx="96" cy="30" r="14" fill="#2a7fd4"/><circle cx="92" cy="26" r="5" fill="#7fd0ff" opacity=".6"/>
+  <circle cx="22" cy="24" r="1.6" fill="#fff"/><circle cx="40" cy="98" r="1.2" fill="#fff"/><circle cx="110" cy="80" r="1.4" fill="#fff"/>
+  <path d="M64 14 L76 62 L108 84 L108 92 L74 84 L70 102 L58 102 L54 84 L20 92 L20 84 L52 62 Z" fill="url(#casco)" stroke="#0d1a33" stroke-width="2"/>
+  <path d="M64 30 L70 56 L58 56 Z" fill="#2e8de0"/>
+  <path d="M28 86 L50 80 L50 84 Z M100 86 L78 80 L78 84 Z" fill="#ff7a1a"/>
+  <path d="M58 104 L64 124 L70 104 Z" fill="#5fe3ff"/>
+</svg>

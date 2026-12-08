@@ -1,0 +1,12 @@
+# cache do Godot (regerado ao abrir o projeto)
+.godot/
+*.tmp
+# exportações
+/exportar/
+*.exe
+*.pck
+*.x86_64
+# ferramentas de escultura
+__pycache__/
+ferramentas/esculpir/_cache/
+ferramentas/esculpir/_cache_rapido/

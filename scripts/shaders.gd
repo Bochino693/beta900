@@ -1,0 +1,1279 @@
+class_name Shaders
+## =============================================================================
+##  Biblioteca de shaders do jogo (linguagem de shader do Godot 4).
+##  Tudo em código: Shaders.obter("planeta") devolve um Shader pronto (em cache).
+##  Funciona no Vulkan (Forward+) e no OpenGL (Compatibility).
+## =============================================================================
+
+static var _cache: Dictionary = {}
+
+
+static func obter(nome: String) -> Shader:
+	if _cache.has(nome):
+		return _cache[nome]
+	var codigo := ""
+	match nome:
+		"ceu_espaco":
+			codigo = CEU_ESPACO
+		"ceu_submarino":
+			codigo = CEU_SUBMARINO
+		"ceu_dia":
+			codigo = CEU_DIA
+		"planeta":
+			codigo = PLANETA
+		"nuvens":
+			codigo = NUVENS
+		"atmosfera":
+			codigo = ATMOSFERA
+		"aneis":
+			codigo = ANEIS
+		"estrela":
+			codigo = ESTRELA
+		"corona":
+			codigo = CORONA
+		"terreno":
+			codigo = TERRENO
+		"alga":
+			codigo = ALGA
+		"copa":
+			codigo = COPA
+		"rocha":
+			codigo = ROCHA
+		"coral":
+			codigo = CORAL
+		"superficie_agua":
+			codigo = SUPERFICIE_AGUA
+		"rio":
+			codigo = RIO
+		"raio_luz":
+			codigo = RAIO_LUZ
+		"mira":
+			codigo = MIRA
+		"portal":
+			codigo = PORTAL
+		"escudo":
+			codigo = ESCUDO
+		"bioluminescente":
+			codigo = BIOLUMINESCENTE
+		"nuvem_nebulosa":
+			codigo = NUVEM_NEBULOSA
+		"velocidade":
+			codigo = VELOCIDADE
+		"vinheta":
+			codigo = VINHETA
+		"lente_gravitacional":
+			codigo = LENTE_GRAVITACIONAL
+		"disco_acrecao":
+			codigo = DISCO_ACRECAO
+		"predio":
+			codigo = PREDIO
+		"pele":
+			codigo = PELE
+		"escamas":
+			codigo = ESCAMAS
+		"espuma":
+			codigo = ESPUMA
+		"tecido":
+			codigo = TECIDO
+		"membrana":
+			codigo = MEMBRANA
+		"metal_nobre":
+			codigo = METAL_NOBRE
+		"metal_fundido":
+			codigo = METAL_FUNDIDO
+		_:
+			push_error("Shader desconhecido: " + nome)
+	var s := Shader.new()
+	s.code = codigo.replace("#RUIDO", RUIDO)
+	_cache[nome] = s
+	return s
+
+
+## Cria um ShaderMaterial já com parâmetros.
+static func material(nome: String, params: Dictionary = {}) -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = obter(nome)
+	for k in params:
+		m.set_shader_parameter(k, params[k])
+	return m
+
+
+# -----------------------------------------------------------------------------
+#  Funções de ruído compartilhadas (inseridas onde aparece #RUIDO)
+# -----------------------------------------------------------------------------
+const RUIDO := """
+float hash13(vec3 p3) {
+	p3 = fract(p3 * 0.1031);
+	p3 += dot(p3, p3.zyx + 31.32);
+	return fract((p3.x + p3.y) * p3.z);
+}
+vec3 hash33(vec3 p3) {
+	p3 = fract(p3 * vec3(0.1031, 0.1030, 0.0973));
+	p3 += dot(p3, p3.yxz + 33.33);
+	return fract((p3.xxy + p3.yxx) * p3.zyx);
+}
+float ruido3(vec3 p) {
+	vec3 i = floor(p);
+	vec3 f = fract(p);
+	vec3 u = f * f * (3.0 - 2.0 * f);
+	float a = hash13(i);
+	float b = hash13(i + vec3(1.0, 0.0, 0.0));
+	float c = hash13(i + vec3(0.0, 1.0, 0.0));
+	float d = hash13(i + vec3(1.0, 1.0, 0.0));
+	float e = hash13(i + vec3(0.0, 0.0, 1.0));
+	float f1 = hash13(i + vec3(1.0, 0.0, 1.0));
+	float g = hash13(i + vec3(0.0, 1.0, 1.0));
+	float h = hash13(i + vec3(1.0, 1.0, 1.0));
+	return mix(mix(mix(a, b, u.x), mix(c, d, u.x), u.y), mix(mix(e, f1, u.x), mix(g, h, u.x), u.y), u.z);
+}
+float fbm3(vec3 p, int oitavas) {
+	float soma = 0.0;
+	float amp = 0.5;
+	for (int i = 0; i < oitavas; i++) {
+		soma += amp * ruido3(p);
+		p = p * 2.02 + vec3(17.1, 3.7, 9.3);
+		amp *= 0.5;
+	}
+	return soma;
+}
+"""
+
+# -----------------------------------------------------------------------------
+#  CÉUS
+# -----------------------------------------------------------------------------
+const CEU_ESPACO := """
+shader_type sky;
+uniform vec3 cor_fundo : source_color = vec3(0.003, 0.004, 0.012);
+uniform vec3 cor_nebula_a : source_color = vec3(0.45, 0.1, 0.55);
+uniform vec3 cor_nebula_b : source_color = vec3(0.05, 0.3, 0.65);
+uniform float intensidade_nebula = 1.0;
+uniform float brilho_estrelas = 1.0;
+uniform vec3 eixo_galaxia = vec3(0.25, 1.0, 0.35);
+uniform vec3 semente = vec3(0.0);
+uniform float mostrar_sol = 0.0;
+#RUIDO
+float camada_estrelas(vec3 d, float escala, float raridade, float tam, out vec3 tom) {
+	vec3 p = d * escala;
+	vec3 id = floor(p);
+	vec3 f = fract(p) - 0.5;
+	float h = hash13(id + semente);
+	tom = vec3(1.0);
+	if (h < raridade) {
+		return 0.0;
+	}
+	vec3 c = (hash33(id + 11.7) - 0.5) * 0.7;
+	float dist = length(f - c);
+	float b = (h - raridade) / (1.0 - raridade);
+	tom = mix(vec3(0.65, 0.75, 1.0), vec3(1.0, 0.82, 0.6), hash13(id + 3.3));
+	return (1.0 - smoothstep(0.0, tam, dist)) * (0.25 + b * b * 3.0);
+}
+void sky() {
+	vec3 d = normalize(EYEDIR);
+	vec3 col = cor_fundo;
+	vec3 eixo = normalize(eixo_galaxia);
+	float plano = dot(d, eixo);
+	float banda = exp(-plano * plano * 9.0);
+	vec3 q = d * 2.0 + semente;
+	float n1 = fbm3(q, 5);
+	float n2 = fbm3(q * 1.8 + vec3(5.2, 1.3, 2.8) + n1 * 1.5, 5);
+	float neb = smoothstep(0.42, 0.78, n2) * (0.2 + banda);
+	vec3 cn = mix(cor_nebula_a, cor_nebula_b, smoothstep(0.35, 0.65, n1));
+	col += cn * neb * neb * 1.5 * intensidade_nebula;
+	col += cn * smoothstep(0.58, 0.85, n2) * 0.5 * intensidade_nebula * banda;
+	float poeira = smoothstep(0.48, 0.68, fbm3(d * 4.5 + semente * 2.0, 4));
+	col *= 1.0 - poeira * banda * 0.7;
+	col += vec3(0.55, 0.5, 0.65) * banda * banda * 0.05 * (0.5 + fbm3(d * 9.0, 3));
+	vec3 tom;
+	vec3 estrelas = vec3(0.0);
+	float e = camada_estrelas(d, 90.0, 0.88, 0.22, tom) * 1.6;
+	estrelas += tom * e;
+	e = camada_estrelas(d, 200.0, 0.82, 0.25, tom);
+	estrelas += tom * e;
+	e = camada_estrelas(d, 420.0, 0.75, 0.3, tom) * (0.25 + banda * 1.2);
+	estrelas += tom * e * 0.7;
+	col += estrelas * brilho_estrelas * (1.0 - poeira * banda * 0.5);
+	if (mostrar_sol > 0.5 && LIGHT0_ENABLED) {
+		float s = max(dot(d, LIGHT0_DIRECTION), 0.0);
+		col += LIGHT0_COLOR * (smoothstep(0.9996, 0.9999, s) * 30.0 + pow(s, 600.0) * 2.0 + pow(s, 40.0) * 0.12);
+	}
+	COLOR = col;
+}
+"""
+
+const CEU_SUBMARINO := """
+shader_type sky;
+uniform vec3 cor_topo : source_color = vec3(0.3, 0.8, 0.9);
+uniform vec3 cor_meio : source_color = vec3(0.02, 0.2, 0.32);
+uniform vec3 cor_fundo : source_color = vec3(0.0, 0.03, 0.08);
+uniform vec3 dir_luz = vec3(0.2, 1.0, -0.3);
+void sky() {
+	vec3 d = normalize(EYEDIR);
+	vec3 c = mix(cor_meio, cor_topo, smoothstep(0.0, 0.9, d.y));
+	c = mix(c, cor_fundo, 1.0 - smoothstep(-0.6, 0.0, d.y));
+	float s = max(dot(d, normalize(dir_luz)), 0.0);
+	c += cor_topo * pow(s, 10.0) * 1.2;
+	COLOR = c;
+}
+"""
+
+const CEU_DIA := """
+shader_type sky;
+uniform vec3 cor_zenite : source_color = vec3(0.16, 0.4, 0.8);
+uniform vec3 cor_horizonte : source_color = vec3(0.75, 0.85, 0.82);
+uniform vec3 cor_chao : source_color = vec3(0.15, 0.22, 0.12);
+uniform vec3 cor_nuvem : source_color = vec3(1.0, 0.97, 0.92);
+uniform float cobertura = 0.5;
+#RUIDO
+void sky() {
+	vec3 d = normalize(EYEDIR);
+	vec3 c = mix(cor_horizonte, cor_zenite, pow(clamp(d.y, 0.0, 1.0), 0.55));
+	c = mix(c, cor_chao, 1.0 - smoothstep(-0.15, 0.0, d.y));
+	float sol = 0.5;
+	if (LIGHT0_ENABLED) {
+		float s = max(dot(d, LIGHT0_DIRECTION), 0.0);
+		sol = s;
+		c += LIGHT0_COLOR * (smoothstep(0.9993, 0.9997, s) * 25.0 + pow(s, 300.0) * 1.5 + pow(s, 8.0) * 0.25);
+	}
+	if (d.y > 0.0) {
+		vec2 uv = d.xz / (d.y + 0.12) * 1.2;
+		float n = fbm3(vec3(uv * 0.9, 0.5), 6);
+		float nuv = smoothstep(0.62 - cobertura * 0.25, 0.85 - cobertura * 0.25, n);
+		float esp = smoothstep(0.0, 0.25, d.y);
+		vec3 luz_nuvem = cor_nuvem * (0.72 + 0.4 * sol) * (0.85 + 0.3 * n);
+		c = mix(c, luz_nuvem, nuv * esp * 0.92);
+	}
+	COLOR = c;
+}
+"""
+
+# -----------------------------------------------------------------------------
+#  PLANETAS (mapa de navegação) — iluminação própria a partir de dir_sol
+# -----------------------------------------------------------------------------
+const PLANETA := """
+shader_type spatial;
+render_mode unshaded;
+uniform vec3 dir_sol = vec3(1.0, 0.3, 0.2);
+uniform vec3 agua_funda : source_color = vec3(0.01, 0.06, 0.2);
+uniform vec3 agua_rasa : source_color = vec3(0.05, 0.35, 0.55);
+uniform vec3 praia : source_color = vec3(0.8, 0.75, 0.55);
+uniform vec3 terra_a : source_color = vec3(0.2, 0.45, 0.15);
+uniform vec3 terra_b : source_color = vec3(0.35, 0.3, 0.2);
+uniform vec3 topo : source_color = vec3(0.9, 0.9, 0.95);
+uniform vec3 atmosfera : source_color = vec3(0.4, 0.7, 1.0);
+uniform float nivel_mar = 0.5;
+uniform float escala = 2.2;
+uniform vec3 semente = vec3(0.0);
+uniform float gelo = 0.15;
+uniform float lava = 0.0;
+#RUIDO
+varying vec3 p_obj;
+varying vec3 n_mundo;
+varying vec3 p_mundo;
+void vertex() {
+	p_obj = normalize(VERTEX);
+	n_mundo = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
+	p_mundo = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+}
+void fragment() {
+	vec3 p = p_obj * escala + semente;
+	vec3 w = vec3(fbm3(p + vec3(1.3, 7.1, 2.9), 3), fbm3(p + vec3(8.4, 2.2, 5.6), 3), fbm3(p + vec3(4.7, 9.3, 1.1), 3));
+	float h = fbm3(p + (w - 0.5) * 1.6, 6);
+	h = clamp((h - 0.5) * 2.2 + 0.5, 0.0, 1.0);
+	float detalhe = fbm3(p * 6.0, 3);
+	vec3 cor;
+	float agua = 0.0;
+	if (h < nivel_mar) {
+		float prof = (nivel_mar - h) / max(nivel_mar, 0.001);
+		cor = mix(agua_rasa, agua_funda, smoothstep(0.0, 0.35, prof));
+		agua = 1.0;
+	} else {
+		float t = (h - nivel_mar) / max(1.0 - nivel_mar, 0.001);
+		cor = mix(praia, terra_a, smoothstep(0.0, 0.06, t));
+		cor = mix(cor, terra_b, smoothstep(0.25, 0.6, t + (detalhe - 0.5) * 0.3));
+		cor = mix(cor, topo, smoothstep(0.65, 0.85, t));
+		cor *= 0.85 + detalhe * 0.3;
+	}
+	float lat = abs(p_obj.y);
+	float calota = smoothstep(1.0 - gelo, 1.0 - gelo + 0.04, lat + (detalhe - 0.5) * 0.12);
+	if (gelo <= 0.0) {
+		calota = 0.0;
+	}
+	cor = mix(cor, vec3(0.92, 0.95, 1.0), calota);
+	agua *= 1.0 - calota;
+	vec3 N = normalize(n_mundo);
+	vec3 L = normalize(dir_sol);
+	vec3 V = normalize(CAMERA_POSITION_WORLD - p_mundo);
+	float ndl = dot(N, L);
+	float dif = clamp(ndl * 1.1 + 0.05, 0.0, 1.0);
+	vec3 H = normalize(L + V);
+	float esp = pow(max(dot(N, H), 0.0), 80.0) * agua * step(0.0, ndl) * (1.0 - lava);
+	float fres = pow(1.0 - max(dot(N, V), 0.0), 4.0);
+	vec3 c = cor * dif;
+	c += vec3(1.0, 0.95, 0.85) * esp * 0.8;
+	c += atmosfera * fres * clamp(ndl + 0.3, 0.0, 1.0) * 1.2;
+	c += cor * 0.012;
+	if (lava > 0.0) {
+		float rach = 1.0 - smoothstep(0.0, 0.03, abs(h - nivel_mar - 0.03));
+		vec3 brilho = vec3(1.0, 0.32, 0.04) * lava * (agua * (0.5 + detalhe * 1.2) + rach * 1.6);
+		c += brilho * (0.7 + 0.8 * (1.0 - dif));
+	}
+	ALBEDO = c;
+}
+"""
+
+const NUVENS := """
+shader_type spatial;
+render_mode unshaded, blend_mix, depth_draw_never, cull_back;
+uniform vec3 dir_sol = vec3(1.0, 0.3, 0.2);
+uniform vec3 cor_nuvem : source_color = vec3(1.0);
+uniform float cobertura = 0.5;
+uniform vec3 semente = vec3(0.0);
+#RUIDO
+varying vec3 p_obj;
+varying vec3 n_mundo;
+void vertex() {
+	p_obj = normalize(VERTEX);
+	n_mundo = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
+}
+void fragment() {
+	vec3 p = p_obj * 3.0 + semente;
+	vec3 w = vec3(fbm3(p * 1.5 + vec3(TIME * 0.01, 0.0, 0.0), 3), fbm3(p * 1.5 + vec3(3.3, TIME * 0.008, 7.7), 3), 0.0);
+	float n = fbm3(p + w * 1.2, 5);
+	float limiar = 0.62 - cobertura * 0.28;
+	float a = smoothstep(limiar, limiar + 0.18, n);
+	float ndl = dot(normalize(n_mundo), normalize(dir_sol));
+	float dif = clamp(ndl * 1.1 + 0.08, 0.0, 1.0);
+	ALBEDO = cor_nuvem * (dif * 0.95 + 0.03);
+	ALPHA = a * 0.92;
+}
+"""
+
+const ATMOSFERA := """
+shader_type spatial;
+render_mode unshaded, blend_add, cull_front, depth_draw_never, shadows_disabled, fog_disabled;
+uniform vec3 cor : source_color = vec3(0.4, 0.7, 1.0);
+uniform float raio_planeta = 1.0;
+uniform float raio_atm = 1.12;
+uniform vec3 dir_sol = vec3(1.0, 0.3, 0.2);
+uniform float intensidade = 1.6;
+varying vec3 p_mundo;
+void vertex() {
+	p_mundo = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+}
+void fragment() {
+	vec3 centro = NODE_POSITION_WORLD;
+	vec3 cam = CAMERA_POSITION_WORLD;
+	vec3 rd = normalize(p_mundo - cam);
+	float tca = dot(centro - cam, rd);
+	vec3 perto = cam + rd * tca;
+	float d = length(perto - centro);
+	float t = clamp((raio_atm - d) / (raio_atm - raio_planeta), 0.0, 1.0);
+	float a = pow(t, 2.6);
+	float dia = clamp(dot(normalize(perto - centro), normalize(dir_sol)) * 0.9 + 0.35, 0.0, 1.0);
+	ALBEDO = cor * a * dia * intensidade;
+}
+"""
+
+const ANEIS := """
+shader_type spatial;
+render_mode unshaded, blend_mix, cull_disabled, depth_draw_never, shadows_disabled;
+uniform vec3 cor_anel : source_color = vec3(0.9, 0.8, 0.6);
+uniform float interno = 0.55;
+uniform float luz = 1.0;
+void fragment() {
+	vec2 uv = UV * 2.0 - 1.0;
+	float r = length(uv);
+	if (r > 1.0 || r < interno) {
+		discard;
+	}
+	float k = (r - interno) / (1.0 - interno);
+	float bandas = 0.5 + 0.5 * sin(k * 90.0) * sin(k * 37.0 + 1.0);
+	float bordas = smoothstep(0.0, 0.08, k) * (1.0 - smoothstep(0.85, 1.0, k));
+	float divisao = smoothstep(0.015, 0.035, abs(k - 0.62));
+	ALBEDO = cor_anel * (0.55 + 0.45 * bandas) * luz;
+	ALPHA = bordas * (0.3 + 0.55 * bandas) * divisao;
+}
+"""
+
+const ESTRELA := """
+shader_type spatial;
+render_mode unshaded, fog_disabled, shadows_disabled;
+uniform vec3 cor_a : source_color = vec3(1.0, 0.85, 0.45);
+uniform vec3 cor_b : source_color = vec3(1.0, 0.38, 0.05);
+uniform float energia = 4.0;
+#RUIDO
+varying vec3 p_obj;
+void vertex() {
+	p_obj = normalize(VERTEX);
+}
+void fragment() {
+	float n = fbm3(p_obj * 6.0 + vec3(TIME * 0.05, TIME * 0.03, 0.0), 5);
+	float g = fbm3(p_obj * 24.0 - vec3(0.0, TIME * 0.1, 0.0), 3);
+	vec3 c = mix(cor_b, cor_a, smoothstep(0.35, 0.75, n * 0.7 + g * 0.5));
+	float borda = pow(clamp(dot(NORMAL, VIEW), 0.0, 1.0), 0.45);
+	ALBEDO = c * energia * (0.55 + 0.45 * borda);
+}
+"""
+
+const CORONA := """
+shader_type spatial;
+render_mode unshaded, blend_add, depth_draw_never, cull_disabled, fog_disabled, shadows_disabled;
+uniform vec3 cor : source_color = vec3(1.0, 0.55, 0.2);
+uniform float energia = 2.0;
+void vertex() {
+	MODELVIEW_MATRIX = VIEW_MATRIX * mat4(INV_VIEW_MATRIX[0], INV_VIEW_MATRIX[1], INV_VIEW_MATRIX[2], MODEL_MATRIX[3]);
+	MODELVIEW_NORMAL_MATRIX = mat3(MODELVIEW_MATRIX);
+}
+void fragment() {
+	vec2 uv = UV * 2.0 - 1.0;
+	float r = length(uv);
+	float ang = atan(uv.y, uv.x);
+	float raios = 0.75 + 0.25 * sin(ang * 9.0 + TIME * 0.15) * sin(ang * 5.0 - TIME * 0.1);
+	float a = pow(max(0.0, 1.0 - r), 3.0) * raios + exp(-r * 9.0) * 1.5;
+	ALBEDO = cor * a * energia;
+}
+"""
+
+# -----------------------------------------------------------------------------
+#  TERRENO DAS FASES (altura procedural — a mesma função existe em Terreno.gd)
+# -----------------------------------------------------------------------------
+const TERRENO := """
+shader_type spatial;
+render_mode cull_back;
+uniform vec3 cor_baixa : source_color = vec3(0.7, 0.65, 0.5);
+uniform vec3 cor_media : source_color = vec3(0.5, 0.45, 0.35);
+uniform vec3 cor_alta : source_color = vec3(0.35, 0.33, 0.3);
+uniform vec3 cor_rocha : source_color = vec3(0.25, 0.24, 0.23);
+uniform float caustica = 0.0;
+uniform vec3 cor_caustica : source_color = vec3(0.5, 0.9, 1.0);
+uniform float rugosidade = 0.95;
+uniform float t_base = 0.0;
+uniform float t_amp = 1.0;
+uniform float t_canyon_ini = 45.0;
+uniform float t_canyon_fim = 110.0;
+uniform float t_canyon_alt = 40.0;
+uniform float t_vale = 0.0;
+uniform float t_meandro = 18.0;
+#RUIDO
+varying vec3 wpos;
+varying float inclinacao;
+float altura(vec2 p) {
+	float h = sin(p.x * 0.031 + sin(p.y * 0.011) * 2.0) * 3.5;
+	h += sin(p.y * 0.023 + p.x * 0.012) * 3.0;
+	h += sin(p.x * 0.071 - p.y * 0.052 + 1.7) * 1.4;
+	h += sin(p.x * 0.13 + p.y * 0.11) * 0.6;
+	h *= t_amp;
+	float ax = abs(p.x + sin(p.y * 0.004) * t_meandro);
+	float c = smoothstep(t_canyon_ini, t_canyon_fim, ax);
+	h += c * c * t_canyon_alt * (0.8 + 0.2 * sin(p.y * 0.017 + p.x * 0.05));
+	h -= t_vale * (1.0 - smoothstep(0.0, 24.0, ax));
+	return h + t_base;
+}
+float caust(vec2 p, float t) {
+	vec2 q = p * 0.09;
+	float c = sin(q.x * 3.1 + t * 1.3 + sin(q.y * 2.3 + t));
+	c += sin(q.y * 3.7 - t * 1.1 + sin(q.x * 2.9 - t * 0.7));
+	c += sin((q.x + q.y) * 2.6 + t * 0.9 + sin(q.x * 1.7));
+	c = abs(c) / 3.0;
+	return pow(1.0 - c, 8.0);
+}
+void vertex() {
+	vec3 w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	float h = altura(w.xz);
+	float e = 0.8;
+	float hx = altura(w.xz + vec2(e, 0.0));
+	float hz = altura(w.xz + vec2(0.0, e));
+	VERTEX.y = h - MODEL_MATRIX[3].y;
+	NORMAL = normalize(vec3(h - hx, e, h - hz));
+	wpos = vec3(w.x, h, w.z);
+	inclinacao = 1.0 - NORMAL.y;
+}
+void fragment() {
+	float n = fbm3(wpos * 0.07, 4);
+	float n2 = ruido3(wpos * 0.6);
+	float alt = wpos.y - t_base;
+	vec3 c = mix(cor_baixa, cor_media, smoothstep(-2.0, 6.0, alt + (n - 0.5) * 8.0));
+	c = mix(c, cor_alta, smoothstep(12.0, 30.0, alt + (n - 0.5) * 10.0));
+	c = mix(c, cor_rocha, smoothstep(0.22, 0.45, inclinacao + (n2 - 0.5) * 0.2));
+	c *= 0.8 + n2 * 0.35;
+	ALBEDO = c;
+	ROUGHNESS = rugosidade;
+	if (caustica > 0.0) {
+		float k = caust(wpos.xz, TIME) * 0.6 + caust(wpos.xz * 1.37 + 11.0, TIME * 1.2) * 0.5;
+		EMISSION = cor_caustica * k * caustica * (1.0 - inclinacao);
+	}
+}
+"""
+
+# -----------------------------------------------------------------------------
+#  VEGETAÇÃO / ROCHAS
+# -----------------------------------------------------------------------------
+const ALGA := """
+shader_type spatial;
+render_mode cull_disabled;
+uniform vec3 cor_base : source_color = vec3(0.08, 0.22, 0.06);
+uniform vec3 cor_ponta : source_color = vec3(0.45, 0.62, 0.15);
+uniform float forca = 1.0;
+varying float k;
+void vertex() {
+	vec3 base = MODEL_MATRIX[3].xyz;
+	k = UV.y;
+	float fase = base.x * 0.21 + base.z * 0.13;
+	float curva = k * k;
+	VERTEX.x += sin(TIME * 1.1 + fase + k * 3.0) * curva * 0.12 * forca;
+	VERTEX.z += cos(TIME * 0.8 + fase * 1.3 + k * 2.0) * curva * 0.08 * forca;
+}
+void fragment() {
+	ALBEDO = mix(cor_base, cor_ponta, k);
+	ROUGHNESS = 0.55;
+	SPECULAR = 0.3;
+	BACKLIGHT = vec3(0.25, 0.45, 0.1);
+}
+"""
+
+const COPA := """
+shader_type spatial;
+uniform vec3 cor_a : source_color = vec3(0.08, 0.3, 0.06);
+uniform vec3 cor_b : source_color = vec3(0.25, 0.5, 0.1);
+uniform float vento = 1.0;
+#RUIDO
+varying vec3 wpos;
+void vertex() {
+	vec3 base = MODEL_MATRIX[3].xyz;
+	float f = base.x * 0.1 + base.z * 0.07;
+	VERTEX += NORMAL * (ruido3(VERTEX * 3.5 + base * 0.013) - 0.5) * 0.4;
+	VERTEX.x += sin(TIME * 0.9 + f) * vento * 0.03 * (VERTEX.y + 0.5);
+	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+}
+void fragment() {
+	float n = fbm3(wpos * 0.25, 4);
+	float n2 = ruido3(wpos * 1.5);
+	ALBEDO = mix(cor_a, cor_b, smoothstep(0.35, 0.7, n)) * (0.75 + n2 * 0.4);
+	ROUGHNESS = 0.85;
+	BACKLIGHT = vec3(0.12, 0.25, 0.04);
+}
+"""
+
+const ROCHA := """
+shader_type spatial;
+uniform vec3 cor_a : source_color = vec3(0.36, 0.33, 0.31);
+uniform vec3 cor_b : source_color = vec3(0.16, 0.15, 0.14);
+uniform vec3 cor_musgo : source_color = vec3(0.18, 0.32, 0.08);
+uniform float musgo = 0.0;
+uniform float escala = 0.6;
+uniform vec3 cor_veios : source_color = vec3(1.0, 0.4, 0.1);
+uniform float veios = 0.0;
+uniform float metalico = 0.0;
+#RUIDO
+varying vec3 p_obj;
+varying vec3 n_mundo;
+void vertex() {
+	p_obj = VERTEX;
+	n_mundo = (MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz;
+}
+void fragment() {
+	float n = fbm3(p_obj * escala * 3.0, 5);
+	float n2 = ruido3(p_obj * escala * 14.0);
+	vec3 c = mix(cor_b, cor_a, smoothstep(0.3, 0.7, n)) * (0.8 + n2 * 0.3);
+	float cima = clamp(normalize(n_mundo).y, 0.0, 1.0);
+	c = mix(c, cor_musgo, musgo * smoothstep(0.4, 0.8, cima + (n - 0.5) * 0.6));
+	ALBEDO = c;
+	ROUGHNESS = 0.88 - metalico * 0.4;
+	METALLIC = metalico * smoothstep(0.4, 0.6, n2);
+	if (veios > 0.0) {
+		float v = 1.0 - smoothstep(0.0, 0.035, abs(fbm3(p_obj * escala * 2.0 + 3.0, 4) - 0.5));
+		EMISSION = cor_veios * v * veios;
+	}
+}
+"""
+
+const CORAL := """
+shader_type spatial;
+uniform float brilho = 0.7;
+void fragment() {
+	ALBEDO = COLOR.rgb;
+	EMISSION = COLOR.rgb * brilho * (0.3 + 0.7 * UV.y);
+	ROUGHNESS = 0.6;
+}
+"""
+
+# -----------------------------------------------------------------------------
+#  ÁGUA
+# -----------------------------------------------------------------------------
+const SUPERFICIE_AGUA := """
+shader_type spatial;
+render_mode unshaded, cull_disabled, shadows_disabled;
+uniform vec3 cor : source_color = vec3(0.45, 0.85, 1.0);
+#RUIDO
+varying vec3 wpos;
+void vertex() {
+	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+}
+void fragment() {
+	vec2 p = wpos.xz * 0.04;
+	float n = fbm3(vec3(p, TIME * 0.15), 4);
+	float n2 = fbm3(vec3(p * 2.3 + 4.0, TIME * 0.22), 3);
+	float brilho = smoothstep(0.45, 0.75, n * 0.6 + n2 * 0.5);
+	ALBEDO = cor * (0.5 + brilho * 1.8);
+}
+"""
+
+const RIO := """
+shader_type spatial;
+render_mode cull_back;
+uniform vec3 cor_funda : source_color = vec3(0.02, 0.1, 0.1);
+uniform vec3 cor_rasa : source_color = vec3(0.12, 0.35, 0.3);
+#RUIDO
+varying vec3 wpos;
+void vertex() {
+	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+}
+void fragment() {
+	vec2 p = wpos.xz * 0.15;
+	float t = TIME * 0.35;
+	float e = 0.08;
+	float h0 = fbm3(vec3(p, t), 3);
+	float hx = fbm3(vec3(p + vec2(e, 0.0), t), 3);
+	float hz = fbm3(vec3(p + vec2(0.0, e), t), 3);
+	vec3 n_mundo = normalize(vec3((h0 - hx) * 2.5, 1.0, (h0 - hz) * 2.5));
+	NORMAL = normalize((VIEW_MATRIX * vec4(n_mundo, 0.0)).xyz);
+	float fres = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0);
+	ALBEDO = mix(cor_funda, cor_rasa, fres + h0 * 0.2);
+	ROUGHNESS = 0.04;
+	SPECULAR = 0.9;
+}
+"""
+
+const RAIO_LUZ := """
+shader_type spatial;
+render_mode unshaded, blend_add, depth_draw_never, cull_disabled, shadows_disabled, fog_disabled;
+uniform vec3 cor : source_color = vec3(0.4, 0.8, 1.0);
+uniform float intensidade = 0.25;
+varying vec3 wpos;
+void vertex() {
+	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+}
+void fragment() {
+	float faixa = sin(UV.x * 3.14159);
+	faixa *= 0.55 + 0.45 * sin(UV.x * 23.0 + TIME * 0.7 + wpos.x * 0.1);
+	float vert = pow(1.0 - UV.y, 1.4) * smoothstep(0.0, 0.08, UV.y);
+	float dist = length(wpos - CAMERA_POSITION_WORLD);
+	float esp = smoothstep(6.0, 25.0, dist) * (1.0 - smoothstep(90.0, 190.0, dist));
+	float face = abs(dot(normalize(NORMAL), VIEW));
+	ALBEDO = cor * faixa * vert * esp * intensidade * face;
+}
+"""
+
+# -----------------------------------------------------------------------------
+#  EFEITOS / INTERFACE 3D
+# -----------------------------------------------------------------------------
+const MIRA := """
+shader_type spatial;
+render_mode unshaded, depth_test_disabled, depth_draw_never, cull_disabled, blend_add, fog_disabled, shadows_disabled;
+uniform vec4 cor : source_color = vec4(0.35, 1.0, 0.6, 1.0);
+uniform float centro = 1.0;
+void vertex() {
+	MODELVIEW_MATRIX = VIEW_MATRIX * mat4(INV_VIEW_MATRIX[0], INV_VIEW_MATRIX[1], INV_VIEW_MATRIX[2], MODEL_MATRIX[3]);
+	MODELVIEW_NORMAL_MATRIX = mat3(MODELVIEW_MATRIX);
+}
+void fragment() {
+	vec2 uv = UV * 2.0 - 1.0;
+	float b = max(abs(uv.x), abs(uv.y));
+	float moldura = smoothstep(0.76, 0.8, b) * (1.0 - smoothstep(0.9, 0.94, b));
+	float cantos = step(0.42, min(abs(uv.x), abs(uv.y)));
+	float ponto = (1.0 - smoothstep(0.06, 0.1, length(uv))) * centro;
+	float cruz = (1.0 - smoothstep(0.02, 0.05, min(abs(uv.x), abs(uv.y)))) * step(0.3, b) * (1.0 - step(0.55, b));
+	ALBEDO = cor.rgb * 1.6;
+	ALPHA = clamp(moldura * cantos + ponto + cruz * 0.8, 0.0, 1.0) * cor.a;
+}
+"""
+
+const PORTAL := """
+shader_type spatial;
+render_mode unshaded, blend_add, depth_draw_never, cull_disabled, fog_disabled, shadows_disabled;
+uniform vec3 cor_a : source_color = vec3(0.2, 0.8, 1.0);
+uniform vec3 cor_b : source_color = vec3(0.6, 0.2, 1.0);
+uniform float energia = 1.5;
+#RUIDO
+void fragment() {
+	vec2 uv = UV * 2.0 - 1.0;
+	float r = length(uv);
+	if (r > 1.0) {
+		discard;
+	}
+	float ang = atan(uv.y, uv.x) + r * 4.0 - TIME * 0.8;
+	vec3 q = vec3(cos(ang) * r * 2.5, sin(ang) * r * 2.5, TIME * 0.15);
+	float n = fbm3(q * 1.4, 4);
+	vec3 c = mix(cor_a, cor_b, smoothstep(0.3, 0.7, n));
+	float brilho = smoothstep(0.35, 0.75, n) * 0.9 + (1.0 - r) * 0.35 + smoothstep(0.82, 1.0, r) * 1.2;
+	ALBEDO = c * brilho * energia * (1.0 - smoothstep(0.96, 1.0, r));
+}
+"""
+
+const ESCUDO := """
+shader_type spatial;
+render_mode unshaded, blend_add, depth_draw_never, cull_back, fog_disabled, shadows_disabled;
+uniform vec3 cor : source_color = vec3(0.4, 0.8, 1.0);
+uniform float intensidade = 1.0;
+#RUIDO
+varying vec3 p_obj;
+void vertex() {
+	p_obj = VERTEX;
+}
+void fragment() {
+	float f = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 2.5);
+	float padrao = smoothstep(0.55, 0.7, ruido3(p_obj * 5.0 + vec3(0.0, TIME * 1.5, 0.0)));
+	ALBEDO = cor * (f * 1.6 + padrao * 0.25 + 0.04) * intensidade;
+}
+"""
+
+const BIOLUMINESCENTE := """
+shader_type spatial;
+render_mode blend_mix, cull_disabled, depth_draw_opaque;
+uniform vec3 cor : source_color = vec3(0.6, 0.3, 1.0);
+uniform vec3 cor_brilho : source_color = vec3(0.3, 0.8, 1.0);
+uniform float pulso_vel = 2.0;
+void fragment() {
+	float f = pow(1.0 - clamp(abs(dot(NORMAL, VIEW)), 0.0, 1.0), 2.0);
+	float pulso = 0.6 + 0.4 * sin(TIME * pulso_vel + UV.y * 10.0);
+	ALBEDO = cor * 0.35;
+	EMISSION = cor_brilho * (f * 2.2 + 0.25) * pulso;
+	ALPHA = 0.4 + f * 0.55;
+	ROUGHNESS = 0.2;
+}
+"""
+
+const NUVEM_NEBULOSA := """
+shader_type spatial;
+render_mode unshaded, blend_add, depth_draw_never, cull_disabled, shadows_disabled, fog_disabled;
+uniform vec3 cor : source_color = vec3(0.8, 0.2, 0.4);
+uniform float intensidade = 0.35;
+#RUIDO
+varying vec3 centro;
+void vertex() {
+	centro = MODEL_MATRIX[3].xyz;
+	float sx = length(MODEL_MATRIX[0].xyz);
+	float sy = length(MODEL_MATRIX[1].xyz);
+	MODELVIEW_MATRIX = VIEW_MATRIX * mat4(INV_VIEW_MATRIX[0] * sx, INV_VIEW_MATRIX[1] * sy, INV_VIEW_MATRIX[2], MODEL_MATRIX[3]);
+	MODELVIEW_NORMAL_MATRIX = mat3(MODELVIEW_MATRIX);
+}
+void fragment() {
+	vec2 uv = UV * 2.0 - 1.0;
+	float r = length(uv);
+	float n = fbm3(vec3(uv * 1.6 + centro.xy * 0.013, centro.z * 0.011 + TIME * 0.03), 5);
+	float a = (1.0 - smoothstep(0.0, 1.0, r)) * smoothstep(0.3, 0.75, n);
+	float dist = length(centro - CAMERA_POSITION_WORLD);
+	float esp = smoothstep(15.0, 70.0, dist);
+	ALBEDO = cor * a * intensidade * esp;
+}
+"""
+
+const VELOCIDADE := """
+shader_type canvas_item;
+uniform float intensidade = 0.0;
+uniform vec3 cor : source_color = vec3(0.75, 0.9, 1.0);
+float h11(float x) {
+	return fract(sin(x * 127.1) * 43758.5453);
+}
+void fragment() {
+	vec2 uv = UV * 2.0 - 1.0;
+	uv.x *= 1.7;
+	float r = length(uv);
+	float a = atan(uv.y, uv.x) / 6.28318 * 160.0;
+	float id = floor(a);
+	float h = h11(id);
+	float faixa = smoothstep(0.55, 1.0, 1.0 - abs(fract(a) - 0.5) * 2.0);
+	float mov = fract(r * 0.7 - TIME * (1.5 + h * 2.5) + h * 10.0);
+	float traco = smoothstep(0.0, 0.08, mov) * (1.0 - smoothstep(0.25, 0.55, mov));
+	float alfa = faixa * traco * step(0.5, h) * smoothstep(0.35, 1.2, r) * intensidade;
+	COLOR = vec4(cor, alfa);
+}
+"""
+
+const VINHETA := """
+shader_type canvas_item;
+uniform vec3 cor : source_color = vec3(1.0, 0.1, 0.05);
+uniform float intensidade = 0.0;
+void fragment() {
+	vec2 uv = UV * 2.0 - 1.0;
+	float r = length(uv * vec2(0.85, 1.0));
+	float a = smoothstep(0.55, 1.35, r);
+	COLOR = vec4(cor, a * intensidade);
+}
+"""
+
+# -----------------------------------------------------------------------------
+#  BURACO NEGRO — lente gravitacional (distorce o que está atrás) e disco
+# -----------------------------------------------------------------------------
+## Quad virado para a câmera. Usa a equação de lente (beta = theta - thetaE²/theta)
+## para buscar a imagem do fundo deslocada: gera anel de Einstein e imagem
+## espelhada, como num buraco negro de verdade.
+const LENTE_GRAVITACIONAL := """
+shader_type spatial;
+render_mode unshaded, cull_disabled, depth_draw_never, shadows_disabled, fog_disabled;
+uniform sampler2D tela : hint_screen_texture, filter_linear_mipmap;
+uniform float raio_sombra = 0.2;
+uniform float raio_einstein = 0.3;
+uniform vec3 cor_quente : source_color = vec3(1.0, 0.8, 0.5);
+uniform vec3 cor_fria : source_color = vec3(1.0, 0.35, 0.08);
+uniform float brilho_disco = 2.5;
+#RUIDO
+void vertex() {
+	float sx = length(MODEL_MATRIX[0].xyz);
+	MODELVIEW_MATRIX = VIEW_MATRIX * mat4(INV_VIEW_MATRIX[0] * sx, INV_VIEW_MATRIX[1] * sx, INV_VIEW_MATRIX[2] * sx, MODEL_MATRIX[3]);
+	MODELVIEW_NORMAL_MATRIX = mat3(MODELVIEW_MATRIX);
+}
+void fragment() {
+	vec2 uv = UV * 2.0 - 1.0;
+	float r = length(uv);
+	if (r > 1.0) {
+		discard;
+	}
+	vec2 dir = uv / max(r, 0.0001);
+	float desvio = raio_einstein * raio_einstein / max(r, 0.03);
+	desvio *= 1.0 - smoothstep(0.5, 1.0, r);
+	vec2 px = vec2(0.5 / max(abs(dFdx(UV.x)), 0.000001), 0.5 / max(abs(dFdy(UV.y)), 0.000001));
+	vec2 deslocamento = -dir * desvio * px / VIEWPORT_SIZE;
+	vec3 c = textureLod(tela, SCREEN_UV + deslocamento, 0.0).rgb;
+	float sombra = 1.0 - smoothstep(raio_sombra * 0.96, raio_sombra * 1.02, r);
+	c *= 1.0 - sombra;
+	// imagem do disco de acreção curvada por cima e por baixo da sombra
+	float ang = atan(uv.y, uv.x);
+	float n = fbm3(vec3(cos(ang - TIME * 0.6) * 3.0, sin(ang - TIME * 0.6) * 3.0, r * 9.0), 4);
+	float faixa = exp(-pow((r - raio_sombra * 1.32) / (raio_sombra * 0.2), 2.0));
+	float arco = 0.45 + 0.55 * abs(uv.y / max(r, 0.0001));
+	c += mix(cor_fria, cor_quente, smoothstep(0.3, 0.7, n)) * faixa * (0.3 + n) * brilho_disco * arco;
+	// anel de fótons
+	float anel = exp(-pow((r - raio_sombra * 1.05) / (raio_sombra * 0.045), 2.0));
+	c += cor_quente * anel * 3.0;
+	ALBEDO = c;
+}
+"""
+
+const DISCO_ACRECAO := """
+shader_type spatial;
+render_mode unshaded, blend_add, cull_disabled, depth_draw_never, shadows_disabled, fog_disabled;
+uniform float interno = 0.22;
+uniform vec3 cor_quente : source_color = vec3(1.0, 0.85, 0.6);
+uniform vec3 cor_fria : source_color = vec3(1.0, 0.3, 0.06);
+uniform float energia = 3.0;
+#RUIDO
+void fragment() {
+	vec2 uv = UV * 2.0 - 1.0;
+	float r = length(uv);
+	if (r < interno || r > 1.0) {
+		discard;
+	}
+	float k = (r - interno) / (1.0 - interno);
+	float ang = atan(uv.y, uv.x);
+	float giro = ang + TIME * (1.4 / (0.25 + r * 1.5));
+	vec3 q = vec3(cos(giro) * r * 3.0, sin(giro) * r * 3.0, r * 7.0);
+	float n = fbm3(q * 1.6, 5);
+	float faixas = 0.55 + 0.45 * sin(r * 70.0 + n * 7.0);
+	vec3 tangente = normalize(vec3(-uv.y, 0.0, uv.x));
+	vec3 tangente_vista = normalize((VIEW_MATRIX * MODEL_MATRIX * vec4(tangente, 0.0)).xyz);
+	float doppler = 1.0 + 0.75 * dot(tangente_vista, VIEW);
+	float brilho = pow(1.0 - k, 1.7) * smoothstep(0.0, 0.06, k) * (0.35 + n * 1.0) * faixas;
+	vec3 c = mix(cor_fria, cor_quente, pow(1.0 - k, 2.0));
+	ALBEDO = c * brilho * energia * doppler;
+}
+"""
+
+
+# -----------------------------------------------------------------------------
+#  CIDADE (Ferrum)
+# -----------------------------------------------------------------------------
+## Fachada de prédio com janelas acesas em coordenadas do mundo (funciona em
+## MultiMesh com caixas de qualquer tamanho). Teto escuro com dutos.
+const PREDIO := """
+shader_type spatial;
+uniform vec3 cor_parede : source_color = vec3(0.16, 0.15, 0.15);
+uniform vec3 cor_janela_a : source_color = vec3(1.0, 0.62, 0.25);
+uniform vec3 cor_janela_b : source_color = vec3(0.35, 0.8, 1.0);
+uniform float acesas = 0.42;
+uniform float energia = 2.6;
+uniform vec2 celula = vec2(2.4, 3.2);
+#RUIDO
+varying vec3 wpos;
+varying vec3 wnorm;
+void vertex() {
+	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	wnorm = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
+}
+void fragment() {
+	vec3 n = normalize(wnorm);
+	vec3 tinta = COLOR.rgb;
+	float sujeira = fbm3(wpos * 0.08, 3);
+	if (abs(n.y) > 0.6) {
+		// teto: concreto escuro com placas
+		vec2 g = fract(wpos.xz * 0.25);
+		float placa = step(0.06, g.x) * step(0.06, g.y);
+		ALBEDO = cor_parede * tinta * (0.45 + 0.3 * placa) * (0.7 + sujeira * 0.5);
+		ROUGHNESS = 0.9;
+	} else {
+		float u = abs(n.x) > abs(n.z) ? wpos.z : wpos.x;
+		vec2 c = vec2(u, wpos.y) / celula;
+		vec2 id = floor(c);
+		vec2 f = fract(c);
+		float jan = step(0.18, f.x) * step(f.x, 0.82) * step(0.28, f.y) * step(f.y, 0.78);
+		float andar = step(0.92, f.y);
+		float h = hash13(vec3(id, floor(wpos.x * 0.013) + floor(wpos.z * 0.011) * 7.0));
+		float h2 = hash13(vec3(id.yx + 13.0, 3.0));
+		float acesa = step(1.0 - acesas, h);
+		// algumas janelas piscam (solda, telas)
+		float pisca = step(0.985, h2) * step(0.5, fract(TIME * (1.5 + h2 * 3.0) + h));
+		vec3 cor_j = mix(cor_janela_a, cor_janela_b, step(0.72, h2));
+		vec3 parede = cor_parede * tinta * (0.75 + sujeira * 0.5) * (1.0 - andar * 0.4);
+		ALBEDO = mix(parede, vec3(0.03, 0.035, 0.04), jan);
+		ROUGHNESS = mix(0.85, 0.15, jan);
+		METALLIC = jan * 0.6;
+		float luz = jan * clamp(acesa + pisca, 0.0, 1.0) * (0.6 + 0.4 * h2);
+		EMISSION = cor_j * luz * energia;
+	}
+}
+"""
+
+## Lago de metal derretido: crosta escura rachada boiando sobre metal incandescente.
+const METAL_FUNDIDO := """
+shader_type spatial;
+render_mode cull_disabled;
+uniform vec3 cor_quente : source_color = vec3(1.0, 0.42, 0.06);
+uniform vec3 cor_branca : source_color = vec3(1.0, 0.85, 0.45);
+uniform vec3 cor_crosta : source_color = vec3(0.06, 0.045, 0.04);
+uniform float energia = 4.0;
+#RUIDO
+varying vec3 wpos;
+void vertex() {
+	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+}
+void fragment() {
+	vec2 p = wpos.xz * 0.035;
+	float t = TIME * 0.06;
+	float n = fbm3(vec3(p + vec2(t, t * 0.4), t * 0.5), 5);
+	float n2 = fbm3(vec3(p * 3.1 - vec2(t * 2.0, 0.0), t), 3);
+	float crosta = smoothstep(0.47, 0.6, n + n2 * 0.18);
+	float calor = 1.0 - crosta;
+	float veio = 1.0 - smoothstep(0.0, 0.05, abs(n - 0.5));
+	ALBEDO = mix(cor_quente * 0.3, cor_crosta, crosta);
+	ROUGHNESS = mix(0.35, 0.95, crosta);
+	METALLIC = 0.3;
+	vec3 brilho = mix(cor_quente, cor_branca, smoothstep(0.25, 0.0, n - 0.2) * 0.8);
+	EMISSION = brilho * energia * (calor * (0.55 + 0.45 * sin(TIME * 0.8 + n * 12.0)) + veio * 0.6 * crosta);
+}
+"""
+
+
+# -----------------------------------------------------------------------------
+#  ORGÂNICOS (malhas esculpidas)
+# -----------------------------------------------------------------------------
+## Pele de titã: variação suave de tom, poros finos, veios bioluminescentes
+## discretos e brilho de borda (luz atravessando a água).
+const PELE := """
+shader_type spatial;
+render_mode diffuse_burley, specular_schlick_ggx;
+uniform vec3 cor_clara : source_color = vec3(0.4, 0.62, 0.66);
+uniform vec3 cor_escura : source_color = vec3(0.12, 0.24, 0.31);
+uniform vec3 cor_vinco : source_color = vec3(0.04, 0.1, 0.16);
+uniform vec3 cor_veios : source_color = vec3(0.3, 1.0, 1.0);
+uniform float veios = 0.14;
+uniform vec3 cor_borda : source_color = vec3(0.35, 0.85, 1.0);
+uniform float borda = 0.12;
+uniform float escala = 0.55;
+#RUIDO
+varying vec3 p_obj;
+void vertex() {
+	p_obj = VERTEX;
+}
+void fragment() {
+	// cor do vértice: R = oclusão gravada, G = convexidade, B = 0 quando existe
+	float tem = 1.0 - COLOR.b;
+	float ao = mix(1.0, COLOR.r, tem);
+	float conv = mix(0.5, COLOR.g, tem);
+	float n = fbm3(p_obj * escala, 4);
+	float fino = ruido3(p_obj * escala * 11.0);
+	float poros = ruido3(p_obj * escala * 38.0);
+	vec3 c = mix(cor_escura, cor_clara, smoothstep(0.28, 0.72, n));
+	c *= 0.92 + fino * 0.1 + poros * 0.05;
+	c = mix(cor_vinco, c, smoothstep(0.0, 0.8, ao));
+	c *= 0.92 + clamp(conv - 0.5, -0.3, 0.3) * 0.6;
+	ALBEDO = c;
+	AO = mix(0.25, 1.0, ao);
+	AO_LIGHT_AFFECT = 0.35;
+	ROUGHNESS = 0.42 + fino * 0.16 + (1.0 - ao) * 0.2;
+	SPECULAR = 0.5;
+	RIM = 0.3;
+	RIM_TINT = 0.35;
+	float v = 1.0 - smoothstep(0.0, 0.012, abs(fbm3(p_obj * escala * 1.6 + vec3(7.0), 4) - 0.5));
+	v *= smoothstep(0.45, 0.6, fbm3(p_obj * escala * 0.7 + vec3(3.0), 3));
+	float fres = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0);
+	EMISSION = cor_veios * v * veios * (0.6 + 0.4 * sin(TIME * 1.3 + n * 9.0)) + cor_borda * fres * borda * ao;
+}
+"""
+
+## Barba e cabelos de espuma do mar: fios finos ao longo das mechas,
+## fundo azulado nos vãos e um leve brilho de borda.
+const ESPUMA := """
+shader_type spatial;
+render_mode diffuse_burley, specular_schlick_ggx;
+uniform vec3 cor_clara : source_color = vec3(0.84, 0.94, 0.96);
+uniform vec3 cor_funda : source_color = vec3(0.12, 0.3, 0.4);
+uniform vec3 cor_brilho : source_color = vec3(0.35, 0.85, 1.0);
+#RUIDO
+varying vec3 p_obj;
+void vertex() {
+	p_obj = VERTEX;
+}
+void fragment() {
+	float tem = 1.0 - COLOR.b;
+	float ao = mix(1.0, COLOR.r, tem);
+	float fios = fbm3(p_obj * vec3(7.0, 0.9, 7.0), 3);
+	float fino = ruido3(p_obj * vec3(30.0, 3.0, 30.0));
+	vec3 c = mix(cor_funda, cor_clara, smoothstep(0.05, 0.9, ao));
+	c *= 0.8 + fios * 0.3 + fino * 0.1;
+	ALBEDO = c;
+	AO = mix(0.3, 1.0, ao);
+	AO_LIGHT_AFFECT = 0.4;
+	ROUGHNESS = 0.55 - fino * 0.15;
+	SPECULAR = 0.45;
+	RIM = 0.6;
+	RIM_TINT = 0.5;
+	float fres = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0);
+	EMISSION = cor_brilho * fres * 0.16 * ao;
+}
+"""
+
+## Metais nobres (ouro, bronze, coral polido): pátina verde nos vãos,
+## quinas polidas mais claras, riscos finos e rugosidade variável.
+const METAL_NOBRE := """
+shader_type spatial;
+render_mode specular_schlick_ggx;
+uniform vec3 cor : source_color = vec3(1.0, 0.78, 0.34);
+uniform vec3 cor_patina : source_color = vec3(0.1, 0.28, 0.24);
+uniform float metal = 1.0;
+uniform float rugos = 0.22;
+uniform float emissao = 0.12;
+uniform float patina_qtd = 0.85;
+#RUIDO
+varying vec3 p_obj;
+void vertex() {
+	p_obj = VERTEX;
+}
+void fragment() {
+	float tem = 1.0 - COLOR.b;
+	float ao = mix(1.0, COLOR.r, tem);
+	float conv = mix(0.5, COLOR.g, tem);
+	float n = fbm3(p_obj * 1.7, 4);
+	float risco = ruido3(p_obj * vec3(40.0, 4.0, 40.0));
+	float patina = (1.0 - smoothstep(0.1, 0.7, ao)) * smoothstep(0.3, 0.6, n + 0.15) * patina_qtd;
+	vec3 c = mix(cor, cor_patina, patina);
+	c *= 0.85 + n * 0.25;
+	float quina = smoothstep(0.55, 0.85, conv);
+	c = mix(c, min(cor * 1.3, vec3(1.0)), quina * 0.45);
+	ALBEDO = c;
+	METALLIC = mix(metal, 0.15, patina);
+	ROUGHNESS = clamp(rugos + (1.0 - quina) * 0.1 + risco * 0.08 + patina * 0.5, 0.05, 1.0);
+	AO = mix(0.2, 1.0, ao);
+	AO_LIGHT_AFFECT = 0.5;
+	EMISSION = cor * emissao * ao;
+}
+"""
+
+## Escamas sobrepostas. Com "cilindrico" as coordenadas saem da posição
+## (ângulo em volta do eixo Y e altura): serve para malhas sem UV.
+const ESCAMAS := """
+shader_type spatial;
+uniform vec3 cor_a : source_color = vec3(0.16, 0.5, 0.46);
+uniform vec3 cor_b : source_color = vec3(0.04, 0.17, 0.2);
+uniform vec3 cor_brilho : source_color = vec3(0.3, 1.0, 0.85);
+uniform vec2 repeticao = vec2(16.0, 3.0);
+uniform bool cilindrico = false;
+uniform float voltas = 24.0;
+uniform float altura = 0.55;
+uniform bool geometrico = false;
+varying vec3 p_obj;
+void vertex() {
+	p_obj = VERTEX;
+}
+#RUIDO
+void fragment() {
+	float tem = 1.0 - COLOR.b;
+	float ao = mix(1.0, COLOR.r, tem);
+	if (geometrico) {
+		// o relevo é da escultura: AO gravado escurece o encaixe de cada
+		// escama, a convexidade acende a borda livre; iridescência pelo ângulo
+		float conv = mix(0.5, COLOR.g, tem);
+		float nv = clamp(dot(NORMAL, VIEW), 0.0, 1.0);
+		float var_ = ruido3(p_obj * 1.7) * 0.5 + ruido3(p_obj * 5.3) * 0.25;
+		vec3 base = mix(cor_b, cor_a, smoothstep(0.25, 0.95, ao) * (0.75 + var_ * 0.5));
+		vec3 irid = 0.5 + 0.5 * cos(6.2831 * (vec3(0.0, 0.33, 0.67) + nv * 0.8 + var_ * 0.4));
+		base = mix(base, base * (0.6 + irid * 0.8), 0.35);
+		float borda = smoothstep(0.55, 0.85, conv);
+		base += cor_brilho * borda * 0.08;
+		ALBEDO = base * mix(0.3, 1.0, ao);
+		METALLIC = 0.5;
+		ROUGHNESS = mix(0.5, 0.22, borda) + var_ * 0.1;
+		SPECULAR = 0.65;
+		RIM = 0.35;
+		RIM_TINT = 0.6;
+		AO = mix(0.15, 1.0, ao);
+		AO_LIGHT_AFFECT = 0.5;
+		EMISSION = cor_brilho * borda * 0.06 * ao;
+	} else {
+	vec2 g = UV * repeticao;
+	if (cilindrico) {
+		g = vec2((atan(p_obj.x, p_obj.z) / 6.2831853 + 0.5) * voltas, -p_obj.y / altura);
+	}
+	float fila = floor(g.y);
+	g.x += mod(fila, 2.0) * 0.5;
+	vec2 f = fract(g) - vec2(0.5, 0.15);
+	// escama em "U": topo coberto pela fila de cima, borda de baixo arredondada
+	float d = length(f * vec2(1.0, 0.8));
+	float escama = smoothstep(0.62, 0.5, d);
+	float sombra = smoothstep(0.2, 0.75, f.y + 0.15);
+	float borda = smoothstep(0.44, 0.55, d) * smoothstep(0.66, 0.56, d);
+	vec3 c = mix(cor_b, cor_a, (0.55 + 0.45 * escama) * (1.0 - sombra * 0.45));
+	c *= mix(0.35, 1.0, ao);
+	ALBEDO = c;
+	METALLIC = 0.45;
+	ROUGHNESS = mix(0.55, 0.25, escama);
+	SPECULAR = 0.6;
+	RIM = 0.3;
+	RIM_TINT = 0.5;
+	AO = mix(0.25, 1.0, ao);
+	AO_LIGHT_AFFECT = 0.4;
+	EMISSION = cor_brilho * borda * 0.1 * ao;
+}
+}
+"""
+
+# -----------------------------------------------------------------------------
+#  TECIDO — capa e saiote de corte real. A malha leva nas cores dos vértices:
+#  R = u (largura), G = v (queda), B = lado (1 fora / 0 forro), A = oclusão.
+#  A barra bordada a ouro, o forro carmim e a ondulação na água saem daqui.
+# -----------------------------------------------------------------------------
+const TECIDO := """
+shader_type spatial;
+uniform vec3 cor_fora : source_color = vec3(0.018, 0.06, 0.1);
+uniform vec3 cor_brilho_fora : source_color = vec3(0.08, 0.32, 0.42);
+uniform vec3 cor_forro : source_color = vec3(0.2, 0.02, 0.04);
+uniform vec3 cor_ouro : source_color = vec3(0.98, 0.74, 0.34);
+uniform float largura = 1.0;
+uniform float onda = 0.55;
+uniform vec3 dir_onda = vec3(0.0, 0.0, 1.0);
+uniform bool emblema = false;
+varying vec2 uv_t;
+varying float lado;
+varying float oclusao;
+#RUIDO
+void vertex() {
+	uv_t = COLOR.rg;
+	lado = COLOR.b;
+	oclusao = COLOR.a;
+	float v = COLOR.g;
+	float w = v * v;
+	float t = TIME;
+	float a = sin(t * 1.25 + v * 5.5 + COLOR.r * 4.0) * 0.55 + sin(t * 0.7 + v * 2.2 + COLOR.r * 1.3) * 0.45;
+	VERTEX += dir_onda * a * onda * w;
+	VERTEX.x += sin(t * 0.85 + v * 3.1 + 1.3) * onda * 0.45 * w;
+}
+float faixa(float d, float a, float b, float aa) {
+	return smoothstep(a - aa, a, d) * (1.0 - smoothstep(b, b + aa, d));
+}
+// tridente estilizado (bordado do saiote)
+float tridente(vec2 p) {
+	float h = 1.0 - smoothstep(0.012, 0.018, abs(p.x)) ;
+	h *= step(-0.32, p.y) * step(p.y, 0.2);
+	float travessa = (1.0 - smoothstep(0.012, 0.02, abs(p.y - 0.12))) * step(abs(p.x), 0.11);
+	float dentes = 0.0;
+	for (int i = -1; i <= 1; i++) {
+		float x = float(i) * 0.105;
+		float alt = (i == 0) ? 0.34 : 0.28;
+		float lin = (1.0 - smoothstep(0.011, 0.017, abs(p.x - x))) * step(0.12, p.y) * step(p.y, alt);
+		float pt = 1.0 - smoothstep(0.0, 0.03, abs(p.x - x) - (alt + 0.06 - p.y) * 0.4);
+		pt *= step(alt, p.y) * step(p.y, alt + 0.06);
+		dentes = max(dentes, max(lin, pt));
+	}
+	float anel = faixa(length(p - vec2(0.0, 0.02)), 0.48, 0.5, 0.006);
+	return max(max(h, travessa), max(dentes, anel));
+}
+void fragment() {
+	vec2 uv = uv_t;
+	float fora = step(0.5, lado);
+	// distância à borda (lados e barra), em unidades de v
+	float ds = min(uv.x, 1.0 - uv.x) * largura;
+	float db = 1.0 - uv.y;
+	float d = min(ds, db);
+	float s = (ds < db) ? uv.y : uv.x * largura;
+	// barra bordada: dois filetes e uma onda grega entre eles
+	float onda_g = 0.032 + 0.009 * sin(s * 6.2831 / 0.05);
+	float ouro = max(faixa(d, 0.008, 0.013, 0.002), faixa(d, 0.053, 0.058, 0.002));
+	ouro = max(ouro, 1.0 - smoothstep(0.0025, 0.0045, abs(d - onda_g)));
+	ouro *= step(0.0015, d);
+	if (emblema) {
+		vec2 pe = vec2((uv.x - 0.5) * largura, 0.33 - uv.y) / 0.3;
+		ouro = max(ouro, tridente(pe) * step(length(pe), 0.52));
+	}
+	ouro *= fora;
+	// trama do tecido e damasco discreto de escamas
+	vec2 tr = vec2(uv.x * largura, uv.y) * 900.0;
+	float trama = (sin(tr.x) * sin(tr.y)) * 0.5 + 0.5;
+	vec2 dm = vec2(uv.x * largura, uv.y) * 22.0;
+	dm.x += mod(floor(dm.y), 2.0) * 0.5;
+	float esc = length((fract(dm) - vec2(0.5, 0.2)) * vec2(1.0, 0.8));
+	float damasco = (smoothstep(0.5, 0.46, esc) - smoothstep(0.42, 0.38, esc)) * fora;
+	float nv = clamp(dot(NORMAL, VIEW), 0.0, 1.0);
+	float veludo = pow(1.0 - nv, 2.2);
+	vec3 base = mix(cor_forro, mix(cor_fora, cor_brilho_fora, veludo * 0.9), fora);
+	base *= 0.9 + trama * 0.12 + ruido3(vec3(uv * vec2(largura, 1.0) * 40.0, 1.0)) * 0.1;
+	base = mix(base, base * 1.6 + cor_brilho_fora * 0.05, damasco * 0.35);
+	float ao = mix(0.25, 1.0, oclusao);
+	ALBEDO = mix(base, cor_ouro, ouro) * ao;
+	METALLIC = ouro * 0.9;
+	ROUGHNESS = mix(0.78 - veludo * 0.2, 0.3, ouro);
+	SPECULAR = mix(0.35, 0.7, ouro);
+	RIM = 0.45 * (1.0 - ouro);
+	RIM_TINT = 0.6;
+	AO = ao;
+	AO_LIGHT_AFFECT = 0.5;
+	EMISSION = cor_ouro * ouro * 0.05 + cor_brilho_fora * veludo * 0.04 * fora;
+	BACKLIGHT = mix(cor_forro, cor_brilho_fora, fora) * 0.25;
+}
+"""
+
+# -----------------------------------------------------------------------------
+#  MEMBRANA — barbatanas: translúcida contra a luz, raios realçados pela
+#  convexidade gravada, borda bioluminescente.
+# -----------------------------------------------------------------------------
+const MEMBRANA := """
+shader_type spatial;
+render_mode cull_disabled;
+uniform vec3 cor_raiz : source_color = vec3(0.05, 0.22, 0.26);
+uniform vec3 cor_borda : source_color = vec3(0.25, 0.75, 0.8);
+uniform vec3 cor_brilho : source_color = vec3(0.3, 1.0, 0.9);
+varying vec3 p_obj;
+#RUIDO
+void vertex() {
+	p_obj = VERTEX;
+}
+void fragment() {
+	float tem = 1.0 - COLOR.b;
+	float ao = mix(1.0, COLOR.r, tem);
+	float conv = mix(0.5, COLOR.g, tem);
+	float raio = smoothstep(0.55, 0.8, conv);
+	float vinco = smoothstep(0.45, 0.2, conv);
+	float n = ruido3(p_obj * 2.3) * 0.6 + ruido3(p_obj * 9.0) * 0.4;
+	vec3 c = mix(cor_raiz, cor_borda, 0.35 + n * 0.4);
+	c = mix(c, cor_raiz * 0.6, raio * 0.6);
+	c *= 1.0 - vinco * 0.35;
+	float nv = clamp(abs(dot(NORMAL, VIEW)), 0.0, 1.0);
+	ALBEDO = c * mix(0.35, 1.0, ao);
+	METALLIC = 0.1;
+	ROUGHNESS = 0.35 + n * 0.2;
+	SPECULAR = 0.6;
+	RIM = 0.5;
+	RIM_TINT = 0.7;
+	AO = mix(0.3, 1.0, ao);
+	BACKLIGHT = cor_borda * 0.7;
+	EMISSION = cor_brilho * (pow(1.0 - nv, 3.0) * 0.18 + raio * 0.03) * ao;
+}
+"""

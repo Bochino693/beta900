@@ -1,0 +1,40 @@
+; GALÁXIA X — projeto Godot 4.6 (Vulkan / Forward+, com reserva automática para OpenGL)
+; Tudo (naves, planetas, fases, sons) é gerado por código em res://scripts/
+
+config_version=5
+
+[application]
+
+config/name="Galáxia X"
+config/description="GALÁXIA X — jogo de nave 3D: navegue pelo espaço e jogue fases dentro de cada planeta."
+run/main_scene="res://main.tscn"
+config/features=PackedStringArray("4.6", "Forward Plus")
+config/icon="res://icon.svg"
+
+[autoload]
+
+Game="*res://scripts/game.gd"
+
+[display]
+
+window/size/viewport_width=1600
+window/size/viewport_height=900
+window/stretch/mode="canvas_items"
+window/stretch/aspect="expand"
+
+[physics]
+
+common/physics_ticks_per_second=60
+
+[rendering]
+
+renderer/rendering_method="forward_plus"
+rendering_device/driver.windows="vulkan"
+rendering_device/fallback_to_opengl3=true
+environment/volumetric_fog/volume_size=96
+environment/volumetric_fog/volume_depth=96
+environment/ssao/quality=2
+anti_aliasing/quality/msaa_3d=2
+lights_and_shadows/directional_shadow/size=4096
+lights_and_shadows/directional_shadow/soft_shadow_filter_quality=3
+environment/defaults/default_clear_color=Color(0, 0, 0, 1)

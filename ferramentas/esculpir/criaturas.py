@@ -22,8 +22,15 @@ Alto definido (pedido do usuário: "nada arredondado"): as malhas saem por
 DUAL CONTOURING (sdf.malhar, metodo="dc"), sem suavização Taubin, com
 normais separadas por ângulo nas superfícies duras. A modelagem usa cortes
 secos: placas de quitina recortadas a prumo (placa), juntas encaixadas com
-aro saliente (segmento), quilhas em losango (haste, espinho), covinhas
-de pontuação e omatídios (pontuar, facetas), sulcos e nervuras.
+aro saliente (segmento, que também faz troncos de seção poligonal),
+abdômens de tergitos facetados (anel_facetado), lâminas de fio vivo
+(gume, lamina), quilhas em losango (haste, espinho), covinhas de
+pontuação e omatídios (pontuar, facetas), sulcos e nervuras.
+
+Orçamento (desempenho em placa comum): até ~35 mil triângulos por criatura
+comum e ~150 mil na rainha, nenhuma malha acima de ~25 mil; quando a
+primeira decimação para antes do alvo, _redecimar faz a segunda passada.
+O Godot ainda gera LODs na importação.
 
 Uso:  python criaturas.py [--so=peixe,tubarao,...] [--saida=arquivo.glb]
 Sem --so refaz tudo; com --so as demais criaturas vêm do cache
@@ -143,6 +150,35 @@ def aleta(m, campo, raiz, ponta, r1, r2, normal, esp, k=0.1, cortes=(), suave=0.
     for c, r in cortes:
         m.esfera(campo, c, r, k=0.04, op=TEMP_SUBTRAIR)
     return m.gravar(campo, k)
+
+
+def gume(m, campo, raiz, ponta, r1, r2, normal, esp, alto=0.9):
+    """Lâmina de seção hexagonal: cone da raiz à ponta fatiado entre dois
+    planos (espessura 'esp') e chanfrado nos quatro cantos por planos que
+    convergem para o vértice do cone — o fio fica vivo em todo o
+    comprimento (mandíbulas, garras). 'alto' = meia-altura do losango do
+    chanfro em frações de 'esp'."""
+    raiz = np.array(raiz, float)
+    ponta = np.array(ponta, float)
+    n = nz(normal)
+    t = nz(ponta - raiz)
+    w = nz(np.cross(n, t))
+    L = np.linalg.norm(ponta - raiz)
+    ext = L + max(r1, r2) * 1.5
+    m.cone(campo, raiz, ponta, r1, r2, op=TEMP_INICIO)
+    corte(m, campo, n, raiz + n * esp * 0.5, ext=ext)
+    corte(m, campo, -n, raiz - n * esp * 0.5, ext=ext)
+    kap = alto * esp / r1
+    for sw in (-1, 1):
+        for sn in (-1, 1):
+            a0 = raiz + w * sw * r1
+            a1 = ponta + w * sw * r2
+            b0 = raiz + n * sn * r1 * kap
+            nn = nz(np.cross(a1 - a0, b0 - a0))
+            if nn.dot(w * sw + n * sn) < 0:
+                nn = -nn
+            corte(m, campo, nn, a0, ext=ext)
+    return m.gravar(campo)
 
 
 def membro(m, campo, pts, raios, k=0.03, junta=1.12, k_junta=0.03):
@@ -787,7 +823,7 @@ def vespa_corpo():
     em, total = gaster_telescopico(m, K, Y, [(0, -0.07, 0.86), (0, -0.12, 1.4), (0, -0.25, 1.95), (0, -0.48, 2.45)],
                                    [(0.0, 0.38, 0.42, 0.38, 0.32, 0.36), (0.3, 0.75, 0.56, 0.5, 0.62, 0.4),
                                     (0.68, 1.08, 0.52, 0.46, 0.95, 0.36), (1.0, 1.35, 0.42, 0.37, 1.24, 0.32),
-                                    (1.27, 1.58, 0.28, 0.25, 1.5, 0.26)], esc=0.62, pontos=300, semente=0.1)
+                                    (1.27, 1.58, 0.28, 0.25, 1.5, 0.26)], esc=0.62, pontos=300, semente=0.1, faces=10)
     # ferrão: bainhas e lanceta acesa
     e, de = em(total - 0.02)
     ds = nz(np.array([0, -0.3, 1.0]))
@@ -808,7 +844,7 @@ def vespa_corpo():
         perna_inseto(m, K, Y, K, [q0, q1, q2, q3, q4], (0.085, 0.055, 0.058, 0.04), (-0.2, -0.5, 0.75 + 0.1 * j),
                      n_tarsos=4, ln_tarso=0.07, esc=0.6, espinhos=3)
     m.espelhar(ini)
-    return m, (-1.0, -1.35, -2.3), (1.0, 0.98, 3.05), 0.0095, {K: 14000, Y: 9000, O: 3000, L: 200}, {K: 36, Y: 36}, {}
+    return m, (-1.0, -1.35, -2.3), (1.0, 0.98, 3.05), 0.0095, {K: 13800, Y: 9000, O: 3000, L: 200}, {K: 30, Y: 30}, {}
 
 
 def _asa_inseto(m, Mm, V, comprimento, corda, z0, varredura, esp, n_long, n_cruz, raio_veia, ptero=None, semente=1):
@@ -957,7 +993,7 @@ def libelula_corpo():
         perna_inseto(m, K, K, K, [q0, q1, q2, q3, q4], (0.06, 0.04, 0.042, 0.03), (-0.08, -0.08, -0.32),
                      n_tarsos=3, ln_tarso=0.1, esc=0.5, espinhos=5)
     m.espelhar(ini)
-    return m, (-0.75, -1.15, -1.6), (0.75, 0.85, 5.05), 0.0095, {C: 13000, K: 7000, O: 5000, L: 1400}, {C: 36, K: 36}, {}
+    return m, (-0.75, -1.15, -1.6), (0.75, 0.85, 5.05), 0.0095, {C: 11000, K: 6000, O: 4400, L: 1200}, {C: 36, K: 36}, {}
 
 def libelula_asa(frente):
     m = Modelo(["membrana", "veia", "luz"])
@@ -966,7 +1002,7 @@ def libelula_asa(frente):
     else:
         _asa_inseto(m, "membrana", "veia", 3.25, 0.68, 0.06, 0.05, 0.015, 6, 13, 0.011, ptero=("luz", 0.86), semente=6)
     segmento(m, "veia", (-0.05, 0, 0.0), (0.12, 0, 0.0), 0.045, 0.03, aro=1.2, achatar=((0, 1, 0), 0.55))
-    return m, (-0.12, -0.1, -0.45), (3.45, 0.1, 0.55), 0.007, {"membrana": 1100, "veia": 3400, "luz": 120}, {"veia": 40, "luz": 30}, {}
+    return m, (-0.12, -0.1, -0.45), (3.45, 0.1, 0.55), 0.007, {"membrana": 800, "veia": 2200, "luz": 100}, {"veia": 40, "luz": 30}, {}
 
 # =============================================================================
 #  BESOURO — besouro-rinoceronte couraçado: élitros sulcados com sutura
@@ -1232,13 +1268,18 @@ def esporo_corpo():
         viz = sorted(range(len(dirs)), key=lambda j: np.linalg.norm(dirs[j] - d))[1:8]
         m.esfera(P, (0, 0, 0), 1.09, op=TEMP_INICIO)
         for j in viz:
+            # plano bissetor recuado: junta de 0.06 entre placas vizinhas
             n = nz(dirs[j] - d)
-            corte(m, P, n, n * 0.03)
+            corte(m, P, n, -n * 0.03)
+        # mesa plana no topo de cada placa (placa lapidada, quina viva); por
+        # dentro a placa é só uma telha sobre o miolo (sem cunhas até o centro)
+        corte(m, P, d, d * 1.066)
+        m.esfera(P, (0, 0, 0), 0.95, op=TEMP_SUBTRAIR)
         if i in poros:
             m.cilindro(P, d * 1.05, 0.12, 0.13, rot=base_y(d), op=TEMP_SUBTRAIR)
         m.gravar(P)
         R = base_y(d)
-        m.toro(P, d * 1.09, 0.2, 0.012, rot=R, op=SUBTRAIR)
+        m.toro(P, d * 1.066, 0.17, 0.011, rot=R, op=SUBTRAIR)
         if i in poros:
             m.toro(P, d * 1.08, 0.155, 0.03, rot=R)
             m.octaedro(L, d * 0.98, 0.14, rot=R @ rot_euler(y=45))
@@ -1247,8 +1288,8 @@ def esporo_corpo():
                 a = 2 * math.pi * k_ / 5 + i
                 t1 = nz(np.cross(d, (0.3, 1, 0.2)))
                 t2 = np.cross(d, t1)
-                q = d * 1.09 + (t1 * math.cos(a) + t2 * math.sin(a)) * 0.1
-                m.esfera(P, q * 1.004, 0.026, op=SUBTRAIR)
+                q = d * 1.066 + (t1 * math.cos(a) + t2 * math.sin(a)) * 0.1
+                m.esfera(P, q + d * 0.006, 0.026, op=SUBTRAIR)
     return m, (-1.25, -1.25, -1.25), (1.25, 1.25, 1.25), 0.0085, {P: 16000, J: 1500, L: 1200}, {P: 36, L: 30}, {}
 
 def esporo_espinhos():
@@ -1317,7 +1358,7 @@ def agua_viva_sino():
         for j in range(8):
             aleta(m, N, arco[j], arco[j + 1], ws[j], ws[j + 1], (0, 1, 0), 0.09, k=0.0, suave=0.0)
     gema(m, N, (0, 0.6, 0), 0.32, altura_mesa=0.45)
-    return m, (-2.0, -0.4, -2.0), (2.0, 1.95, 2.0), 0.0125, {S: 15000, N: 2200, L: 2500}, {S: 32, N: 25, L: 25}, {}
+    return m, (-2.0, -0.4, -2.0), (2.0, 1.95, 2.0), 0.0125, {S: 14800, N: 2200, L: 2500}, {S: 32, N: 25, L: 25}, {}
 
 def agua_viva_tentaculos():
     m = Modelo(["braco", "tentaculo", "oclusor"])
@@ -1373,18 +1414,33 @@ def placa(m, campo, formas, o, planos, k=0.0, furos=()):
     return m.gravar(campo, k)
 
 
-def segmento(m, campo, a, b, r1, r2, aro=1.16, achatar=None, k=0.0):
+def segmento(m, campo, a, b, r1, r2, aro=1.16, achatar=None, k=0.0, lados=0):
     """Segmento articulado de arestas vivas: tronco afunilado cortado reto nas
     duas pontas, terminando num aro saliente (a peça seguinte encaixa por
     dentro e a junta fica à vista). achatar=(eixo, fração): duas faces planas
-    ao longo do segmento, que viram quilhas de quina viva."""
+    ao longo do segmento, que viram quilhas de quina viva. lados>=5: o tronco
+    vira um prisma afunilado de tantas faces (seção poligonal, quilhas em
+    todo o comprimento); o aro da ponta continua inteiro."""
     a = np.array(a, float)
     b = np.array(b, float)
     d = nz(b - a)
     L = np.linalg.norm(b - a)
-    m.cone(campo, a, b - d * L * 0.1, r1, r2, op=TEMP_INICIO)
-    m.cone(campo, b - d * min(L * 0.2, r2 * 1.4), b, r2, r2 * aro, op=TEMP_UNIR)
     ext = L + max(r1, r2) * aro * 1.5
+    b9 = b - d * L * 0.1
+    m.cone(campo, a, b9, r1, r2, op=TEMP_INICIO)
+    if lados >= 5:
+        X = perpendicular(d)
+        Y = np.cross(d, X)
+        c = math.cos(math.pi / lados)
+        for i in range(lados):
+            th = 2 * math.pi * (i + 0.5) / lados
+            u = math.cos(th) * X + math.sin(th) * Y
+            p0 = a + u * r1 * c
+            nn = nz(np.cross(np.cross(d, u), b9 + u * r2 * c - p0))
+            if nn.dot(u) < 0:
+                nn = -nn
+            corte(m, campo, nn, p0, ext=ext)
+    m.cone(campo, b - d * min(L * 0.2, r2 * 1.4), b, r2, r2 * aro, op=TEMP_UNIR)
     corte(m, campo, d, b, ext=ext)
     corte(m, campo, -d, a, ext=ext)
     if achatar is not None:
@@ -1505,45 +1561,95 @@ def haste(m, campo, pts, raios, eixo=(1, 0, 0), achat=0.62, k=0.0):
         m.gravar(campo, k)
 
 
-def gaster_telescopico(m, Q, O, ctrl, tergitos, esc=1.0, faixa=0.42, pontos=520, losango=True, espiraculos=True, semente=0.0):
-    """Abdômen de tergitos telescópicos: cada anel é um barril cortado a prumo
-    cuja borda de trás (mais larga) cobre a frente do seguinte; faixa de ouro
-    (campo O) no terço de trás com mancha em losango, sulco paralelo à borda,
-    linha pleural, espiráculos e pontuação. Devolve (em, comprimento)."""
-    pts = np.array(catmull(ctrl, 400))
-    s_ac = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(pts, axis=0), axis=1))])
+def anel_facetado(m, campo, secoes, n, o=0.0):
+    """Casca de quitina de faces planas: tronco de pirâmide de n faces entre
+    seções elípticas consecutivas [(centro, rx, ry)] (cada seção perpendicular
+    ao eixo que a liga à próxima). Quinas vivas entre as faces, crista viva
+    entre os trechos e quilha no dorso e no ventre. 'o' afasta todas as faces
+    (placa que veste a de baixo). Abre um grupo TEMP_INICIO: quem chama corta
+    as bordas e grava."""
+    cs = [np.array(sc[0], float) for sc in secoes]
+    rmax = max(max(sc[1], sc[2]) for sc in secoes) + o
+    folga = rmax * 1.3 / math.cos(math.pi / n)
+    d_tot = nz(cs[-1] - cs[0])
+    mar = rmax * 0.3
+    m.cone(campo, cs[0] - d_tot * mar, cs[-1] + d_tot * mar, folga, folga, op=TEMP_INICIO)
+    ext = float(np.linalg.norm(cs[-1] - cs[0])) + mar + rmax * 0.4
+    for (c0, rx0, ry0), (c1, rx1, ry1) in zip(secoes[:-1], secoes[1:]):
+        c0 = np.array(c0, float)
+        c1 = np.array(c1, float)
+        d = nz(c1 - c0)
+        X = nz(np.array([1.0, 0, 0]) - d * d[0])
+        Y = np.cross(d, X)
+        for k in range(n):
+            th = math.pi / 2 + 2 * math.pi * (k + 0.5) / n
+            u = math.cos(th) * X + math.sin(th) * Y
+            p0 = c0 + u * (math.hypot(rx0 * math.cos(th), ry0 * math.sin(th)) + o)
+            p1 = c1 + u * (math.hypot(rx1 * math.cos(th), ry1 * math.sin(th)) + o)
+            nn = nz(np.cross(np.cross(d, u), p1 - p0))
+            if nn.dot(u) < 0:
+                nn = -nn
+            corte(m, campo, nn, p0, ext=ext)
 
-    def em(si):
-        i = int(np.clip(np.searchsorted(s_ac, si), 1, len(s_ac) - 2))
-        return pts[i], nz(pts[i + 1] - pts[i - 1])
+
+def gaster_telescopico(m, Q, O, ctrl, tergitos, esc=1.0, faixa=0.42, pontos=520, losango=True, espiraculos=True, semente=0.0,
+                       eixo=None, faces=12):
+    """Abdômen de tergitos telescópicos: cada anel é uma casca poligonal de
+    faces planas (anel_facetado) com crista na frente da faixa, cortada a
+    prumo nas bordas; a borda de trás (mais larga) cobre a frente do seguinte.
+    Faixa de ouro (campo O) no terço de trás com entalhe em losango, rebordo
+    de quina viva na borda, linha pleural, espiráculos e pontuação.
+    eixo = (em, comprimento) pronto, no lugar da curva 'ctrl'.
+    Devolve (em, comprimento)."""
+    if eixo is not None:
+        em, total = eixo
+    else:
+        pts = np.array(catmull(ctrl, 400))
+        s_ac = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(pts, axis=0), axis=1))])
+        total = s_ac[-1]
+
+        def em(si):
+            i = int(np.clip(np.searchsorted(s_ac, si), 1, len(s_ac) - 2))
+            return pts[i], nz(pts[i + 1] - pts[i - 1])
     for i, (s0, s1, rx, ry, sc, ly) in enumerate(tergitos):
         a, da = em(s0)
         b, db = em(s1)
         c, dc = em(sc)
         R = base_y(dc, (1, 0, 0))
-        m.elipsoide(Q, c, (rx, ly, ry), rot=R, op=TEMP_INICIO)
+        sb = s1 - (s1 - s0) * faixa
+        pb, dbb = em(sb)
+
+        def f(si, sc=sc, ly=ly):
+            return math.sqrt(max(1 - ((si - sc) / ly) ** 2, 0.05))
+        sm = (s0 + sb) * 0.5
+        secoes = [(a, rx * f(s0), ry * f(s0)), (em(sm)[0], rx * f(sm), ry * f(sm)), (pb, rx * f(sb), ry * f(sb)),
+                  (b, rx * f(s1), ry * f(s1))]
+        anel_facetado(m, Q, secoes, faces)
         corte(m, Q, -da, a)
         corte(m, Q, db, b)
         m.gravar(Q)
-        sb = s1 - (s1 - s0) * faixa
-        pb, dbb = em(sb)
         cima = nz(np.cross(dbb, (1, 0, 0)))
         if cima[1] < 0:
             cima = -cima
         e = 0.009 * esc
         if O is not None:
-            m.elipsoide(O, c, (rx + e, ly + e, ry + e), rot=R, op=TEMP_INICIO)
+            anel_facetado(m, O, secoes[2:], faces, o=e)
             corte(m, O, -dbb, pb)
             corte(m, O, db, b + db * 0.004 * esc)
             if losango:
                 lo = (0.11 + 0.06 * rx / esc) * esc
                 m.caixa(O, pb + cima * ry * 1.2, (lo, lo, 0.5 * esc), rot=base_y(cima, (1, 0, 0)) @ rot_euler(y=45), op=TEMP_SUBTRAIR)
                 for s in (-1, 1):
-                    m.esfera(O, pb + np.array([rx * 0.98 * s, 0, 0]) - cima * ry * 0.15, 0.09 * rx + 0.03 * esc, op=TEMP_SUBTRAIR)
+                    m.octaedro(O, pb + np.array([rx * 0.98 * s, 0, 0]) - cima * ry * 0.15, (0.09 * rx + 0.03 * esc) * 1.35,
+                               rot=base_y(dbb, (1, 0, 0)), op=TEMP_SUBTRAIR)
             m.gravar(O)
-            ps, dps = em(s1 - 0.06 * esc)
-            f = math.sqrt(max(1 - ((s1 - 0.06 * esc - sc) / ly) ** 2, 0.05))
-            m.toro_eli(O, ps, (rx + e) * f, (ry + e) * f, 0.008 * esc, rot=base_y(dps, (1, 0, 0)), op=SUBTRAIR)
+            # rebordo: degrau de quina viva acompanhando a borda de trás
+            sr = s1 - 0.05 * esc
+            pr, dr = em(sr)
+            anel_facetado(m, O, [(pr, rx * f(sr), ry * f(sr)), (b, rx * f(s1), ry * f(s1))], faces, o=e + 0.007 * esc)
+            corte(m, O, -dr, pr)
+            corte(m, O, db, b + db * 0.004 * esc)
+            m.gravar(O)
         for s in (-1, 1):
             ctrl_l = []
             for t in np.linspace(0.08, 0.92, 4):
@@ -1561,7 +1667,7 @@ def gaster_telescopico(m, Q, O, ctrl, tergitos, esc=1.0, faixa=0.42, pontos=520,
                 return s0 + 0.05 * esc < t < sb - 0.03 * esc and (p - c).dot(cima) > -0.4 * ry
             pp, ns = pontos_superficie(m, Q, c, (rx, ly, ry), R, int(pontos * rx / esc), filtro, semente=semente + i * 0.37)
             pontuar(m, Q, pp, ns, 0.019 * esc)
-    return em, s_ac[-1]
+    return em, total
 
 
 def perna_inseto(m, Q, O, J, q, raios, tarso_dir, n_tarsos=5, ln_tarso=0.1, esc=1.0, espinhos=4, garra=True):
@@ -1570,14 +1676,14 @@ def perna_inseto(m, Q, O, J, q, raios, tarso_dir, n_tarsos=5, ln_tarso=0.1, esc=
     e garras. q = [q0..q4] (raiz, coxa, trocânter, joelho, tornozelo)."""
     q0, q1, q2, q3, q4 = [np.array(p, float) for p in q]
     rc, rt, rf, rti = raios
-    segmento(m, Q, q0, q1, rc, rc * 0.78, aro=1.12)
+    segmento(m, Q, q0, q1, rc, rc * 0.78, aro=1.12, lados=6)
     segmento(m, J, q1, q2, rt, rt * 0.95, aro=1.1)
     dfe = nz(q3 - q2)
     lado = perpendicular(dfe, (0, 1, 0))
-    segmento(m, Q, q2, q3, rf, rf * 0.8, aro=1.18, achatar=(np.cross(dfe, lado), 0.72))
+    segmento(m, Q, q2, q3, rf, rf * 0.8, aro=1.18, achatar=(np.cross(dfe, lado), 0.72), lados=6)
     tubo_sup(m, Q, [q2 + (q3 - q2) * t + lado * rf * 0.78 for t in (0.12, 0.5, 0.88)], [0.15 * rf] * 3)
     dt = nz(q4 - q3)
-    segmento(m, O, q3, q4, rti, rti * 0.9, aro=1.2, achatar=(np.cross(dt, perpendicular(dt, (0, 1, 0))), 0.75))
+    segmento(m, O, q3, q4, rti, rti * 0.9, aro=1.2, achatar=(np.cross(dt, perpendicular(dt, (0, 1, 0))), 0.75), lados=6)
     fora = perpendicular(dt, (q3 - q0) * np.array([1.0, 0, 0]) + np.array([0, 0, 0.001]))
     for t in np.linspace(0.3, 0.86, espinhos):
         b = q3 + (q4 - q3) * t + fora * rti * 0.8
@@ -1699,7 +1805,8 @@ def rainha_cabeca():
     pontuar(m, Q, pts, ns, 0.017)
     # labro sob o clípeo
     m.caixa(O, (0, -0.5, -1.9), (0.13, 0.022, 0.08), arred=0.004, rot=rot_euler(x=-22))
-    # mandíbulas serrilhadas (lâminas achatadas, dentes no bordo interno)
+    # mandíbulas serrilhadas (lâminas de seção hexagonal, fio vivo, dentes
+    # no bordo interno)
     ini = m.tamanho()
     pm = [np.array(p) for p in [(0.22, -0.37, -1.84), (0.34, -0.47, -1.99), (0.32, -0.55, -2.18), (0.19, -0.6, -2.34), (0.03, -0.61, -2.43)]]
     wm = [0.12, 0.11, 0.09, 0.06, 0.018]
@@ -1707,7 +1814,7 @@ def rainha_cabeca():
     nm = nz((0.2, 1, 0.1))
     segmento(m, J, (0.17, -0.3, -1.78), pm[0], 0.09, 0.08, aro=1.1)
     for i in range(4):
-        aleta(m, O, pm[i], pm[i + 1], wm[i], wm[i + 1], nm, em[i], k=0.0, suave=0.0)
+        gume(m, O, pm[i], pm[i + 1], wm[i], wm[i + 1], nm, em[i])
     curva = catmull(pm, 30)
     for t in (0.34, 0.5, 0.64, 0.77, 0.88):
         i = int(t * 29)
@@ -1735,7 +1842,7 @@ def rainha_cabeca():
         segmento(m, Q, fl[i], fl[i + 1], r1 * 0.85, r1, aro=1.12)
     espinho(m, Q, fl[-1], fl[-1] + nz(fl[-1] - fl[-2]) * 0.06, 0.028, 0.028)
     m.espelhar(ini)
-    return m, (-1.1, -0.78, -2.58), (1.1, 1.14, -0.95), 0.007, {Q: 21000, O: 10000, J: 1000, L: 800}, {Q: 38, O: 38}, {}
+    return m, (-1.1, -0.78, -2.58), (1.1, 1.14, -0.95), 0.007, {Q: 15000, O: 7000, J: 800, L: 600}, {Q: 38, O: 38}, {}
 
 
 def rainha_torax():
@@ -1800,7 +1907,7 @@ def rainha_torax():
         perna_inseto(m, Q, O, J, [q0, q1, q2, q3, q4], (0.15, 0.09, 0.09, 0.062), (0.04, -0.55, 0.85),
                      n_tarsos=5, ln_tarso=0.09, esc=1.0, espinhos=4)
     m.espelhar(ini)
-    return m, (-1.4, -1.78, -1.2), (1.4, 0.86, 1.62), 0.0085, {Q: 30000, O: 11000, J: 2000, L: 600}, {Q: 38, O: 38}, {}
+    return m, (-1.4, -1.78, -1.2), (1.4, 0.86, 1.62), 0.0085, {Q: 21000, O: 8000, J: 1500, L: 500}, {Q: 38, O: 38}, {}
 
 
 def _gaster_eixo():
@@ -1826,54 +1933,10 @@ def rainha_gaster():
     # pecíolo (cintura) articulado
     segmento(m, J, (0, -0.02, 0.8), (0, -0.07, 1.04), 0.11, 0.12, aro=1.1)
     segmento(m, Q, (0, -0.05, 0.92), (0, -0.1, 1.1), 0.13, 0.15, aro=1.25)
-    for i, (s0, s1, rx, ry, sc, ly) in enumerate(TERGITOS):
-        a, da = em(s0)
-        b, db = em(s1)
-        c, dc = em(sc)
-        R = base_y(dc, (1, 0, 0))
-        # tergito: barril de quitina cortado a prumo nas duas bordas (a
-        # borda de trás, mais larga, cobre a frente do seguinte)
-        m.elipsoide(Q, c, (rx, ly, ry), rot=R, op=TEMP_INICIO)
-        corte(m, Q, -da, a)
-        corte(m, Q, db, b)
-        m.gravar(Q)
-        # faixa de ouro no terço de trás, com losango preto apontando para trás
-        sb = s1 - (s1 - s0) * 0.42
-        pb, dbb = em(sb)
-        m.elipsoide(O, c, (rx + 0.009, ly + 0.009, ry + 0.009), rot=R, op=TEMP_INICIO)
-        corte(m, O, -dbb, pb)
-        corte(m, O, db, b + db * 0.004)
-        cima = nz(np.cross(dbb, (1, 0, 0)))
-        if cima[1] < 0:
-            cima = -cima
-        topo = pb + cima * ry * 1.2
-        lo = 0.11 + 0.06 * rx
-        m.caixa(O, topo, (lo, lo, 0.5), rot=base_y(cima, (1, 0, 0)) @ rot_euler(y=45), op=TEMP_SUBTRAIR)
-        for s in (-1, 1):
-            lat = pb + np.array([rx * 0.98 * s, 0, 0]) - cima * ry * 0.15
-            m.esfera(O, lat, 0.09 * rx + 0.03, op=TEMP_SUBTRAIR)
-        m.gravar(O)
-        # sulco fino paralelo à borda (na faixa)
-        f = math.sqrt(max(1 - ((s1 - 0.06 - sc) / ly) ** 2, 0.05))
-        m.toro_eli(O, em(s1 - 0.06)[0], (rx + 0.009) * f, (ry + 0.009) * f, 0.008, rot=base_y(em(s1 - 0.06)[1], (1, 0, 0)), op=SUBTRAIR)
-        # linha pleural (tergito sobre o esternito) e espiráculos
-        for s in (-1, 1):
-            ctrl = []
-            for t in np.linspace(0.08, 0.92, 4):
-                p, d = em(s0 + (s1 - s0) * t)
-                ctrl.append(p + np.array([rx * s, 0, 0]) - cima * ry * 0.45)
-            costura(m, Q, None, ctrl, r_sulco=0.016, n=10)
-            if 0 < i < 5:
-                p, d = em(s0 + (s1 - s0) * 0.3)
-                ps, ns = projetar(m, Q, [p + np.array([rx * s, 0, 0]) + cima * ry * 0.1])
-                m.elipsoide(Q, ps[0] - ns[0] * 0.004, (0.03, 0.046, 0.028), rot=base_y(d, ns[0]), op=SUBTRAIR)
-                m.toro(O, ps[0], 0.04, 0.01, rot=base_y(ns[0]))
-        # pontuação na parte preta (acima da linha pleural)
-        def filtro(p, c=c, dc=dc, sc=sc, s0=s0, sb=sb, cima=cima, ry=ry):
-            t = (p - c).dot(dc) + sc
-            return s0 + 0.05 < t < sb - 0.03 and (p - c).dot(cima) > -0.4 * ry
-        pts, ns = pontos_superficie(m, Q, c, (rx, ly, ry), R, int(520 * rx), filtro, semente=i * 0.37)
-        pontuar(m, Q, pts, ns, 0.019)
+    # tergitos facetados (casca poligonal de 14 faces, crista na faixa de
+    # ouro, rebordo na borda), linha pleural e espiráculos; faces lisas (a
+    # pontuação viraria manchas depois da decimação nesta escala)
+    gaster_telescopico(m, Q, O, None, TERGITOS, esc=1.0, faixa=0.42, pontos=0, eixo=(em, total), faces=14)
     # ferrão: três bainhas telescópicas e lanceta farpada com veneno aceso
     e, de = em(total - 0.02)
     ds = nz(np.array([0, -0.55, 1.0]))
@@ -1897,7 +1960,7 @@ def rainha_gaster():
             q = p + np.array([rx * 0.92 * s, -0.05, 0])
             m.caixa(Q, q, (0.05, 0.016, 0.12), rot=base_y(d, (0, 1, 0)) @ rot_euler(), op=SUBTRAIR)
             m.caixa(V, q - np.array([0.03 * s, 0, 0]), (0.035, 0.012, 0.1), rot=base_y(d, (0, 1, 0)))
-    return m, (-0.98, -2.02, 0.72), (0.98, 0.72, 4.92), 0.0085, {Q: 26000, O: 11000, J: 600, L: 200, V: 800}, {Q: 38, O: 38}, {}
+    return m, (-0.98, -2.02, 0.72), (0.98, 0.72, 4.92), 0.0085, {Q: 13000, O: 8000, J: 600, L: 200, V: 800}, {Q: 22, O: 22}, {}
 
 
 def rainha_coroa():
@@ -1953,7 +2016,7 @@ def rainha_coroa():
         u = np.array([math.cos(a), 0, math.sin(a)])
         espinho(m, Q, np.array([0.22 * u[0], -0.27, 0.17 * u[2]]), np.array([0.2 * u[0], 0.07, 0.2 * u[2]]), 0.045, 0.03,
                 eixo=np.array([-u[2], 0, u[0]]))
-    return m, (-0.52, -0.6, -0.52), (0.52, 0.56, 0.52), 0.005, {O: 9000, Q: 1500, N: 1200, L: 600}, {O: 35, Q: 35, N: 20, L: 20}, {}
+    return m, (-0.52, -0.6, -0.52), (0.52, 0.56, 0.52), 0.005, {O: 6500, Q: 1500, N: 1200, L: 600}, {O: 35, Q: 35, N: 20, L: 20}, {}
 
 
 def rainha_olho():
@@ -1969,7 +2032,7 @@ def rainha_olho():
     # aro de quitina em volta da base do olho
     f = math.sqrt(1 - (0.03 / RAIOS_OLHO[0]) ** 2)
     m.toro_eli("quitina", c - X * 0.03, RAIOS_OLHO[1] * f + 0.01, RAIOS_OLHO[2] * f + 0.01, 0.022, rot=Ro @ rot_euler(z=90))
-    return m, (-0.36, -0.44, -0.38), (0.3, 0.44, 0.38), 0.0042, {"olho": 8500, "quitina": 1000}, {"quitina": 35}, {}
+    return m, (-0.36, -0.44, -0.38), (0.3, 0.44, 0.38), 0.0042, {"olho": 7000, "quitina": 1000}, {"quitina": 35}, {}
 
 
 def rainha_saco():
@@ -2001,7 +2064,7 @@ def rainha_saco():
         b = 2 * math.pi * j / 10
         u = np.array([0, math.cos(b), math.sin(b)])
         espinho(m, O, np.array([-0.17, 0, 0]) + u * 0.22, np.array([-0.27, 0, 0]) + u * 0.34, 0.04, 0.03, eixo=np.array([1.0, 0, 0]))
-    return m, (-0.42, -0.42, -0.42), (0.56, 0.42, 0.42), 0.005, {V: 6000, Q: 6000, O: 3500}, {Q: 35, O: 35}, {}
+    return m, (-0.42, -0.42, -0.42), (0.56, 0.42, 0.42), 0.005, {V: 4200, Q: 4200, O: 2600}, {Q: 35, O: 35}, {}
 
 
 def rainha_asa(frente):
@@ -2014,7 +2077,7 @@ def rainha_asa(frente):
     # esclerito da raiz (encaixe no pedestal)
     segmento(m, "veia", (-0.06, 0, 0), (0.16, 0, 0), 0.06, 0.04, aro=1.2, achatar=((0, 1, 0), 0.55))
     m.sair()
-    return m, (-0.12, -0.1, -1.1), (3.1, 0.1, 1.1), 0.0085, {"membrana": 2200, "veia": 5200}, {"veia": 40}, {}
+    return m, (-0.12, -0.1, -1.1), (3.1, 0.1, 1.1), 0.0085, {"membrana": 1400, "veia": 3800}, {"veia": 40}, {}
 
 
 # =============================================================================
@@ -2081,6 +2144,30 @@ def _ler_cache(nome):
     return malhas
 
 
+def _redecimar(modelo, mm, campo, alvo, duro, passo):
+    """Segunda passada do decimador quando a primeira (feita sobre a malha
+    densa do DC) para antes do alvo por limite de iterações: junta as quinas
+    separadas, decima de novo e refaz normais (quinas vivas ou gradiente do
+    SDF) e as cores de oclusão/convexidade, como em sdf.malhar."""
+    import pyfqmr
+    import trimesh
+    base = trimesh.Trimesh(np.asarray(mm.vertices), np.asarray(mm.faces), process=True)
+    s = pyfqmr.Simplify()
+    s.setMesh(base.vertices, base.faces)
+    s.simplify_mesh(target_count=int(alvo), aggressiveness=5, preserve_border=False, verbose=False)
+    vv, ff, _ = s.getMesh()
+    novo = trimesh.Trimesh(vv, ff, process=True)
+    if novo.volume < 0:
+        novo.invert()
+    fi = modelo.campos.index(campo)
+    if duro:
+        novo = trimesh.graph.smooth_shade(novo, angle=math.radians(duro))
+    else:
+        novo.vertex_normals = sdf._normais_sdf(modelo, novo.vertices, fi, passo * 0.5)
+    sdf._cores(modelo, novo, fi)
+    return novo
+
+
 def construir(nome):
     malhas = {}
     pecas = MODELOS[nome]
@@ -2093,6 +2180,9 @@ def construir(nome):
         m, bmin, bmax, passo, alvos, duros = r[:6]
         suav = r[6] if len(r) > 6 else None
         res = sdf.malhar(m, bmin, bmax, passo, alvos, suavizar=suav, angulo_duro=duros, verbose=False)
+        for campo, mm in list(res.items()):
+            if len(mm.faces) > alvos[campo] * 1.1:
+                res[campo] = _redecimar(m, mm, campo, alvos[campo], (duros or {}).get(campo), passo)
         for campo, mm in res.items():
             # NaN no .glb faz o importador do Godot recusar o arquivo inteiro
             ok = np.isfinite(mm.vertices).all() and np.isfinite(mm.vertex_normals).all()

@@ -442,16 +442,30 @@ func _chamas(nave: Node3D, forca: float) -> void:
 		mi.position.z = 2.76 + 0.9 * f
 
 
-## Caixa do modelo em coordenadas do próprio nó (precisa estar na árvore).
+## Transformação de um descendente relativa a "no", subindo pelos pais
+## (serve para modelos que ainda não entraram na árvore).
+func _relativo(no: Node3D, filho: Node3D) -> Transform3D:
+	var t := Transform3D.IDENTITY
+	var atual: Node = filho
+	while atual != null and atual != no:
+		if atual is Node3D:
+			t = (atual as Node3D).transform * t
+		atual = atual.get_parent()
+	return t
+
+
+## Caixa do modelo em coordenadas do próprio nó (dentro ou fora da árvore).
 func _caixa(no: Node3D) -> AABB:
 	var total := AABB()
 	var primeiro := true
-	var inv := no.global_transform.affine_inverse()
+	var na_arvore := no.is_inside_tree()
+	var inv := no.global_transform.affine_inverse() if na_arvore else Transform3D.IDENTITY
 	for n in no.find_children("*", "MeshInstance3D", true, false):
 		var mi := n as MeshInstance3D
 		if mi.mesh == null or not mi.visible:
 			continue
-		var a: AABB = (inv * mi.global_transform) * mi.get_aabb()
+		var rel := (inv * mi.global_transform) if na_arvore else _relativo(no, mi)
+		var a: AABB = rel * mi.get_aabb()
 		if primeiro:
 			total = a
 			primeiro = false
@@ -798,6 +812,10 @@ func _pousar(no: Node3D, altura: float) -> void:
 func _hd_chefe(chefe: String, tropa: String) -> Node3D:
 	var c: Variant = Modelos.do_modulo("chefe", chefe)
 	if c is Node3D:
+		# no holograma o chefe aparece sem a bolha de escudo (ela é só da luta)
+		var esc: Variant = (c as Node3D).get_meta("escudo") if (c as Node3D).has_meta("escudo") else null
+		if esc is Node3D:
+			(esc as Node3D).visible = false
 		return c
 	var m: Variant = Modelos.do_modulo("criar", tropa)
 	if m is Node3D:

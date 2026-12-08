@@ -24,6 +24,10 @@ class_name ModelosCriaturas
 ##
 ##  criar() e chefe() devolvem null se o .glb não existir (o chamador usa o
 ##  procedural).
+##
+##  Desempenho: até ~35 mil triângulos por criatura comum e ~145 mil na rainha
+##  (nenhuma malha acima de ~21 mil; o Godot gera LODs na importação). Malhas
+##  e materiais são compartilhados entre todas as instâncias de cada tipo.
 ## =============================================================================
 
 const GLB := "res://modelos3d/criaturas.glb"
@@ -305,7 +309,7 @@ static func _materiais(tipo: String) -> Dictionary:
 				"amarelo": Modelos.shader_mat("quitina", {"cor_clara": Color(1.0, 0.72, 0.06), "cor_escura": Color(0.35, 0.14, 0.0), "iridescencia": 0.1, "metal": 0.25, "rugos": 0.24}),
 				"olho": _olho_facetado(Color(1.0, 0.18, 0.04), 2.8),
 				"luz": Modelos.brilho(Color(1.0, 0.45, 0.1), 4.0),
-				"membrana": Modelos.vidro(Color(1.0, 0.78, 0.4), 0.22),
+				"membrana": Modelos.vidro(Color(0.75, 0.55, 0.3), 0.2),
 				"veia": Modelos.mat(Color(0.14, 0.09, 0.03), 0.4, 0.4),
 			}
 		"libelula":
@@ -314,7 +318,7 @@ static func _materiais(tipo: String) -> Dictionary:
 				"pele": casca,
 				"casca": casca,
 				"escuro": Modelos.shader_mat("quitina", {"cor_clara": Color(0.05, 0.07, 0.08), "cor_escura": Color(0.01, 0.01, 0.01), "iridescencia": 0.3, "metal": 0.5, "rugos": 0.25}),
-				"olho": _olho_facetado(Color(0.25, 1.0, 0.4), 2.2),
+				"olho": _olho_facetado(Color(0.25, 1.0, 0.4), 1.3),
 				"luz": Modelos.brilho(Color(0.3, 1.0, 0.8), 3.0),
 				"membrana": Modelos.vidro(Color(0.4, 1.0, 0.8), 0.22),
 				"veia": Modelos.mat(Color(0.05, 0.14, 0.14), 0.6, 0.35),
@@ -361,18 +365,18 @@ static func _materiais(tipo: String) -> Dictionary:
 				"tentaculo": Modelos.brilho(Color(0.5, 0.6, 1.0, 0.8), 1.8, true),
 			}
 		"rainha":
-			var quitina := Modelos.shader_mat("quitina", {"cor_clara": Color(0.15, 0.1, 0.2), "cor_escura": Color(0.012, 0.008, 0.02), "cor_quina": Color(0.9, 0.7, 1.0), "iridescencia": 0.55, "metal": 0.6, "rugos": 0.2, "escala": 0.8})
+			var quitina := Modelos.shader_mat("quitina", {"cor_clara": Color(0.15, 0.1, 0.2), "cor_escura": Color(0.012, 0.008, 0.02), "cor_quina": Color(0.9, 0.7, 1.0), "iridescencia": 0.55, "metal": 0.6, "rugos": 0.34, "escala": 2.6, "pontos": 0.12})
 			d = {
 				"pele": quitina,
 				"quitina": quitina,
 				"veia": quitina,
-				"ouro": Modelos.shader_mat("quitina", {"cor_clara": Color(1.0, 0.66, 0.12), "cor_escura": Color(0.3, 0.12, 0.01), "cor_quina": Color(1.0, 0.95, 0.7), "iridescencia": 0.12, "metal": 0.78, "rugos": 0.24, "escala": 0.8}),
+				"ouro": Modelos.shader_mat("quitina", {"cor_clara": Color(1.0, 0.66, 0.12), "cor_escura": Color(0.3, 0.12, 0.01), "cor_quina": Color(1.0, 0.95, 0.7), "iridescencia": 0.12, "metal": 0.78, "rugos": 0.24, "escala": 2.6, "pontos": 0.08}),
 				"junta": Modelos.shader_mat("quitina", {"cor_clara": Color(0.32, 0.07, 0.09), "cor_escura": Color(0.04, 0.01, 0.015), "iridescencia": 0.0, "metal": 0.1, "rugos": 0.55, "pontos": 0.1}),
 				"luz": Modelos.brilho(Color(1.0, 0.3, 0.9), 4.0),
 				"nucleo": Modelos.shader_mat("quitina", {"cor_clara": Color(1.0, 0.4, 1.0), "cor_escura": Color(0.4, 0.05, 0.35), "cor_quina": Color(1.0, 0.9, 1.0), "iridescencia": 0.3, "metal": 0.2, "rugos": 0.05, "pontos": 0.0, "cor_emissao": Color(1.0, 0.3, 1.0), "emissao": 4.0}),
 				"olho": Modelos.shader_mat("quitina", {"cor_clara": Color(0.9, 0.12, 0.04), "cor_escura": Color(0.15, 0.0, 0.0), "cor_quina": Color(1.0, 0.7, 0.4), "iridescencia": 0.2, "metal": 0.3, "rugos": 0.1, "pontos": 0.0, "cor_emissao": Color(1.0, 0.14, 0.04), "emissao": 3.6}),
 				"veneno": Modelos.shader_mat("quitina", {"cor_clara": Color(0.5, 1.0, 0.15), "cor_escura": Color(0.08, 0.25, 0.0), "cor_quina": Color(0.9, 1.0, 0.6), "iridescencia": 0.15, "metal": 0.1, "rugos": 0.12, "pontos": 0.0, "cor_emissao": Color(0.5, 1.0, 0.15), "emissao": 3.4}),
-				"membrana": Modelos.vidro(Color(0.95, 0.82, 0.6), 0.16),
+				"membrana": Modelos.vidro(Color(0.6, 0.42, 0.24), 0.2),
 			}
 	_mats[tipo] = d
 	return d

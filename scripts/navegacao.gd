@@ -71,8 +71,17 @@ func _ready() -> void:
 	Game.sfx.tocar_ambiente("espaco")
 	Input.mouse_mode = Input.MOUSE_MODE_HIDDEN
 	Game.qualidade_mudou.connect(_ao_mudar_qualidade)
-	if not Game.tem_save():
-		_mostrar_transmissao("TRANSMISSÃO — ALMIRANTE VEGA", "Piloto, a Legião Ferrum — robôs mineradores fora de controle — invadiu o Sistema Ártemis. Comece por Nerídia, o Planeta do Mar: aproxime-se e pouse para libertar o oceano. E cuidado com os buracos negros: eles puxam a nave de muito longe!")
+	if Game.arcade_ativo:
+		var concl := (Game.arcade["concluidas"] as Array).size()
+		var total := Game.arenas_arcade().size()
+		if concl == 0:
+			_mostrar_transmissao("MODO ARCADE — CAÇA AO ALVO", "Escolha uma fase no mapa: pouse num planeta ou entre num portal de rota. Cada fase dura 90 segundos — bata a META de pontos para concluí-la. Não bateu a meta, ou a nave foi destruída: perde uma vida. Vidas: %d. Meta atual: %s pontos." % [int(Game.arcade["vidas"]), _milhar(Game.meta_arcade())])
+		else:
+			_mostrar_transmissao("MODO ARCADE — %d DE %d FASES" % [concl, total], "Vidas: %d   •   Pontos: %s\nPróxima meta: %s pontos. Escolha a próxima fase." % [int(Game.arcade["vidas"]), _milhar(int(Game.arcade["pontos"])), _milhar(Game.meta_arcade())])
+	elif not Game.tem_save():
+		_mostrar_transmissao("TRANSMISSÃO — ALMIRANTE VEGA", Game.txt("Tenente {NOME}, aqui é a Vega, da Estação Aurora. Sua primeira missão pela TEG: Nerídia, o Planeta do Mar. Um tirano tomou o oceano e aprisionou o povo-coral. Aproxime-se e pouse para começar — {ALA} cobre a sua retaguarda. E cuidado com os buracos negros: eles puxam a nave de muito longe."))
+	elif Game.concluido("ferrum") and not Game.concluido("rota_cinzas"):
+		_mostrar_transmissao("TRANSMISSÃO — ALMIRANTE VEGA", Game.txt("{NOME}, aqui é a Vega, da nave-hospital Esperança. A Aurora caiu, mas a TEG não. Ainda não achamos {ALA} — se [ele|ela] estiver [vivo|viva], vamos encontrar. A Armada Suprema está ocupando os mundos de Ártemis, um por um. Siga pelo Corredor das Cinzas até Ígnea: onde houver um povo preso, haverá uma esquadra nossa lutando. Você vai na frente."))
 	elif ancora and local_inicial == "verdania" and not Game.concluido("verdania"):
 		_mostrar_transmissao("MELHORIA INSTALADA", "ÂNCORA GRAVITACIONAL a bordo! Os buracos negros do mapa agora puxam a nave com 65% menos força. Verdânia, o Planeta Selvagem, espera por você.")
 
@@ -124,7 +133,7 @@ func _criar_sistema() -> void:
 	corona.material_override = Shaders.material("corona", {"energia": 2.2})
 	corona.scale = Vector3.ONE * RAIO_SOL * 9.0
 	add_child(corona)
-	_rotulo(Vector3(0, RAIO_SOL * 1.4, 0), "ÁRTEMIS\nestrela", Color(1.0, 0.8, 0.4))
+	_rotulo(Vector3(0, RAIO_SOL * 1.4, 0), "ÁRTEMIS\nestrela", Color(1.0, 0.8, 0.4), "ÁRTEMIS", 6000.0)
 	# planetas
 	for id in GameData.PLANETAS:
 		var d: Dictionary = GameData.PLANETAS[id]
@@ -135,12 +144,12 @@ func _criar_sistema() -> void:
 		add_child(p)
 		p.definir_sol(-p.position.normalized())
 		var status := _status_planeta(id)
-		_rotulo(p.position + Vector3(0, p.raio * 1.35, 0), "%s\n%s\n%s" % [str(d["nome"]).to_upper(), d["titulo"], status[0]], status[1])
+		_rotulo(p.position + Vector3(0, p.raio * 1.35, 0), "%s\n%s\n%s" % [str(d["nome"]).to_upper(), d["titulo"], status[0]], status[1], str(d["nome"]).to_upper(), 5200.0)
 	# portais das rotas + trilhas de balizas
 	for id in GameData.ROTAS:
 		_criar_portal(id)
 	# buracos negros (fora das rotas principais)
-	for par in [[Vector3(600, 420, -5300), 50.0], [Vector3(-5600, -650, -2500), 60.0], [Vector3(5400, -300, 2600), 55.0]]:
+	for par in [[Vector3(0, -300, -7800), 60.0], [Vector3(-8200, 500, -5200), 50.0], [Vector3(7600, -400, -12400), 55.0]]:
 		var b := BuracoNegro.new()
 		b.raio_horizonte = par[1]
 		b.raio_influencia = float(par[1]) * 19.0
@@ -148,7 +157,8 @@ func _criar_sistema() -> void:
 		b.position = par[0]
 		add_child(b)
 		_buracos.append(b)
-		_rotulo(b.position + Vector3(0, float(par[1]) * 4.0, 0), "BURACO NEGRO\nperigo", Color(0.8, 0.5, 1.0))
+		_rotulo(b.position + Vector3(0, float(par[1]) * 4.0, 0), "BURACO NEGRO\nperigo", Color(0.8, 0.5, 1.0), "", 3800.0)
+	_criar_galaxia_x()
 	# cinturão de asteroides entre as órbitas
 	var grupos := {}
 	var r := RandomNumberGenerator.new()
@@ -178,9 +188,100 @@ func _criar_sistema() -> void:
 		add_child(mi)
 
 
+## O objetivo final: a Galáxia X ao longe e o portal adormecido além de Cristalis.
+const SHADER_GALAXIA := """
+shader_type spatial;
+render_mode unshaded, blend_add, cull_disabled, depth_draw_never, shadows_disabled, fog_disabled;
+float q2(float x) { return x * x; }
+float h(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float ruido(vec2 p) {
+	vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(h(i), h(i + vec2(1.0, 0.0)), f.x), mix(h(i + vec2(0.0, 1.0)), h(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+uniform vec3 cor_nucleo : source_color = vec3(1.0, 0.8, 0.55);
+uniform vec3 cor_bracos : source_color = vec3(0.6, 0.32, 1.0);
+uniform float intensidade = 1.0;
+void fragment() {
+	vec2 q = UV * 2.0 - 1.0;
+	vec2 p = vec2(q.x * 0.94 + q.y * 0.34, (q.y * 0.94 - q.x * 0.34) * 2.4);
+	float r = length(p);
+	float a = atan(p.y, p.x);
+	float espiral = sin(a * 2.0 - log(r + 0.03) * 5.0 + TIME * 0.015);
+	float poeira = ruido(p * 7.0 + vec2(a * 1.5, r * 3.0));
+	float bracos = smoothstep(0.1, 1.0, espiral) * exp(-r * 2.4) * (0.55 + 0.9 * poeira);
+	float faixa_escura = smoothstep(0.6, 1.0, ruido(p * 13.0)) * smoothstep(0.0, 0.5, espiral) * exp(-r * 3.0);
+	float nucleo = exp(-q2(r * 4.5)) * 2.4 + exp(-r * 9.0) * 1.5;
+	float estrelas = step(0.992, h(floor(UV * 520.0))) * exp(-r * 1.6) * 1.8;
+	vec3 c = cor_nucleo * nucleo + cor_bracos * max(bracos - faixa_escura * 0.5, 0.0) + vec3(1.0, 0.95, 0.9) * estrelas;
+	float borda = 1.0 - smoothstep(0.7, 1.0, length(q));
+	ALBEDO = c * intensidade * borda;
+}
+"""
+
+func _criar_galaxia_x() -> void:
+	var revelada := bool(Game.progresso.get("ataque_visto", false))
+	var aberto := Game.concluido("cristalis")
+	# a galáxia, muito além de Ártemis, na direção de Cristalis
+	var sh := Shader.new()
+	sh.code = SHADER_GALAXIA
+	var mg := ShaderMaterial.new()
+	mg.shader = sh
+	mg.set_shader_parameter("intensidade", 1.0 if revelada else 0.45)
+	var gal := MeshInstance3D.new()
+	var q := QuadMesh.new()
+	q.size = Vector2(9000, 9000)
+	gal.mesh = q
+	gal.material_override = mg
+	gal.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	gal.position = Vector3(16000, 2600, -30000)
+	add_child(gal)
+	gal.look_at(Vector3.ZERO, Vector3.UP)
+	gal.rotate_object_local(Vector3.UP, PI)
+	if revelada:
+		_rotulo(gal.position + Vector3(0, 3200, 0), "GALÁXIA X\no trono dos Imperadores Supremos", Color(0.85, 0.6, 1.0), "GALÁXIA X", 60000.0)
+	else:
+		_rotulo(gal.position + Vector3(0, 3200, 0), "SINAL DESCONHECIDO\ngaláxia sem registro", UI.COR_APAGADA, "???", 60000.0)
+	# o portal antigo além de Cristalis: adormecido até o Arquiteto cair
+	var c: Dictionary = GameData.PLANETAS["cristalis"]
+	var dir := (gal.position - Vector3(c["pos"])).normalized()
+	var pos: Vector3 = Vector3(c["pos"]) + dir * (float(c["raio"]) + 900.0)
+	var shf := Shader.new()
+	shf.code = Prologo.SHADER_FENDA
+	var mf := ShaderMaterial.new()
+	mf.shader = shf
+	mf.set_shader_parameter("abertura", 1.0 if aberto else 0.18)
+	var fenda := MeshInstance3D.new()
+	var qf := QuadMesh.new()
+	qf.size = Vector2(260, 520)
+	fenda.mesh = qf
+	fenda.material_override = mf
+	fenda.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	fenda.position = pos
+	add_child(fenda)
+	fenda.look_at(pos - dir, Vector3.UP)
+	if revelada:
+		var t := "PORTAL ANTIGO\n" + ("ABERTO — rumo à Galáxia X\nEM BREVE" if aberto else "adormecido")
+		_rotulo(pos + Vector3(0, 320, 0), t, Color(0.85, 0.6, 1.0) if aberto else UI.COR_APAGADA, "PORTAL", 3000.0)
+
+
+## 12500 -> "12.500"
+static func _milhar(n: int) -> String:
+	var s := str(absi(n))
+	var out := ""
+	while s.length() > 3:
+		out = "." + s.right(3) + out
+		s = s.left(s.length() - 3)
+	return ("-" if n < 0 else "") + s + out
+
+
 func _status_planeta(id: String) -> Array:
-	var d: Dictionary = GameData.PLANETAS[id]
-	if bool(d["em_breve"]):
+	if Game.arcade_ativo:
+		if GameData.em_breve(id):
+			return ["EM CONSTRUÇÃO", UI.COR_APAGADA]
+		if Game.concluido(id):
+			return ["CONCLUÍDA ✓", UI.COR_SUCESSO]
+		return ["ARCADE — JOGUE AQUI", UI.COR_DESTAQUE]
+	if GameData.em_breve(id):
 		return ["EM BREVE", UI.COR_APAGADA]
 	if not Game.desbloqueado(id):
 		return ["BLOQUEADO", UI.COR_PERIGO]
@@ -195,7 +296,7 @@ func _criar_portal(id: String) -> void:
 	var para: Dictionary = GameData.PLANETAS[rota["para"]]
 	var dir := (Vector3(para["pos"]) - Vector3(de["pos"])).normalized()
 	var pos: Vector3 = Vector3(de["pos"]) + dir * (float(de["raio"]) + 420.0)
-	var liberado := Game.desbloqueado(id) and not bool(rota["em_breve"])
+	var liberado := Game.desbloqueado(id) and not GameData.em_breve(id)
 	var feito := Game.concluido(id)
 	var portal := Node3D.new()
 	portal.position = pos
@@ -216,13 +317,13 @@ func _criar_portal(id: String) -> void:
 	Modelos.desligar_sombras(portal)
 	var texto := "ROTA: %s\n%s → %s" % [str(rota["nome"]).to_upper(), GameData.nome_de(rota["de"]), GameData.nome_de(rota["para"])]
 	var cor_txt := UI.COR_SUCESSO if feito else (UI.COR_DESTAQUE if liberado else UI.COR_APAGADA)
-	if bool(rota["em_breve"]):
+	if GameData.em_breve(id):
 		texto += "\nEM BREVE"
 	elif not liberado:
 		texto += "\nBLOQUEADA"
 	elif feito:
 		texto += "\nCONCLUÍDA ✓"
-	_rotulo(pos + Vector3(0, 110, 0), texto, cor_txt)
+	_rotulo(pos + Vector3(0, 110, 0), texto, cor_txt, "", 2600.0)
 	_portais[id] = pos
 	# balizas mostrando o caminho até o planeta de destino
 	if liberado:
@@ -245,7 +346,25 @@ func _criar_portal(id: String) -> void:
 		add_child(mi)
 
 
-func _rotulo(pos: Vector3, texto: String, cor: Color) -> Label3D:
+var _rotulos: Array = []  # [Label3D, texto perto, texto longe, alcance]
+
+
+## Rótulos de longe ficam menores, só com o nome e mais apagados (sem embolar).
+func _atualizar_rotulos() -> void:
+	var cam := camera.global_position
+	for r in _rotulos:
+		var l: Label3D = r[0]
+		var d := cam.distance_to(l.global_position)
+		var alcance: float = r[3]
+		var perto := d < alcance
+		l.text = r[1] if perto else r[2]
+		var k := clampf((d - alcance) / (alcance * 1.6), 0.0, 1.0)
+		l.pixel_size = lerpf(0.001, 0.00062, k)
+		l.modulate.a = lerpf(1.0, 0.45, k)
+		l.visible = r[2] != "" or perto
+
+
+func _rotulo(pos: Vector3, texto: String, cor: Color, texto_longe: String = "", alcance: float = 4500.0) -> Label3D:
 	var l := Label3D.new()
 	l.text = texto
 	l.font_size = 44
@@ -259,6 +378,7 @@ func _rotulo(pos: Vector3, texto: String, cor: Color) -> Label3D:
 	l.shaded = false
 	l.position = pos
 	add_child(l)
+	_rotulos.append([l, texto, texto_longe, alcance])
 	return l
 
 
@@ -300,12 +420,17 @@ func _posicionar_inicio() -> void:
 	var p: Dictionary = GameData.PLANETAS[local_inicial]
 	var centro: Vector3 = p["pos"]
 	var alvo: Vector3 = _alvos[_i_alvo]["pos"]
-	var dir := (alvo - centro).normalized()
+	var raio := float(p["raio"])
 	if alvo.distance_to(centro) < 1.0:
-		dir = (Vector3.ZERO - centro).normalized()
-	nave.position = centro + dir * float(p["raio"]) * 2.2 + Vector3(0, float(p["raio"]) * 0.4, 0)
-	var olhar := alvo if alvo.distance_to(centro) > 1.0 else Vector3.ZERO
-	nave.basis = Basis.looking_at((olhar - nave.position).normalized(), Vector3.UP)
+		# começo no planeta-alvo: o sol fica às costas, o planeta iluminado à
+		# frente e os outros mundos enfileirados ao fundo
+		var lado_sol := (Vector3.ZERO - centro).normalized()
+		nave.position = centro + lado_sol * raio * 5.2 + Vector3(raio * 0.9, raio * 0.7, 0)
+		nave.basis = Basis.looking_at((centro + Vector3(-raio * 0.3, 0, 0) - nave.position).normalized(), Vector3.UP)
+	else:
+		var dir := (alvo - centro).normalized()
+		nave.position = centro + dir * raio * 2.2 + Vector3(0, raio * 0.4, 0)
+		nave.basis = Basis.looking_at((alvo - nave.position).normalized(), Vector3.UP)
 	velocidade = 40.0
 	camera.global_transform = _transform_camera_externa()
 
@@ -414,7 +539,10 @@ func _atualizar_hud(delta: float) -> void:
 	var alvo: Dictionary = _alvos[_i_alvo]
 	var pos: Vector3 = alvo["pos"]
 	var dist := maxf(nave.position.distance_to(pos) - float(alvo["raio"]), 0.0)
-	_lbl_objetivo.text = "Próximo objetivo: " + GameData.nome_de(GameData.proximo_objetivo())
+	if Game.arcade_ativo:
+		_lbl_objetivo.text = "ARCADE   •   VIDAS %d   •   PONTOS %s   •   META %s" % [int(Game.arcade["vidas"]), _milhar(int(Game.arcade["pontos"])), _milhar(Game.meta_arcade())]
+	else:
+		_lbl_objetivo.text = "Próximo objetivo: " + GameData.nome_de(GameData.proximo_objetivo())
 	var st := ""
 	if ancora:
 		st = "ÂNCORA GRAVITACIONAL: ATIVA"
@@ -479,6 +607,12 @@ func _formatar_dist(d: float) -> String:
 
 func _descricao_alvo(alvo: Dictionary) -> String:
 	var id: String = alvo["id"]
+	if Game.arcade_ativo:
+		if GameData.em_breve(id):
+			return "Em construção"
+		if Game.concluido(id):
+			return "Concluída  •  %s pts" % _milhar(int((Game.arcade["arena_pts"] as Dictionary).get(id, 0)))
+		return "Meta %s pts  •  recorde da fase %s" % [_milhar(Game.meta_arcade()), _milhar(Game.recorde(Arcade.chave_recorde(id)))]
 	if alvo["tipo"] == "planeta":
 		var d: Dictionary = GameData.PLANETAS[id]
 		var s: String = d["titulo"]
@@ -486,7 +620,7 @@ func _descricao_alvo(alvo: Dictionary) -> String:
 			s += "  •  recorde %d" % Game.recorde(id)
 		return s + "  •  " + str(_status_planeta(id)[0])
 	var rota: Dictionary = GameData.ROTAS[id]
-	if bool(rota["em_breve"]):
+	if GameData.em_breve(id):
 		return "Em breve"
 	if not Game.desbloqueado(id):
 		return "Bloqueada (conclua %s)" % GameData.nome_de(GameData.requisito(id))
@@ -499,15 +633,22 @@ func _texto_interacao() -> String:
 	if _interacao.is_empty():
 		return ""
 	var id: String = _interacao["id"]
+	if Game.arcade_ativo:
+		var nome := str(GameData.PLANETAS[id]["nome"]) if _interacao["tipo"] == "planeta" else str(GameData.ROTAS[id]["nome"])
+		if GameData.em_breve(id):
+			return "%s — em construção" % nome
+		if Game.concluido(id):
+			return "%s — fase concluída ✓\nEscolha outra fase no mapa" % nome
+		return "[Y] JOGAR: %s\nMeta %s pts  •  90 segundos" % [nome.to_upper(), _milhar(Game.meta_arcade())]
 	if _interacao["tipo"] == "planeta":
 		var d: Dictionary = GameData.PLANETAS[id]
-		if bool(d["em_breve"]):
+		if GameData.em_breve(id):
 			return "%s — %s\nEm construção. Volte em breve!" % [d["nome"], d["titulo"]]
 		if not Game.desbloqueado(id):
 			return "%s está bloqueado\nConclua: %s" % [d["nome"], GameData.nome_de(GameData.requisito(id))]
 		return "[Y] POUSAR EM %s\n%s" % [str(d["nome"]).to_upper(), GameData.FASES[d["fase"]]["subtitulo"]]
 	var rota: Dictionary = GameData.ROTAS[id]
-	if bool(rota["em_breve"]):
+	if GameData.em_breve(id):
 		return "Rota %s — em breve" % rota["nome"]
 	if not Game.desbloqueado(id):
 		return "Rota bloqueada\nConclua: %s" % GameData.nome_de(GameData.requisito(id))
@@ -519,7 +660,9 @@ func _interacao_disponivel() -> bool:
 		return false
 	var id: String = _interacao["id"]
 	var dados: Dictionary = GameData.PLANETAS[id] if _interacao["tipo"] == "planeta" else GameData.ROTAS[id]
-	return not bool(dados["em_breve"]) and Game.desbloqueado(id) and str(dados["fase"]) != ""
+	if Game.arcade_ativo and Game.concluido(id):
+		return false
+	return not GameData.em_breve(id) and Game.desbloqueado(id) and str(dados["fase"]) != ""
 
 
 # -----------------------------------------------------------------------------
@@ -527,6 +670,7 @@ func _interacao_disponivel() -> bool:
 # -----------------------------------------------------------------------------
 func _physics_process(delta: float) -> void:
 	_t += delta
+	_atualizar_rotulos()
 	if _saindo:
 		velocidade = move_toward(velocidade, VEL_TURBO * 1.5, ACEL * 3.0 * delta)
 		nave.position += -nave.basis.z * velocidade * delta
@@ -731,18 +875,23 @@ func _alternar_camera() -> void:
 func _entrar() -> void:
 	var id: String = _interacao["id"]
 	var fase := str(GameData.PLANETAS[id]["fase"]) if _interacao["tipo"] == "planeta" else str(GameData.ROTAS[id]["fase"])
-	if _interacao["tipo"] == "planeta":
+	if Game.arcade_ativo:
+		Game.arcade["local"] = id if _interacao["tipo"] == "planeta" else str(GameData.ROTAS[id]["de"])
+	elif _interacao["tipo"] == "planeta":
 		Game.progresso["ultimo_local"] = id
 	_saindo = true
 	_auto = false
 	Game.sfx.tocar("warp", -2.0, 0.0)
 	await get_tree().create_timer(0.5).timeout
-	Game.iniciar_fase(fase)
+	if Game.arcade_ativo:
+		Game.iniciar_arcade(fase)
+	else:
+		Game.iniciar_fase(fase)
 
 
 func _pausar() -> void:
 	get_tree().paused = true
-	_menu = MenuOverlay.new("PAUSA", "Mapa da Galáxia")
+	_menu = MenuOverlay.new("PAUSA", "Mapa da Galáxia" + ("  •  Modo Arcade" if Game.arcade_ativo else ""))
 	_menu.ao_cancelar = _continuar
 	add_child(_menu)
 	_menu.botao("Continuar", _continuar)
@@ -750,7 +899,7 @@ func _pausar() -> void:
 	c.pressed.connect(_ciclar_camera_botao.bind(c))
 	var q := _menu.botao("Qualidade gráfica: " + Game.nome_qualidade(), Callable())
 	q.pressed.connect(_ciclar_qualidade_botao.bind(q))
-	_menu.botao("Voltar ao título", Game.ir_para_titulo)
+	_menu.botao("Encerrar a corrida e voltar ao título" if Game.arcade_ativo else "Voltar ao título", Game.ir_para_titulo)
 	_menu.botao("Sair do jogo", get_tree().quit)
 
 

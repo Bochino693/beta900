@@ -77,7 +77,64 @@ func _criar(tipo: String) -> Node3D:
 			return Modelos.chefe_soldador()
 		"nave":
 			return Modelos.nave_jogador()
+		"glb":
+			return _glb()
+		"hd":
+			# --vitrine=hd --script=res://scripts/modelos_naves.gd --tipo=caca
+			var sc: Variant = load(str(Game.args.get("script", "res://scripts/modelos_naves.gd")))
+			if sc != null:
+				return sc.criar(str(Game.args.get("tipo", "nave")))
 	return Modelos.criar(tipo)
+
+
+## --vitrine=glb --arquivo=res://modelos3d/x.glb [--no=prefixo] [--espaco=M]
+## Mostra as malhas de um .glb lado a lado (ou só as do prefixo dado), com
+## materiais neutros que já usam a oclusão gravada nas cores dos vértices.
+func _glb() -> Node3D:
+	var raiz := Node3D.new()
+	var caminho := str(Game.args.get("arquivo", "res://modelos3d/mar.glb"))
+	var malhas := Modelos.malhas_glb(caminho)
+	var prefixo := str(Game.args.get("no", ""))
+	var espaco := float(Game.args.get("espaco", "0"))
+	var grupos := {}
+	for nome in malhas:
+		var s := String(nome)
+		if prefixo != "" and not s.begins_with(prefixo):
+			continue
+		var g := s.get_slice("__", 0)
+		if not grupos.has(g):
+			grupos[g] = []
+		(grupos[g] as Array).append(s)
+	var chaves := grupos.keys()
+	chaves.sort()
+	var x := 0.0
+	for g in chaves:
+		var pivo := Node3D.new()
+		pivo.position.x = x
+		raiz.add_child(pivo)
+		for s in grupos[g]:
+			var campo := String(s).get_slice("__", 1)
+			var mi := MeshInstance3D.new()
+			mi.mesh = malhas[s]
+			mi.material_override = Shaders.material("vitrine_ao", {"cor": _cor_campo(campo)})
+			pivo.add_child(mi)
+		x += espaco
+	return raiz
+
+
+func _cor_campo(campo: String) -> Color:
+	match campo:
+		"rocha":
+			return Color(0.42, 0.4, 0.36)
+		"coral":
+			return Color(0.95, 0.45, 0.4)
+		"alga":
+			return Color(0.25, 0.45, 0.15)
+		"olho", "luz":
+			return Color(0.4, 1.0, 0.9)
+		"casco", "metal":
+			return Color(0.45, 0.42, 0.38)
+	return Color(0.6, 0.62, 0.66)
 
 
 func _posicionar() -> void:

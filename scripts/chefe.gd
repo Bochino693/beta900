@@ -70,7 +70,9 @@ const GESTO_ESQ := 1.3
 
 
 func _ready() -> void:
-	_cfg = CONFIG[tipo]
+	_cfg = CONFIG[tipo] if CONFIG.has(tipo) else Modelos.config_chefe(tipo)
+	if _cfg.is_empty():
+		_cfg = CONFIG["olho"]
 	_offset = _cfg["offset"]
 	match tipo:
 		"leviata":
@@ -84,7 +86,8 @@ func _ready() -> void:
 		"rei_mar":
 			modelo = Modelos.chefe_rei_mar()
 		_:
-			modelo = Modelos.chefe_olho()
+			var m: Variant = Modelos.do_modulo("chefe", tipo)
+			modelo = m if m is Node3D else Modelos.chefe_olho()
 	modelo.rotation.y = PI
 	modelo.scale = Vector3.ONE * float(_cfg.get("escala", 1.0))
 	add_child(modelo)
@@ -265,6 +268,10 @@ func _executar_ataque() -> void:
 		"investida":
 			_investida = 2.4
 			Game.sfx.tocar("giro", 0.0, 0.0)
+		_:
+			# ataques próprios do chefe (definidos no script do modelo)
+			if modelo.has_method("ataque"):
+				modelo.call("ataque", self, ataque)
 
 
 func _tipo_lacaio() -> String:
@@ -374,6 +381,8 @@ func _animar(delta: float) -> void:
 		(par[0] as Node3D).rotation.x = sin(_t * 1.4 + lado) * 0.22 + ataque
 		(par[0] as Node3D).rotation.z = sin(_t * 0.9 + lado * 2.0) * 0.12 * lado
 	_animar_tita(delta)
+	if modelo.has_method("animar"):
+		modelo.call("animar", self, delta)
 	modelo.rotation.z = sin(_t * 0.5) * 0.06
 
 

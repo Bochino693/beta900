@@ -257,6 +257,10 @@ static func malha_alga() -> ArrayMesh:
 #  NAVE DO JOGADOR
 # -----------------------------------------------------------------------------
 static func nave_jogador() -> Node3D:
+	# X-1 esculpida em alta definição (naves.glb), com o modelo antigo de reserva
+	var hd: Variant = do_modulo("criar", "nave")
+	if hd is Node3D:
+		return hd
 	var r := Node3D.new()
 	r.name = "Nave"
 	var casco := mat(Color(0.86, 0.89, 0.93), 0.55, 0.3)
@@ -294,7 +298,62 @@ static func nave_jogador() -> Node3D:
 # -----------------------------------------------------------------------------
 #  INIMIGOS
 # -----------------------------------------------------------------------------
+## Módulos de modelos em alta resolução (malhas esculpidas em .glb).
+## Cada um tem "static func criar(tipo) -> Node3D" (null = não conhece o tipo)
+## e, opcionalmente, "chefe(tipo)", "prisao(tema)" e a constante CHEFES.
+const MODULOS := [
+	"res://scripts/modelos_naves.gd", "res://scripts/modelos_criaturas.gd",
+	"res://scripts/modelos_ignea.gd", "res://scripts/modelos_glacialis.gd",
+	"res://scripts/modelos_arenaria.gd", "res://scripts/modelos_cristalis.gd",
+	"res://scripts/modelos_povos.gd",
+]
+static var _mods: Array = []
+static var _mods_lidos := false
+
+
+static func modulos() -> Array:
+	if not _mods_lidos:
+		_mods_lidos = true
+		for c in MODULOS:
+			if ResourceLoader.exists(c):
+				var sc := load(c) as GDScript
+				if sc:
+					_mods.append(sc)
+	return _mods
+
+
+## Procura uma função estática nos módulos; devolve o primeiro resultado não nulo.
+static func do_modulo(funcao: String, arg: String) -> Variant:
+	for m in modulos():
+		var sc := m as GDScript
+		var tem := false
+		for met in sc.get_script_method_list():
+			if str(met["name"]) == funcao:
+				tem = true
+				break
+		if not tem:
+			continue
+		var r: Variant = sc.call(funcao, arg)
+		if r != null:
+			return r
+	return null
+
+
+## Configuração de chefe vinda de um módulo (constante CHEFES).
+static func config_chefe(tipo: String) -> Dictionary:
+	for m in modulos():
+		var mapa: Dictionary = (m as GDScript).get_script_constant_map()
+		if mapa.has("CHEFES") and (mapa["CHEFES"] as Dictionary).has(tipo):
+			return mapa["CHEFES"][tipo]
+	return {}
+
+
 static func criar(tipo: String) -> Node3D:
+	var hd: Variant = do_modulo("criar", tipo)
+	if hd is Node3D:
+		return hd
+	if tipo.begins_with("alvo"):
+		return Arcade.modelo_alvo(tipo)
 	match tipo:
 		"peixe":
 			return peixe()
@@ -662,6 +721,9 @@ static func soldadinho() -> Node3D:
 
 ## Cápsula-prisão com habitantes do planeta (bolha, jaula ou tubo de controle).
 static func capsula(tema: String) -> Node3D:
+	var hd: Variant = do_modulo("prisao", tema)
+	if hd is Node3D:
+		return hd
 	var r := Node3D.new()
 	var escuro := mat(Color(0.1, 0.1, 0.11), 0.85, 0.35)
 	var corrente := mat(Color(0.3, 0.29, 0.27), 0.9, 0.4)
@@ -788,6 +850,9 @@ static func chefe_leviata() -> Node3D:
 
 
 static func chefe_vespa() -> Node3D:
+	var hd: Variant = do_modulo("chefe", "vespa")
+	if hd is Node3D:
+		return hd
 	var r := Node3D.new()
 	var ambar := mat(Color(0.45, 0.25, 0.05), 0.6, 0.35)
 	var amarelo := mat(Color(1.0, 0.72, 0.05), 0.5, 0.3)
@@ -1069,7 +1134,9 @@ static func _rm_sup(nome: String, dir: Vector3) -> Vector3:
 ## Esculpe tudo de antemão (chamado no carregamento da fase, com a tela
 ## ainda preta), para o chefe aparecer sem engasgo.
 static func preparar_rei_mar() -> void:
-	malhas_glb(TALASSOR_GLB)
+	# com a escultura em alta resolução, nada a fazer além de carregá-la
+	if malhas_glb(TALASSOR_GLB).has("cabeca__pele"):
+		return
 	for nome in ["cabeca", "barba", "cabelo", "pescoco", "torso", "deltoide", "braco", "antebraco", "punho", "palma", "concha", "engaste", "quadril", "aleta", "placa"]:
 		_rm_malha(nome)
 
@@ -1517,6 +1584,9 @@ static func _chefe_rei_mar_procedural() -> Node3D:
 ## propulsores; o núcleo é o visor da máscara de solda (com coroa imperial).
 ## Pontos fracos: os dois maçaricos e as duas chaminés-reator dos ombros.
 static func chefe_soldador() -> Node3D:
+	var hd: Variant = do_modulo("chefe", "soldador")
+	if hd is Node3D:
+		return hd
 	var r := Node3D.new()
 	var aco := mat(Color(0.3, 0.29, 0.28), 0.92, 0.32)
 	var escuro := mat(Color(0.07, 0.07, 0.075), 0.85, 0.4)

@@ -8,6 +8,7 @@ extends CanvasLayer
 var fase: FaseBase
 
 var _escudo: ProgressBar
+var _rot_escudo: Label
 var _turbo: ProgressBar
 var _info: Label
 var _estab: Label
@@ -59,13 +60,14 @@ func _ready() -> void:
 	esq.position = Vector2(28, 22)
 	esq.add_theme_constant_override("separation", 4)
 	raiz.add_child(esq)
-	esq.add_child(UI.rotulo("ESCUDO", 16, UI.COR_PRIMARIA, 3))
+	_rot_escudo = UI.rotulo("ESCUDO", 16, UI.COR_PRIMARIA, 3)
+	esq.add_child(_rot_escudo)
 	_escudo = UI.barra(UI.COR_PRIMARIA, 300, 18)
 	esq.add_child(_escudo)
 	esq.add_child(UI.rotulo("TURBO", 14, UI.COR_DESTAQUE, 3))
 	_turbo = UI.barra(UI.COR_DESTAQUE, 220, 8)
 	esq.add_child(_turbo)
-	_info = UI.rotulo("", 18, UI.COR_TEXTO, 4)
+	_info = UI.rotulo_mono("", 16, UI.COR_TEXTO)
 	esq.add_child(_info)
 	_estab = UI.rotulo("", 18, Color(0.8, 0.6, 1.0), 4)
 	esq.add_child(_estab)
@@ -75,10 +77,10 @@ func _ready() -> void:
 	dir.position = Vector2(-330, 20)
 	dir.custom_minimum_size = Vector2(300, 0)
 	raiz.add_child(dir)
-	_pontos = UI.rotulo("0", 34, Color.WHITE, 6)
+	_pontos = UI.rotulo_mono("0", 38, Color.WHITE)
 	_pontos.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	dir.add_child(_pontos)
-	_abates = UI.rotulo("", 16, UI.COR_APAGADA, 3)
+	_abates = UI.rotulo_mono("", 15, UI.COR_APAGADA)
 	_abates.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	dir.add_child(_abates)
 	# topo central: progresso / chefe
@@ -166,7 +168,9 @@ func atualizar(delta: float) -> void:
 	_info.text = "BOMBAS %d     LASER NV %d" % [j.bombas, j.nivel_laser]
 	_pontos_exibidos = move_toward(_pontos_exibidos, float(fase.pontos), maxf(200.0, absf(fase.pontos - _pontos_exibidos) * 6.0) * delta)
 	_pontos.text = "%08d" % int(_pontos_exibidos)
-	if fase.capsulas_criadas > 0 or fase.dados.has("povo"):
+	if fase.arcade != null:
+		_abates.text = "ALVOS %d / %d" % [fase.arcade.acertos, fase.arcade.alvos_criados]
+	elif fase.capsulas_criadas > 0 or fase.dados.has("povo"):
 		_abates.text = "ABATES %d   •   RESGATADOS %d" % [fase.abates, fase.resgatados]
 	else:
 		_abates.text = "ABATES %d" % fase.abates
@@ -182,6 +186,14 @@ func atualizar(delta: float) -> void:
 	_dano = maxf(0.0, _dano - delta * 1.8)
 	var baixo := 0.25 + 0.15 * sin(_t * 6.0) if j.escudo <= 30.0 and j.vivo else 0.0
 	_mat_dano.set_shader_parameter("intensidade", maxf(_dano, baixo))
+
+
+## Modo Arcade: sem bombas nem barra de progresso (o relógio é do Arcade).
+func configurar_arcade() -> void:
+	_info.visible = false
+	_nome_fase.visible = false
+	_progresso.visible = false
+	_dicas.text = "Mover: WASD / analógico   Atirar: Espaço / A   Giro: Q / E (LB / RB)   Turbo: Shift (RT) — mais velocidade, mais pontos   Freio: Ctrl (LT)   Pausa: Esc / Start"
 
 
 func mostrar_titulo(titulo: String, sub: String, duracao: float = 3.0) -> void:

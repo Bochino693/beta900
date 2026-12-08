@@ -11,6 +11,7 @@ extends Node3D
 ##    mina     — parada; explode se o jogador chegar perto
 ##    deriva   — flutua devagar no lugar
 ##    andador  — robô que caminha pelo chão de um lado para o outro
+##    alvo     — alvo do Modo Arcade: fica no lugar balançando de leve
 ## =============================================================================
 
 var fase: FaseBase
@@ -35,6 +36,7 @@ var _flash := 0.0
 var _vel := Vector3.ZERO
 var _fugindo := false
 var _fase_anim := 0.0
+var _escapou := false
 
 static var _mat_flash: StandardMaterial3D
 
@@ -126,6 +128,10 @@ func _physics_process(delta: float) -> void:
 				jog.receber_dano(22.0)
 				morrer(false)
 				return
+		"alvo":
+			var amp_a := float(params.get("amp", 0.8))
+			position.x = origem.x + sin(_t * 0.9 + _fase_anim) * amp_a
+			position.y = origem.y + cos(_t * 1.3 + _fase_anim) * amp_a * 0.6
 		"deriva":
 			position.x = origem.x + sin(_t * 0.7 + _fase_anim) * 2.5
 			position.y = origem.y + sin(_t * 1.1 + _fase_anim) * 1.6
@@ -143,8 +149,15 @@ func _physics_process(delta: float) -> void:
 		if _flash <= 0.0:
 			for m in _malhas:
 				m.material_overlay = null
+	# Modo Arcade: o alvo passou da nave sem ser acertado
+	if fase.arcade != null and not _escapou and global_position.z > z_trilho + 3.0:
+		_escapou = true
+		fase.arcade.perdido(self)
 	# saiu da tela por trás da câmera
 	if global_position.z > z_trilho + 26.0 or _t > 60.0:
+		if fase.arcade != null and not _escapou:
+			_escapou = true
+			fase.arcade.perdido(self)
 		queue_free()
 
 
@@ -279,4 +292,7 @@ func morrer(pelo_jogador: bool) -> void:
 	fase.tremer(0.15)
 	if pelo_jogador:
 		fase.inimigo_abatido(self)
+	elif fase.arcade != null and not _escapou:
+		_escapou = true
+		fase.arcade.perdido(self)
 	queue_free()

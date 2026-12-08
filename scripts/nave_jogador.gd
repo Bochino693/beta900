@@ -208,6 +208,8 @@ func _atirar() -> void:
 func receber_dano(qtd: float, _ponto: Vector3 = Vector3.ZERO) -> void:
 	if not vivo or _invulneravel > 0.0 or fase.estado == "vitoria":
 		return
+	if fase.arcade != null:
+		fase.arcade.colisao()  # no arcade a batida também quebra o combo
 	if Game.args.has("invencivel"):
 		qtd = 0.0
 	escudo -= qtd
@@ -247,7 +249,10 @@ func _ao_tocar(outra: Area3D) -> void:
 	elif ent is Inimigo:
 		var ini := ent as Inimigo
 		receber_dano(ini.dano_colisao())
-		ini.receber_dano(20.0, global_position)
+		if fase.arcade != null:
+			ini.morrer(false)  # bater no alvo não conta como acerto
+		else:
+			ini.receber_dano(20.0, global_position)
 	elif ent is Obstaculo:
 		receber_dano((ent as Obstaculo).dano)
 		vel = -vel * 0.5

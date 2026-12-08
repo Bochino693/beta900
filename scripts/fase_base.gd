@@ -60,6 +60,8 @@ var _checkpoint_avisado := false
 var _tempo := 0.0
 var _seguidores: Array = []  # [Node3D, deslocamento z]
 var _vitoria_t := 0.0
+## Modo Arcade (caça ao alvo): null no modo história.
+var arcade: Arcade = null
 
 
 # -----------------------------------------------------------------------------
@@ -99,6 +101,9 @@ func _tipos_para_aquecer() -> Array:
 func _ready() -> void:
 	dados = GameData.FASES[id_fase]
 	comprimento = float(dados["comprimento"])
+	if Game.modo_arcade:
+		comprimento = 1.0e9  # pista sem fim: a partida acaba pelo relógio
+		usar_checkpoint = false
 	velocidade_base = float(dados["velocidade"])
 	velocidade_atual = velocidade_base
 	checkpoint_d = comprimento * 0.5
@@ -115,7 +120,17 @@ func _ready() -> void:
 	_configurar_ambiente()
 	Game.ajustar_ambiente(ambiente)
 	Game.qualidade_mudou.connect(_ao_mudar_qualidade)
-	_criar_eventos()
+	if Game.modo_arcade:
+		arcade = Arcade.new()
+		arcade.fase = self
+		add_child(arcade)
+		hud.configurar_arcade()
+		jogador.bombas = 0
+	else:
+		_criar_eventos()
+	# revelação da história perto do fim (transmissão de um personagem)
+	if dados.has("revelacao") and arcade == null:
+		_ev(comprimento * 0.74, _revelar)
 	_eventos.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return float(a["d"]) < float(b["d"]))
 	while _i_evento < _eventos.size() and float(_eventos[_i_evento]["d"]) < distancia_inicial + 40.0:
 		_i_evento += 1
@@ -127,13 +142,21 @@ func _ready() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_HIDDEN
 	Game.sfx.tocar_ambiente(_som_ambiente())
 	await get_tree().create_timer(0.6).timeout
+	if arcade != null:
+		return
 	hud.mostrar_titulo(str(dados["nome"]).to_upper(), str(dados["subtitulo"]))
 	if usar_checkpoint:
 		hud.aviso("CHECKPOINT", UI.COR_SUCESSO, 1.5)
 	elif dados.has("missao"):
 		await get_tree().create_timer(3.2).timeout
 		if is_inside_tree() and estado == "jogando":
-			hud.transmissao("TRANSMISSÃO — ALMIRANTE VEGA", str(dados["missao"]), 14.0)
+			hud.transmissao("TRANSMISSÃO — ALMIRANTE VEGA", Game.txt(str(dados["missao"])), 14.0)
+
+
+func _revelar() -> void:
+	var r: Array = dados["revelacao"]
+	Game.sfx.tocar("alerta", -10.0, 0.0)
+	hud.transmissao(Game.txt(str(r[0])), Game.txt(str(r[1])), 17.0)
 
 
 func _som_ambiente() -> String:
@@ -156,9 +179,7 @@ func _criar_base() -> void:
 	mundo.environment = ambiente
 	add_child(mundo)
 	sol = DirectionalLight3D.new()
-	sol.shadow_enabled = Game.sombras_ativas()
-	sol.directional_shadow_max_distance = 220.0
-	sol.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+	_ajustar_sombra_sol()
 	add_child(sol)
 	trilho = Node3D.new()
 	trilho.name = "Trilho"
@@ -180,6 +201,8 @@ func _criar_base() -> void:
 	camera.position = Vector3(0, 3.2, 13.5)
 	trilho.add_child(camera)
 	camera.make_current()
+	modo_camera = clampi(int(Game.config.get("camera_fase", 0)), 0, CAMERAS.size() - 1)
+	_aplicar_modo_camera()
 
 
 ## Instancia rapidamente modelos e efeitos atrás da tela preta do fade para
@@ -227,7 +250,7 @@ func _physics_process(delta: float) -> void:
 	trilho.position.z = -distancia
 	if estado == "jogando":
 		_processar_eventos()
-		if not _checkpoint_avisado and distancia >= checkpoint_d:
+		if arcade == null and not _checkpoint_avisado and distancia >= checkpoint_d:
 			_checkpoint_avisado = true
 			hud.aviso("CHECKPOINT", UI.COR_SUCESSO, 1.5)
 			Game.sfx.tocar("checkpoint", -4.0, 0.0)
@@ -277,14 +300,73 @@ func trecho_livre_para_obstaculos(z0: float) -> bool:
 	return d > distancia_inicial + 170.0 and d < comprimento - 80.0
 
 
+## Câmeras da nave (botão Back / V): todas mantêm a frente livre para jogar.
+const CAMERAS := ["PERSEGUIÇÃO", "PRÓXIMA", "CABINE", "TÁTICA"]
+const OLHOS_CABINE := Vector3(0, 0.5, -0.75)
+var modo_camera := 0
+var _cabine: Cabine = null
+var _cabine_t := 0.0
+
+
+func alternar_camera() -> void:
+	modo_camera = (modo_camera + 1) % CAMERAS.size()
+	Game.config["camera_fase"] = modo_camera
+	Game.salvar()
+	_aplicar_modo_camera()
+	hud.aviso_curto("CÂMERA: " + str(CAMERAS[modo_camera]), UI.COR_PRIMARIA)
+	Game.sfx.tocar("menu", -8.0, 0.0)
+
+
+func _aplicar_modo_camera() -> void:
+	var cabine := modo_camera == 2
+	if cabine and _cabine == null:
+		_cabine = Cabine.new()
+		_cabine.position = OLHOS_CABINE
+		jogador.pivo.add_child(_cabine)
+	if _cabine:
+		_cabine.visible = cabine
+	jogador.modelo.visible = not cabine
+	camera.near = 0.04 if cabine else 0.1
+
+
 func _atualizar_camera(delta: float) -> void:
 	var p := jogador.position
-	var alvo := Vector3(p.x * 0.55, p.y * 0.55 + 3.2, 13.5)
-	camera.position = camera.position.lerp(alvo, 1.0 - exp(-6.0 * delta))
-	var olhar := trilho.global_position + Vector3(p.x * 0.35, p.y * 0.35 + 1.0, -60.0)
-	camera.look_at(olhar, Vector3.UP)
-	camera.rotate_object_local(Vector3.FORWARD, -jogador.vel.x / NaveJogador.VEL_MAX * 0.05)
-	var fov_alvo := 72.0 * (1.0 + (jogador.multiplicador_velocidade() - 1.0) * 0.22)
+	var rolagem := -jogador.vel.x / NaveJogador.VEL_MAX * 0.05
+	var fov_base := 72.0
+	match modo_camera:
+		1:  # próxima: logo atrás da nave, mais baixa e mais dramática
+			var alvo := Vector3(p.x * 0.8, p.y * 0.8 + 1.55, p.z + 7.2)
+			camera.position = camera.position.lerp(alvo, 1.0 - exp(-9.0 * delta))
+			camera.look_at(trilho.global_position + Vector3(p.x * 0.6, p.y * 0.6 + 0.6, -55.0), Vector3.UP)
+			rolagem *= 2.2
+			fov_base = 76.0
+		2:  # cabine: primeira pessoa, painel e mira à frente
+			var b := jogador.pivo.global_basis
+			var pos := jogador.pivo.global_transform * OLHOS_CABINE
+			camera.global_position = pos
+			camera.global_basis = Basis.IDENTITY.slerp(b.orthonormalized(), 0.55)
+			rolagem = 0.0
+			fov_base = 80.0
+			_cabine_t += delta
+			if _cabine and _cabine.visible:
+				var alerta := clampf(1.0 - jogador.escudo / (NaveJogador.ESCUDO_MAX * 0.35), 0.0, 1.0)
+				_cabine.atualizar(delta, velocidade_atual, velocidade_base * 1.6, jogador.escudo / NaveJogador.ESCUDO_MAX,
+					jogador.energia / NaveJogador.ENERGIA_MAX, [], 200.0, jogador.vel / NaveJogador.VEL_MAX, alerta,
+					"ESCUDO BAIXO" if alerta > 0.0 else "", str(dados.get("nome", "")).to_upper())
+		3:  # tática: alta e mais afastada, para ver as ondas chegando
+			var alvo := Vector3(p.x * 0.4, p.y * 0.4 + 10.5, 19.0)
+			camera.position = camera.position.lerp(alvo, 1.0 - exp(-5.0 * delta))
+			camera.look_at(trilho.global_position + Vector3(p.x * 0.25, p.y * 0.25 - 1.0, -50.0), Vector3.UP)
+			rolagem *= 0.5
+			fov_base = 68.0
+		_:
+			var alvo := Vector3(p.x * 0.55, p.y * 0.55 + 3.2, 13.5)
+			camera.position = camera.position.lerp(alvo, 1.0 - exp(-6.0 * delta))
+			var olhar := trilho.global_position + Vector3(p.x * 0.35, p.y * 0.35 + 1.0, -60.0)
+			camera.look_at(olhar, Vector3.UP)
+	if rolagem != 0.0:
+		camera.rotate_object_local(Vector3.FORWARD, rolagem)
+	var fov_alvo := fov_base * (1.0 + (jogador.multiplicador_velocidade() - 1.0) * 0.22)
 	camera.fov = lerpf(camera.fov, fov_alvo, 1.0 - exp(-4.0 * delta))
 	# depuração: --camera-chefe=ÂNGULO orbita a câmera em volta do chefe
 	if Game.args.has("camera-chefe") and chefe != null and is_instance_valid(chefe):
@@ -571,6 +653,9 @@ func criar_obstaculo(pos: Vector3, visual: Node3D, formas: Array, pai: Node3D = 
 
 
 func inimigo_abatido(e: Inimigo) -> void:
+	if arcade != null:
+		arcade.acerto(e)
+		return
 	pontos += e.pontos
 	abates += 1
 	if rng.randf() < 0.09:
@@ -612,7 +697,7 @@ func _iniciar_chefe() -> void:
 	hud.aviso("!! ALERTA !!", UI.COR_PERIGO, 2.0)
 	hud.mostrar_titulo(str(dados["chefe"]), str(dados.get("imperador", "")), 3.0)
 	if dados.has("fala"):
-		get_tree().create_timer(2.8, false).timeout.connect(hud.transmissao.bind(str(dados["chefe"]), str(dados["fala"]), 6.0))
+		get_tree().create_timer(2.8, false).timeout.connect(hud.transmissao.bind(str(dados["chefe"]), Game.txt(str(dados["fala"])), 6.0))
 	chefe = _criar_chefe()
 	chefe.fase = self
 	add_child(chefe)
@@ -642,7 +727,7 @@ func _mostrar_resultado() -> void:
 	_menu = MenuOverlay.new(titulo, str(dados["nome"]) + " — " + str(dados["subtitulo"]), UI.COR_SUCESSO)
 	add_child(_menu)
 	if dados.has("libertacao"):
-		var l := _menu.linha(str(dados["libertacao"]), 20, UI.COR_TEXTO)
+		var l := _menu.linha(Game.txt(str(dados["libertacao"])), 20, UI.COR_TEXTO)
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		l.custom_minimum_size = Vector2(620, 0)
 	_menu.linha("Pontos: %d" % pontos, 30, Color.WHITE)
@@ -661,6 +746,10 @@ func _mostrar_resultado() -> void:
 
 
 func _ao_morrer() -> void:
+	if arcade != null:
+		estado = "derrota"
+		arcade.nave_destruida()
+		return
 	estado = "derrota"
 	hud.esconder_chefe()
 	Engine.time_scale = 0.35
@@ -686,16 +775,22 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed("pausar") and _menu == null and (estado == "jogando" or estado == "chefe"):
 		_pausar()
 		get_viewport().set_input_as_handled()
+	elif event.is_action_pressed("camera") and _menu == null and estado != "derrota":
+		alternar_camera()
+		get_viewport().set_input_as_handled()
 
 
 func _pausar() -> void:
 	get_tree().paused = true
-	_menu = MenuOverlay.new("PAUSA", str(dados["nome"]))
+	_menu = MenuOverlay.new("PAUSA", ("ARCADE — " if arcade != null else "") + str(dados["nome"]))
 	_menu.ao_cancelar = _continuar
 	add_child(_menu)
 	_menu.botao("Continuar", _continuar)
 	var b := _menu.botao("Qualidade gráfica: " + Game.nome_qualidade(), Callable())
 	b.pressed.connect(_ciclar_qualidade_botao.bind(b))
+	if arcade != null:
+		_menu.botao("Encerrar a corrida e voltar ao título", Game.ir_para_titulo)
+		return
 	_menu.botao("Recomeçar a fase", Game.iniciar_fase.bind(id_fase, false))
 	_menu.botao("Voltar ao mapa da galáxia", _voltar_mapa.bind(""))
 	_menu.botao("Sair do jogo", get_tree().quit)
@@ -714,6 +809,16 @@ func _continuar() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_HIDDEN
 
 
+## Sombras do sol de acordo com a qualidade (cascatas custam caro na GPU).
+func _ajustar_sombra_sol() -> void:
+	var q := Game.qualidade()
+	sol.shadow_enabled = Game.sombras_ativas()
+	sol.directional_shadow_max_distance = [120.0, 150.0, 200.0, 260.0][q]
+	sol.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS if q >= 3 else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	sol.directional_shadow_blend_splits = q >= 2
+	sol.shadow_bias = 0.04
+
+
 func _ao_mudar_qualidade() -> void:
 	Game.ajustar_ambiente(ambiente)
-	sol.shadow_enabled = Game.sombras_ativas()
+	_ajustar_sombra_sol()

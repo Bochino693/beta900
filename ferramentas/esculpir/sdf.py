@@ -159,8 +159,11 @@ class Modelo:
 
     def ruido(self, campo, c, amp, freq, oitavas=4, semente=1, cristas=0.3, estratos=0.0, freq_estratos=2.0, erosao=0.0, raio_bbox=1e3):
         """Deslocamento de rocha (fbm + cristas + estratos) sobre o campo."""
+        # a janela de deslocamento (p11) precisa cobrir o relevo inteiro
+        # (fbm + estratos); se for menor, pontos internos logo além dela
+        # ficam sem relevo e aparecem "cascas" fantasmas dentro da rocha
         return self._add(RUIDO, DESLOCAR, campo, 0.0, self._p(c), self._r(None),
-                         [amp, freq, oitavas, semente, cristas, estratos, freq_estratos, erosao, 0, 0, 0, amp * 1.6 + 0.3], float(raio_bbox))
+                         [amp, freq, oitavas, semente, cristas, estratos, freq_estratos, erosao, 0, 0, 0, (amp + abs(estratos)) * 1.6 + 0.3], float(raio_bbox))
 
     def leque(self, campo, raiz, eixo, normal, comprimento, abertura, espessura, n_raios=5, raio_raio=0.08, k=0.05):
         """Barbatana em leque: membrana fina em setor circular, borda
@@ -586,8 +589,9 @@ def avaliar_pontos(modelo, pts):
 # -----------------------------------------------------------------------------
 #  Malha
 # -----------------------------------------------------------------------------
-def malhar(modelo, bmin, bmax, passo, alvos, suavizar=None, angulo_duro=None, verbose=True, banda=1.25, cores="ao_conv"):
-    """Gera um trimesh por campo. alvos: {campo: nº de triângulos}."""
+def malhar(modelo, bmin, bmax, passo, alvos, suavizar=None, angulo_duro=None, verbose=True, banda=1.25, cores="ao_conv", metodo="dc"):
+    """Gera um trimesh por campo. alvos: {campo: nº de triângulos}.
+    metodo="dc": dual contouring (arestas vivas, padrão); "mc": marching cubes antigo."""
     import time
     import trimesh
     from skimage.measure import marching_cubes
@@ -611,12 +615,18 @@ def malhar(modelo, bmin, bmax, passo, alvos, suavizar=None, angulo_duro=None, ve
             continue
         # borda da grade sempre "fora" (fecha a malha)
         v = np.pad(v, 1, constant_values=1.0)
-        verts, faces, _, _ = marching_cubes(v, 0.0, spacing=(passo, passo, passo), allow_degenerate=False)
-        verts += bmin - passo
+        if metodo == "dc":
+            from dc import dual_contouring
+            verts, faces = dual_contouring(v, bmin - passo, passo,
+                                           lambda p, _fi=fi: _normais_sdf(modelo, p, _fi, passo * 0.1))
+        else:
+            verts, faces, _, _ = marching_cubes(v, 0.0, spacing=(passo, passo, passo), allow_degenerate=False)
+            verts += bmin - passo
         m = trimesh.Trimesh(verts, faces, process=True)
         if m.volume < 0:
             m.invert()
-        it = suavizar.get(nome, 6)
+        # dual contouring já fica sobre a superfície real: suavizar arredondaria as quinas
+        it = suavizar.get(nome, 0 if metodo == "dc" else 6)
         if it > 0:
             trimesh.smoothing.filter_taubin(m, lamb=0.5, nu=-0.53, iterations=it)
         alvo = alvos[nome]

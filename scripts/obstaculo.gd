@@ -50,7 +50,7 @@ func _coletar(n: Node) -> void:
 		_coletar(c)
 
 
-func _process(delta: float) -> void:
+func _physics_process(delta: float) -> void:
 	if deriva != Vector3.ZERO:
 		position += deriva * delta
 	if rotacao != Vector3.ZERO:

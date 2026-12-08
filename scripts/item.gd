@@ -48,7 +48,7 @@ func _visual_gravidade() -> Node3D:
 	return r
 
 
-func _process(delta: float) -> void:
+func _physics_process(delta: float) -> void:
 	_t += delta
 	if tipo == "anel":
 		visual.rotation.z = _t * 0.6

@@ -84,7 +84,7 @@ func definir_escala_global(s: float) -> void:
 	m.set_shader_parameter("raio_atm", raio * 1.11 * s)
 
 
-func _process(delta: float) -> void:
+func _physics_process(delta: float) -> void:
 	superficie.rotate_y(delta * velocidade_rotacao)
 	if nuvens:
 		nuvens.rotate_y(delta * velocidade_rotacao * 1.35)

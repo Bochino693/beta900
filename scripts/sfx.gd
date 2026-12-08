@@ -89,6 +89,11 @@ func _gerar_efeitos() -> void:
 	sons["alerta"] = _alerta()
 	sons["warp"] = _warp()
 	sons["giro"] = _sopro(0.42)
+	# abertura e cinemáticas
+	sons["braam"] = _explosao(3.2, 1.0, 34.0)
+	sons["impacto_metal"] = _explosao(0.35, 0.75, 95.0)
+	sons["sopro"] = _sopro(0.7)
+	sons["brilho"] = _arpejo([1320.0, 1760.0, 2637.0, 3520.0], 0.05)
 
 
 func _para_wav(a: PackedFloat32Array, loop: bool = false) -> AudioStreamWAV:

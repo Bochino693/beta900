@@ -75,12 +75,16 @@ static func obter(nome: String) -> Shader:
 			codigo = ESPUMA
 		"tecido":
 			codigo = TECIDO
+		"vitrine_ao":
+			codigo = VITRINE_AO
 		"membrana":
 			codigo = MEMBRANA
 		"metal_nobre":
 			codigo = METAL_NOBRE
 		"metal_fundido":
 			codigo = METAL_FUNDIDO
+		"casco": codigo = CASCO
+		"quitina": codigo = QUITINA
 		_:
 			push_error("Shader desconhecido: " + nome)
 	var s := Shader.new()
@@ -730,11 +734,12 @@ void fragment() {
 const BIOLUMINESCENTE := """
 shader_type spatial;
 render_mode blend_mix, cull_disabled, depth_draw_opaque;
+float q2(float x) { return x * x; }
 uniform vec3 cor : source_color = vec3(0.6, 0.3, 1.0);
 uniform vec3 cor_brilho : source_color = vec3(0.3, 0.8, 1.0);
 uniform float pulso_vel = 2.0;
 void fragment() {
-	float f = pow(1.0 - clamp(abs(dot(NORMAL, VIEW)), 0.0, 1.0), 2.0);
+	float f = q2(1.0 - clamp(abs(dot(NORMAL, VIEW)), 0.0, 1.0));
 	float pulso = 0.6 + 0.4 * sin(TIME * pulso_vel + UV.y * 10.0);
 	ALBEDO = cor * 0.35;
 	EMISSION = cor_brilho * (f * 2.2 + 0.25) * pulso;
@@ -811,6 +816,7 @@ void fragment() {
 const LENTE_GRAVITACIONAL := """
 shader_type spatial;
 render_mode unshaded, cull_disabled, depth_draw_never, shadows_disabled, fog_disabled;
+float q2(float x) { return x * x; }
 uniform sampler2D tela : hint_screen_texture, filter_linear_mipmap;
 uniform float raio_sombra = 0.2;
 uniform float raio_einstein = 0.3;
@@ -840,11 +846,11 @@ void fragment() {
 	// imagem do disco de acreção curvada por cima e por baixo da sombra
 	float ang = atan(uv.y, uv.x);
 	float n = fbm3(vec3(cos(ang - TIME * 0.6) * 3.0, sin(ang - TIME * 0.6) * 3.0, r * 9.0), 4);
-	float faixa = exp(-pow((r - raio_sombra * 1.32) / (raio_sombra * 0.2), 2.0));
+	float faixa = exp(-q2((r - raio_sombra * 1.32) / (raio_sombra * 0.2)));
 	float arco = 0.45 + 0.55 * abs(uv.y / max(r, 0.0001));
 	c += mix(cor_fria, cor_quente, smoothstep(0.3, 0.7, n)) * faixa * (0.3 + n) * brilho_disco * arco;
 	// anel de fótons
-	float anel = exp(-pow((r - raio_sombra * 1.05) / (raio_sombra * 0.045), 2.0));
+	float anel = exp(-q2((r - raio_sombra * 1.05) / (raio_sombra * 0.045)));
 	c += cor_quente * anel * 3.0;
 	ALBEDO = c;
 }
@@ -853,6 +859,7 @@ void fragment() {
 const DISCO_ACRECAO := """
 shader_type spatial;
 render_mode unshaded, blend_add, cull_disabled, depth_draw_never, shadows_disabled, fog_disabled;
+float q2(float x) { return x * x; }
 uniform float interno = 0.22;
 uniform vec3 cor_quente : source_color = vec3(1.0, 0.85, 0.6);
 uniform vec3 cor_fria : source_color = vec3(1.0, 0.3, 0.06);
@@ -874,7 +881,7 @@ void fragment() {
 	vec3 tangente_vista = normalize((VIEW_MATRIX * MODEL_MATRIX * vec4(tangente, 0.0)).xyz);
 	float doppler = 1.0 + 0.75 * dot(tangente_vista, VIEW);
 	float brilho = pow(1.0 - k, 1.7) * smoothstep(0.0, 0.06, k) * (0.35 + n * 1.0) * faixas;
-	vec3 c = mix(cor_fria, cor_quente, pow(1.0 - k, 2.0));
+	vec3 c = mix(cor_fria, cor_quente, q2(1.0 - k));
 	ALBEDO = c * brilho * energia * doppler;
 }
 """
@@ -1275,5 +1282,182 @@ void fragment() {
 	AO = mix(0.3, 1.0, ao);
 	BACKLIGHT = cor_borda * 0.7;
 	EMISSION = cor_brilho * (pow(1.0 - nv, 3.0) * 0.18 + raio * 0.03) * ao;
+}
+"""
+
+# Material neutro de conferência: usa a oclusão gravada nas cores (modo
+# "ao_conv": R = oclusão, B = 0; modo "cinza": RGB = oclusão).
+const VITRINE_AO := """
+shader_type spatial;
+uniform vec3 cor : source_color = vec3(0.6);
+void fragment() {
+	float ao = (COLOR.b < 0.5) ? COLOR.r : COLOR.g;
+	ALBEDO = cor * mix(0.3, 1.0, ao);
+	ROUGHNESS = 0.6;
+	AO = mix(0.3, 1.0, ao);
+}
+"""
+
+
+# -----------------------------------------------------------------------------
+#  SUPERFÍCIE DURA (naves e robôs esculpidos em modelos3d/naves.glb)
+# -----------------------------------------------------------------------------
+## Casco de nave/robô: pintura sobre metal. Lê a oclusão gravada (COLOR.r)
+## para a fuligem dos vincos e a convexidade (COLOR.g) para o desgaste das
+## quinas, que mostra o metal por baixo da tinta. Linhas de painel e
+## rebites procedurais no espaço do objeto (triplanar), tom levemente
+## diferente em cada painel, ventre em outra cor, brilho de borda e
+## emissão opcional nas linhas de painel (inimigos) ou na peça inteira.
+const CASCO := """
+shader_type spatial;
+render_mode specular_schlick_ggx;
+uniform vec3 cor : source_color = vec3(0.85, 0.87, 0.9);
+uniform vec3 cor_ventre : source_color = vec3(0.85, 0.87, 0.9);
+uniform vec3 cor_metal : source_color = vec3(0.62, 0.64, 0.68);
+uniform float metal : hint_range(0.0, 1.0) = 0.2;
+uniform float rugos : hint_range(0.0, 1.0) = 0.38;
+uniform float desgaste : hint_range(0.0, 2.0) = 0.7;
+uniform float sujeira : hint_range(0.0, 1.0) = 0.5;
+uniform float paineis : hint_range(0.0, 1.0) = 0.6;
+uniform float escala_painel = 2.2;
+uniform float variacao : hint_range(0.0, 0.3) = 0.05;
+uniform vec3 cor_emissao : source_color = vec3(1.0, 0.25, 0.1);
+uniform float emissao = 0.0;
+uniform float emissao_base = 0.0;
+uniform float pulso = 0.0;
+uniform vec3 cor_borda : source_color = vec3(0.4, 0.7, 1.0);
+uniform float borda = 0.0;
+#RUIDO
+varying vec3 p_obj;
+varying vec3 n_obj;
+void vertex() {
+	p_obj = VERTEX;
+	n_obj = NORMAL;
+}
+float omite(float b, float eixo) {
+	return step(0.7, hash13(vec3(b, eixo, 5.3)));
+}
+// x = distância até a linha de painel (m), y = id do painel, z = distância ao longo da linha (rebites)
+vec3 painel2(vec2 p, vec2 s, float eixo) {
+	vec2 q = p * s;
+	float fila = floor(q.y);
+	q.x += hash13(vec3(fila, eixo, 7.7)) * 0.73 + fila * 0.37;
+	vec2 c = floor(q);
+	vec2 f = fract(q);
+	float bx0 = c.x + fila * 31.0;
+	float esq = mix(f.x, 9.0, omite(bx0, eixo));
+	float dir = mix(1.0 - f.x, 9.0, omite(bx0 + 1.0, eixo));
+	float dx = min(esq, dir) / s.x;
+	float dy = min(f.y, 1.0 - f.y) / s.y;
+	float id = bx0 - omite(bx0, eixo) + fila * 113.0 + eixo * 7.0;
+	float ao_longo = dx < dy ? q.y / s.y : q.x / s.x;
+	return vec3(min(dx, dy), id, ao_longo);
+}
+void fragment() {
+	float tem = 1.0 - COLOR.b;
+	float ao = mix(1.0, COLOR.r, tem);
+	float conv = mix(0.5, COLOR.g, tem);
+	vec3 an = abs(normalize(n_obj));
+	vec3 w = pow(an, vec3(6.0));
+	w /= (w.x + w.y + w.z);
+	vec2 s = vec2(escala_painel, escala_painel * 0.72);
+	vec3 px = painel2(p_obj.zy, s, 1.0);
+	vec3 py = painel2(p_obj.xz, s, 2.0);
+	vec3 pz = painel2(p_obj.xy, s, 3.0);
+	float dist = px.x * w.x + py.x * w.y + pz.x * w.z;
+	float id = w.x > w.y ? (w.x > w.z ? px.y : pz.y) : (w.y > w.z ? py.y : pz.y);
+	float ao_longo = w.x > w.y ? (w.x > w.z ? px.z : pz.z) : (w.y > w.z ? py.z : pz.z);
+	float fw = max(fwidth(dist), 1e-5);
+	float largura = 0.006;
+	float linha = (1.0 - smoothstep(largura - fw, largura + fw, dist)) * paineis;
+	float rebite_d = length(vec2(dist - 0.022, (fract(ao_longo * 14.0) - 0.5) / 14.0));
+	float rebite = (1.0 - smoothstep(0.004 - fw, 0.004 + fw, rebite_d)) * paineis * 0.6;
+	float n = fbm3(p_obj * 2.3, 3);
+	float n_fino = ruido3(p_obj * 31.0);
+	float tom = 1.0 + (hash13(vec3(id, 1.7, 9.1)) - 0.5) * 2.0 * variacao;
+	vec3 tinta = mix(cor, cor_ventre, smoothstep(0.05, -0.45, normalize(n_obj).y)) * tom;
+	tinta *= 0.94 + n * 0.12;
+	// desgaste: lascas de tinta nas quinas mostram o metal
+	float quina = smoothstep(0.6, 0.85, conv);
+	float lasca = smoothstep(0.74, 0.9, conv + (n_fino - 0.5) * 0.22 + (n - 0.5) * 0.1) * desgaste;
+	lasca = clamp(lasca, 0.0, 1.0);
+	// quinas chanfradas pegam mais luz (tinta mais clara no bisel)
+	tinta = mix(tinta, min(tinta * 1.22 + 0.03, vec3(1.0)), quina * 0.6);
+	// fuligem nos vincos
+	float suj = (1.0 - ao) * sujeira * (0.55 + 0.45 * n);
+	vec3 c = mix(tinta, cor_metal, lasca);
+	c *= 1.0 - suj * 0.65;
+	c *= 1.0 - linha * 0.6 - rebite * 0.25;
+	ALBEDO = c;
+	METALLIC = mix(metal, 0.92, lasca);
+	float r = rugos + (hash13(vec3(id, 4.2, 2.2)) - 0.5) * 0.08 + n_fino * 0.05;
+	r = mix(r, 0.28, lasca) + suj * 0.35 + linha * 0.25;
+	ROUGHNESS = clamp(r, 0.04, 1.0);
+	AO = mix(0.18, 1.0, ao) * (1.0 - linha * 0.3);
+	AO_LIGHT_AFFECT = 0.45;
+	float bat = 1.0;
+	if (pulso > 0.0) {
+		bat = 0.65 + 0.35 * sin(TIME * pulso + p_obj.z * 2.0);
+	}
+	vec3 emi = cor_emissao * emissao * linha / max(paineis, 0.01) * bat * ao;
+	emi += cor * emissao_base * ao;
+	float fres = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0);
+	emi += cor_borda * borda * fres;
+	EMISSION = emi;
+}
+"""
+
+# -----------------------------------------------------------------------------
+#  QUITINA — carapaça de inseto (malhas esculpidas): película fina iridescente
+#  que muda de cor com o ângulo, verniz brilhante, pontuações finas, vincos
+#  escuros pela oclusão gravada (COLOR.r) e quinas desgastadas pela
+#  convexidade (COLOR.g).
+# -----------------------------------------------------------------------------
+const QUITINA := """
+shader_type spatial;
+render_mode specular_schlick_ggx;
+uniform vec3 cor_clara : source_color = vec3(0.1, 0.5, 0.28);
+uniform vec3 cor_escura : source_color = vec3(0.01, 0.07, 0.04);
+uniform vec3 cor_quina : source_color = vec3(0.85, 0.9, 0.7);
+uniform vec3 cor_brilho : source_color = vec3(0.0);
+uniform float iridescencia = 0.6;
+uniform float metal = 0.6;
+uniform float rugos = 0.18;
+uniform float escala = 1.6;
+uniform float pontos = 0.35;
+// brilho próprio que acompanha o relevo (olhos facetados, glândulas acesas)
+uniform vec3 cor_emissao : source_color = vec3(0.0);
+uniform float emissao = 0.0;
+#RUIDO
+varying vec3 p_obj;
+void vertex() {
+	p_obj = VERTEX;
+}
+void fragment() {
+	float tem = 1.0 - COLOR.b;
+	float ao = mix(1.0, COLOR.r, tem);
+	float conv = mix(0.5, COLOR.g, tem);
+	float nv = clamp(dot(NORMAL, VIEW), 0.0, 1.0);
+	float n = fbm3(p_obj * escala, 3);
+	float fino = ruido3(p_obj * escala * 26.0);
+	// película fina: o matiz gira com o ângulo de visão e a espessura (ruído)
+	vec3 irid = 0.5 + 0.5 * cos(6.2831 * (vec3(0.0, 0.33, 0.67) + nv * 1.15 + n * 0.45));
+	vec3 c = mix(cor_escura, cor_clara, smoothstep(0.08, 0.85, ao) * (0.75 + n * 0.5));
+	c = mix(c, c * (0.35 + irid * 1.3), iridescencia * (0.35 + 0.65 * (1.0 - nv)));
+	// quinas polidas pelo atrito e pontuações (poros da carapaça)
+	float quina = smoothstep(0.58, 0.86, conv);
+	c = mix(c, c + cor_quina * 0.18, quina);
+	float poro = smoothstep(0.62, 0.9, fino) * pontos;
+	c *= 1.0 - poro * 0.45;
+	ALBEDO = c;
+	METALLIC = metal;
+	ROUGHNESS = clamp(rugos + (1.0 - ao) * 0.25 + poro * 0.2 - quina * 0.06, 0.04, 1.0);
+	SPECULAR = 0.75;
+	RIM = 0.3;
+	RIM_TINT = 0.65;
+	AO = mix(0.18, 1.0, ao);
+	AO_LIGHT_AFFECT = 0.5;
+	EMISSION = cor_brilho * pow(1.0 - nv, 3.0) * ao + c * 0.025 * ao;
+	EMISSION += cor_emissao * emissao * (0.25 + 0.75 * ao * ao) * (0.45 + 1.1 * conv);
 }
 """

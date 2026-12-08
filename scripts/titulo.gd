@@ -13,14 +13,18 @@ var _t := 0.0
 var _ui: Control
 var _menu: VBoxContainer
 var _painel_info: PanelContainer
-var _titulo: Label
-var _brilho_titulo: Label
+var _letras: Array = []
+var _mats_letras: Array = []
+var _t_letreiro := 0.0
+var _luz_letreiro: OmniLight3D
 var _rodape: Label
 var _botoes: Array[Button] = []
 var _pronto := false
+var _lbl_ficha: Label
 
 
 func _ready() -> void:
+	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	_montar_cena()
 	_montar_interface()
 	_menu_principal()
@@ -65,6 +69,7 @@ func _montar_cena() -> void:
 	_camera.position = Vector3(0, 0, 30)
 	add_child(_camera)
 	_camera.make_current()
+	_montar_letreiro()
 	# planeta do mar dominando o lado direito da tela
 	_planeta = Planeta.new()
 	_planeta.id = "neridia"
@@ -104,8 +109,15 @@ func _process(delta: float) -> void:
 		mi.scale = Vector3(0.42, 1.8 * f, 0.42)
 		mi.position.z = 2.76 + 0.9 * f
 	_camera.rotation = Vector3(sin(_t * 0.07) * 0.02, sin(_t * 0.05) * 0.03, 0)
-	if _brilho_titulo:
-		_brilho_titulo.modulate.a = 0.35 + 0.25 * sin(_t * 2.2)
+	_animar_letreiro(delta)
+	if _lbl_ficha:
+		_lbl_ficha.visible = Game.modo_credito()
+		if Game.creditos <= 0:
+			_lbl_ficha.text = "INSIRA FICHA"
+			_lbl_ficha.modulate.a = 1.0 if fmod(_t, 1.0) < 0.6 else 0.0
+		else:
+			_lbl_ficha.text = "CRÉDITOS %d  —  ESCOLHA O MODO E APERTE A" % Game.creditos
+			_lbl_ficha.modulate.a = 0.75 + 0.25 * sin(_t * 4.0)
 
 
 # -----------------------------------------------------------------------------
@@ -123,21 +135,18 @@ func _montar_interface() -> void:
 	var sombra := ColorRect.new()
 	sombra.set_anchors_preset(Control.PRESET_LEFT_WIDE)
 	sombra.offset_right = 760.0
-	sombra.color = Color(0.0, 0.01, 0.04, 0.55)
+	sombra.offset_top = 250.0
+	sombra.color = Color(0.0, 0.01, 0.04, 0.5)
 	sombra.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_ui.add_child(sombra)
 	var coluna := VBoxContainer.new()
 	coluna.position = Vector2(90, 70)
 	coluna.add_theme_constant_override("separation", 6)
 	_ui.add_child(coluna)
+	# o título é 3D (letras de metal montadas na frente da câmera): aqui só o espaço
 	var bloco := Control.new()
 	bloco.custom_minimum_size = Vector2(640, 130)
 	coluna.add_child(bloco)
-	_brilho_titulo = UI.rotulo(Game.TITULO, 108, Color(0.4, 0.9, 1.0), 26)
-	_brilho_titulo.label_settings.outline_color = Color(0.2, 0.6, 1.0, 0.6)
-	bloco.add_child(_brilho_titulo)
-	_titulo = UI.rotulo(Game.TITULO, 108, Color(0.95, 0.98, 1.0), 10)
-	bloco.add_child(_titulo)
 	coluna.add_child(UI.rotulo(Game.SUBTITULO.to_upper(), 26, UI.COR_DESTAQUE, 5))
 	var esp := Control.new()
 	esp.custom_minimum_size = Vector2(0, 40)
@@ -151,6 +160,13 @@ func _montar_interface() -> void:
 	_painel_info.custom_minimum_size = Vector2(560, 0)
 	_painel_info.visible = false
 	_ui.add_child(_painel_info)
+	# modo crédito (fliperama): "INSIRA FICHA" piscando
+	_lbl_ficha = UI.rotulo("", 34, UI.COR_DESTAQUE, 6)
+	_lbl_ficha.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+	_lbl_ficha.position = Vector2(-500, -140)
+	_lbl_ficha.custom_minimum_size = Vector2(1000, 0)
+	_lbl_ficha.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_ui.add_child(_lbl_ficha)
 	_rodape = UI.rotulo("", 18, UI.COR_APAGADA, 4)
 	_rodape.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
 	_rodape.position = Vector2(90, -50)
@@ -230,26 +246,47 @@ func _unhandled_input(event: InputEvent) -> void:
 func _menu_principal() -> void:
 	_limpar_menu()
 	_menu.set_meta("principal", true)
-	var desc_hist := "MODO HISTÓRIA\n\nA Legião Ferrum, um exército de robôs mineradores, invadiu o Sistema Ártemis. Pilote a X-1 pelo mapa da galáxia, pouse nos planetas e libere cada mundo: o oceano infinito de Nerídia, as selvas de Verdânia e muito mais. Entre um planeta e outro, enfrente as rotas espaciais — cinturões de asteroides, nebulosas e buracos negros."
+	var desc_hist := "MODO HISTÓRIA\n\nEscolha seu protagonista — homem ou mulher — e diga seu nome: você é piloto da Tropa de Exploração Galáctica, e o outro será o seu ala. Da Estação Aurora, a TEG resolve as crises dos mundos de Ártemis: tiranos que tomaram planetas, povos aprisionados, máquinas fora de controle. Pilote a X-1 pelo mapa, pouse nos planetas e liberte cada mundo — até descobrir quem está por trás de tudo."
 	if Game.tem_save():
 		var feitos := (Game.progresso["concluidos"] as Array).size()
-		_botao("MODO HISTÓRIA — Continuar", Game.ir_para_navegacao.bind(""), desc_hist + "\n\nProgresso: %d fases concluídas.\nPróximo objetivo: %s" % [feitos, GameData.nome_de(GameData.proximo_objetivo())])
-		_botao("Novo jogo", _confirmar_novo_jogo, "Apaga o progresso do Modo História e começa do zero em Nerídia.")
+		_botao("MODO HISTÓRIA — Continuar", _com_credito.bind(Game.ir_para_navegacao.bind("")), desc_hist + "\n\nProgresso: %d fases concluídas.\nPróximo objetivo: %s" % [feitos, GameData.nome_de(GameData.proximo_objetivo())])
+		_botao("Novo jogo", _confirmar_novo_jogo, "Escolha seu piloto e comece do zero em Nerídia. O progresso atual é apagado ao confirmar o piloto.")
 	else:
 		_botao("MODO HISTÓRIA", _iniciar_historia, desc_hist)
+	var desc_arc := "MODO ARCADE — CAÇA AO ALVO\n\nVoe pelo mapa da galáxia e escolha as fases: planetas e portais de rota. Cada fase é uma partida rápida de 90 segundos — acerte alvos em velocidade crescente, no espaço ou dentro dos planetas, e bata a META de pontos. Encadeie combos, persiga os alvos de ouro e use o turbo para multiplicar os pontos.\n\nVidas: %d. Perdeu todas, a corrida recomeça do começo." % Game.vidas_iniciais()
+	if Game.recorde("arcade_total") > 0:
+		desc_arc += "\nRecorde de corrida: %d pontos." % Game.recorde("arcade_total")
+	var medalhas := 0
+	for id in Arcade.ARENAS_PLANETAS + Arcade.ARENAS_ESPACO:
+		if not Arcade.medalha(Game.recorde(Arcade.chave_recorde(id))).is_empty():
+			medalhas += 1
+	if medalhas > 0:
+		desc_arc += "\n\nFases com medalha: %d" % medalhas
+	_botao("MODO ARCADE", Game.ir_para_arcade, desc_arc)
 	var rec := Game.recorde("aventura")
 	var desc_av := "MODO AVENTURA\n\nSó você dentro da cabine da X-1, no espaço infinito. Voe livremente em primeira pessoa, sobreviva a ondas de caças robóticos, campos de asteroides e buracos negros, colete energia e bata o seu recorde."
 	if rec > 0:
 		desc_av += "\n\nRecorde: %d pontos" % rec
-	_botao("MODO AVENTURA", Game.ir_para_aventura, desc_av)
+	_botao("MODO AVENTURA", _com_credito.bind(Game.ir_para_aventura), desc_av)
 	_botao("Opções", _menu_opcoes, "Qualidade gráfica, tela cheia e volume.")
 	_botao("Controles", _menu_controles, "Veja os comandos do controle, do gabinete e do teclado.")
 	_botao("Sair", get_tree().quit, "")
 
 
 func _iniciar_historia() -> void:
-	Game.novo_jogo()
-	Game.ir_para_navegacao("neridia")
+	# o progresso só é apagado quando o piloto é confirmado
+	_com_credito(Game.ir_para_selecao)
+
+
+## Modo crédito: cada jogo começa com uma ficha. Em jogo livre, segue direto.
+func _com_credito(acao: Callable) -> void:
+	if not Game.gastar_credito():
+		if _lbl_ficha:
+			_lbl_ficha.scale = Vector2.ONE * 1.2
+			_lbl_ficha.pivot_offset = Vector2(500, 20)
+			_lbl_ficha.create_tween().tween_property(_lbl_ficha, "scale", Vector2.ONE, 0.3)
+		return
+	acao.call()
 
 
 func _confirmar_novo_jogo() -> void:
@@ -271,7 +308,24 @@ func _menu_opcoes() -> void:
 	v.pressed.connect(_ciclar_volume.bind(v))
 	var inv := _botao("Inverter eixo Y (navegação): " + _sim_nao(bool(Game.config["inverter_y"])), Callable(), "Inverte cima/baixo no voo livre (mapa da galáxia e Modo Aventura), como em simuladores de voo.")
 	inv.pressed.connect(_ciclar_inverter.bind(inv))
+	var cr := _botao("Modo de jogo: " + ("FICHAS (crédito)" if Game.modo_credito() else "LIVRE"), Callable(), "LIVRE: jogue à vontade.\nFICHAS (fliperama): cada jogo pede um crédito. Insira fichas com a tecla 5 / Insert ou o botão de ficha do gabinete. No Modo Arcade, sem vidas volta ao título e espera a próxima ficha.")
+	cr.pressed.connect(_ciclar_credito.bind(cr))
+	var vd := _botao("Vidas no Modo Arcade: %d" % Game.vidas_iniciais(), Callable(), "Quantas vidas cada corrida do Modo Arcade começa (1 a 5).")
+	vd.pressed.connect(_ciclar_vidas.bind(vd))
 	_botao("Voltar", _menu_principal)
+
+
+func _ciclar_credito(b: Button) -> void:
+	Game.config["modo_credito"] = not Game.modo_credito()
+	Game.salvar()
+	Game._atualizar_creditos()
+	b.text = "Modo de jogo: " + ("FICHAS (crédito)" if Game.modo_credito() else "LIVRE")
+
+
+func _ciclar_vidas(b: Button) -> void:
+	Game.config["vidas_arcade"] = Game.vidas_iniciais() % 5 + 1
+	Game.salvar()
+	b.text = "Vidas no Modo Arcade: %d" % Game.vidas_iniciais()
 
 
 func _sim_nao(v: bool) -> String:
@@ -317,3 +371,94 @@ Start .................... pausa          Esc / P"""
 	var l := UI.rotulo(texto, 20, UI.COR_TEXTO, 3)
 	_menu.add_child(l)
 	_botao("Voltar", _menu_principal)
+
+
+# -----------------------------------------------------------------------------
+#  Título 3D: letras de metal que voam e se encaixam, com varredura de luz
+# -----------------------------------------------------------------------------
+func _montar_letreiro() -> void:
+	var raiz := Node3D.new()
+	# preso à câmera: fica sempre no canto superior esquerdo da tela
+	raiz.position = Vector3(-6.35, 4.7, -14.0)
+	_camera.add_child(raiz)
+	var fonte := load(UI.FONTE_TITULO) as FontFile
+	var sh := Shader.new()
+	sh.code = Abertura.SHADER_LETRA
+	var texto := Game.TITULO
+	var tam := 120
+	var px := 0.0098
+	var larguras: Array = []
+	var total := 0.0
+	var extra := 0.1
+	for ch in texto:
+		var w := fonte.get_string_size(ch, HORIZONTAL_ALIGNMENT_LEFT, -1, tam).x * px
+		larguras.append(w)
+		total += w + extra
+	var x := -total * 0.5
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 99
+	var i := 0
+	for k in texto.length():
+		var ch := texto[k]
+		var w: float = larguras[k]
+		if ch != " ":
+			var tm := TextMesh.new()
+			tm.text = ch
+			tm.font = fonte
+			tm.font_size = tam
+			tm.pixel_size = px
+			tm.depth = 0.32
+			tm.curve_step = 0.6
+			var mi := MeshInstance3D.new()
+			mi.mesh = tm
+			var m := ShaderMaterial.new()
+			m.shader = sh
+			m.set_shader_parameter("cor_borda_a", Color(0.2, 0.75, 1.0))
+			m.set_shader_parameter("cor_borda_b", Color(0.55, 0.35, 1.0))
+			m.set_shader_parameter("revelar", 0.0)
+			mi.material_override = m
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			raiz.add_child(mi)
+			var fim := Vector3(x + w * 0.5, 0, 0)
+			var dir := Vector3(rng.randf_range(-1, 1), rng.randf_range(-1, 1), rng.randf_range(0.2, 1.0)).normalized()
+			_letras.append({"no": mi, "fim": fim, "ini": fim + dir * rng.randf_range(6.0, 11.0),
+				"giro": Vector3(rng.randf_range(-5, 5), rng.randf_range(-6, 6), rng.randf_range(-4, 4)), "t0": 0.15 + i * 0.09})
+			_mats_letras.append(m)
+			mi.visible = false
+			i += 1
+		x += w + extra
+	_luz_letreiro = OmniLight3D.new()
+	_luz_letreiro.light_color = Color(0.7, 0.9, 1.0)
+	_luz_letreiro.light_energy = 0.0
+	_luz_letreiro.omni_range = 6.0
+	_luz_letreiro.position = Vector3(-8, 0.5, 2.0)
+	raiz.add_child(_luz_letreiro)
+
+
+func _animar_letreiro(delta: float) -> void:
+	_t_letreiro += delta
+	var t := _t_letreiro
+	var completo := 0.0
+	for d in _letras:
+		var mi: MeshInstance3D = d["no"]
+		var k := clampf((t - float(d["t0"])) / 0.75, 0.0, 1.0)
+		mi.visible = t >= float(d["t0"])
+		var e := 1.0 - pow(1.0 - k, 4.0)
+		mi.position = (d["ini"] as Vector3).lerp(d["fim"], e)
+		mi.rotation = (d["giro"] as Vector3) * (1.0 - e)
+		if k >= 1.0 and not d.has("ok"):
+			d["ok"] = true
+			Game.sfx.tocar("impacto_metal", -24.0, 0.15)
+		completo = float(d["t0"]) + 0.75
+	var rev := clampf((t - completo) / 0.6, 0.0, 1.0)
+	# varredura de luz a cada 7 s
+	var ciclo := fmod(maxf(t - completo - 0.3, 0.0), 7.0)
+	var varr := lerpf(-10.0, 10.0, clampf(ciclo / 1.4, 0.0, 1.0))
+	for m in _mats_letras:
+		(m as ShaderMaterial).set_shader_parameter("revelar", 0.2 + rev * 0.8)
+		(m as ShaderMaterial).set_shader_parameter("varredura", varr + _camera.global_position.x - 6.35)
+	_luz_letreiro.position.x = varr
+	_luz_letreiro.light_energy = 3.0 * sin(clampf(ciclo / 1.4, 0.0, 1.0) * PI) * rev
+	if rev > 0.0 and not has_meta("brilhou"):
+		set_meta("brilhou", true)
+		Game.sfx.tocar("brilho", -14.0, 0.0)

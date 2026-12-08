@@ -21,12 +21,12 @@ const FICHAS := {
 	"homem": {
 		"linha": "PILOTO DE CAÇA  ·  ESQUADRÃO CORVO  ·  212 MISSÕES",
 		"bio": "Nasceu nas plataformas flutuantes de Nerídia e entrou para a TEG aos dezenove anos. Resgatou colonos em tempestades, escoltou cargueiros pelo Cinturão de Ferro e nunca deixou um ala para trás. Calmo sob fogo — teimoso fora dele.",
-		"ala": "TENENTE CAIO MORENO — seu ala. Ex-piloto de corrida das luas de Verdânia: arrisca demais e ri do perigo. Seria capaz de voar para dentro de uma estrela por você.",
+		"ala": "TENENTE AYLA MORENO — sua ala. Atiradora de elite nascida nos recifes de Nerídia: fria, precisa e leal até o fim. Seria capaz de voar para dentro de uma estrela por você.",
 	},
 	"mulher": {
 		"linha": "PILOTO DE CAÇA  ·  ESQUADRÃO CORVO  ·  198 MISSÕES",
 		"bio": "Cresceu nos estaleiros orbitais de Verdânia, entre motores desmontados. Maior nota da história da academia de voo da TEG e a única a pousar um cargueiro sem propulsão. Fala pouco. Voa como ninguém.",
-		"ala": "TENENTE AYLA MORENO — sua ala. Atiradora de elite nascida nos recifes de Nerídia: fria, precisa e leal até o fim. Seria capaz de voar para dentro de uma estrela por você.",
+		"ala": "TENENTE CAIO MORENO — seu ala. Ex-piloto de corrida das luas de Verdânia: arrisca demais e ri do perigo. Seria capaz de voar para dentro de uma estrela por você.",
 	},
 }
 
@@ -200,7 +200,14 @@ func _montar_cena() -> void:
 		var giro := Node3D.new()
 		base.add_child(giro)
 		var corpo := _corpo(id)
-		giro.add_child(corpo)
+		if corpo.has_meta("reserva"):
+			giro.add_child(corpo)
+		else:
+			# os corpos esculpidos olham para -Z: meia-volta para encarar a câmera
+			var vira := Node3D.new()
+			vira.rotation.y = PI
+			giro.add_child(vira)
+			vira.add_child(corpo)
 		_ajustar_altura(corpo, ALTURA)
 		if corpo.has_meta("reserva"):
 			# a X-1 em holograma flutua deitada sobre o pedestal
@@ -563,7 +570,7 @@ func _atualizar_ficha(animar: bool) -> void:
 	_posto.text = "PROTAGONISTA — " + ("PILOTO" if _escolha == "homem" else "PILOTA")
 	_linha.text = str(f["linha"])
 	_bio.text = str(f["bio"])
-	_ala.text = str(f["ala"])
+	_ala.text = str(f["ala"])  # ficha do ala: sempre o gênero oposto ao escolhido
 	if animar:
 		_painel.modulate.a = 0.0
 		_bio.visible_ratio = 0.0

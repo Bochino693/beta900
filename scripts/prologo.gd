@@ -763,7 +763,8 @@ func _montar_briefing(r: Node3D) -> Callable:
 		if corpo is Node3D:
 			var suporte := Node3D.new()
 			suporte.position = Vector3(float(par[1]), 0.0, 12.5)
-			suporte.rotation.y = PI + float(par[2])
+			# corpos esculpidos olham para -Z: assim ficam de costas, voltados aos hologramas
+			suporte.rotation.y = float(par[2])
 			r.add_child(suporte)
 			suporte.add_child(corpo as Node3D)
 			_pousar(corpo as Node3D, 1.8 if str(par[0]) == "homem" else 1.7)

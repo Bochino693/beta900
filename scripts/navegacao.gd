@@ -58,6 +58,7 @@ var _mat_vinheta: ShaderMaterial
 var _transmissao: PanelContainer
 var _lbl_transmissao: Label
 var _transmissao_t := 0.0
+var _retrato: Retrato
 
 
 func _ready() -> void:
@@ -541,15 +542,25 @@ func _criar_hud() -> void:
 	for lado in ["left", "right", "top", "bottom"]:
 		m.add_theme_constant_override("margin_" + lado, 16)
 	_transmissao.add_child(m)
+	# retrato ao vivo de quem fala (busto esculpido) ao lado do texto
+	var linha := HBoxContainer.new()
+	linha.add_theme_constant_override("separation", 16)
+	m.add_child(linha)
+	_retrato = Retrato.new()
+	_retrato.visible = false
+	linha.add_child(_retrato)
 	_lbl_transmissao = UI.rotulo("", 19, UI.COR_TEXTO, 3)
 	_lbl_transmissao.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_lbl_transmissao.custom_minimum_size = Vector2(590, 0)
-	m.add_child(_lbl_transmissao)
+	linha.add_child(_lbl_transmissao)
 
 
 func _mostrar_transmissao(titulo: String, texto: String) -> void:
 	_lbl_transmissao.text = titulo + "\n\n" + texto
 	_lbl_transmissao.visible_ratio = 0.0
+	var quem := Retrato.id_do_titulo(titulo)
+	_retrato.visible = quem != "" and _retrato.mostrar(quem, true)
+	_retrato.falar(_retrato.visible)
 	_transmissao.visible = true
 	_transmissao_t = 0.0
 	Game.sfx.tocar("alerta", -14.0, 0.0)
@@ -615,6 +626,8 @@ func _atualizar_hud(delta: float) -> void:
 	if _transmissao.visible:
 		_transmissao_t += delta
 		_lbl_transmissao.visible_ratio = minf(1.0, _transmissao_t * 0.05 * 4.0 / maxf(_lbl_transmissao.text.length() / 120.0, 1.0))
+		if _retrato.visible:
+			_retrato.falar(_lbl_transmissao.visible_ratio < 1.0)
 		if _transmissao_t > 16.0:
 			_transmissao.visible = false
 

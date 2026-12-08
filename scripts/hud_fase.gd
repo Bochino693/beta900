@@ -36,6 +36,7 @@ var _painel_msg: PanelContainer
 var _lbl_msg: Label
 var _msg_t := 0.0
 var _msg_dur := 0.0
+var _retrato: Retrato
 var _estelares: Label = null
 var _icone_est: Control
 var _aviso_saque: Label
@@ -160,10 +161,18 @@ func _ready() -> void:
 	for lado in ["left", "right", "top", "bottom"]:
 		m.add_theme_constant_override("margin_" + lado, 14)
 	_painel_msg.add_child(m)
+	# retrato ao vivo de quem fala (busto esculpido) ao lado do texto
+	var linha := HBoxContainer.new()
+	linha.add_theme_constant_override("separation", 14)
+	linha.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	m.add_child(linha)
+	_retrato = Retrato.new()
+	_retrato.visible = false
+	linha.add_child(_retrato)
 	_lbl_msg = UI.rotulo("", 18, UI.COR_TEXTO, 3)
 	_lbl_msg.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_lbl_msg.custom_minimum_size = Vector2(570, 0)
-	m.add_child(_lbl_msg)
+	linha.add_child(_lbl_msg)
 
 
 func atualizar(delta: float) -> void:
@@ -192,6 +201,8 @@ func atualizar(delta: float) -> void:
 	if _painel_msg.visible:
 		_msg_t += delta
 		_lbl_msg.visible_characters = int(_msg_t * 55.0)
+		if _retrato.visible:
+			_retrato.falar(_lbl_msg.visible_characters < _lbl_msg.text.length())
 		if _msg_t > _msg_dur:
 			_painel_msg.visible = false
 	_progresso.value = clampf(fase.distancia / fase.comprimento, 0.0, 1.0) * 100.0
@@ -296,6 +307,9 @@ func aviso_curto(msg: String, cor: Color = UI.COR_SUCESSO) -> void:
 func transmissao(titulo: String, texto: String, duracao: float = 12.0) -> void:
 	_lbl_msg.text = titulo + "\n" + texto
 	_lbl_msg.visible_characters = 0
+	var quem := Retrato.id_do_titulo(titulo)
+	_retrato.visible = quem != "" and _retrato.mostrar(quem, true)
+	_retrato.falar(_retrato.visible)
 	_msg_t = 0.0
 	_msg_dur = duracao
 	_painel_msg.visible = true

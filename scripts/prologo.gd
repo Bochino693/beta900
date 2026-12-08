@@ -17,6 +17,13 @@ extends Node3D
 ##    4. Os Imperadores Supremos aparecem em todos os canais.
 ##    5. A fuga da X-1: o ala fica para trás e some dos radares.
 ##
+##  roteiro = "final"    → Epílogo — A QUEDA DO TRONO (depois de Zênite)
+##    1. O Trono Supremo despenca no abismo de Zênite.
+##    2. A X-1 e o ala voltam a voar juntos sob o núcleo da Galáxia X.
+##    3. A frota da TEG volta para casa pelo Portal Antigo.
+##    4. Estação Aurora reconstruída: Vega condecora os dois pilotos.
+##    Depois do cartão "FIM", os créditos sobem e o jogo volta ao título.
+##
 ##  Faixas de cinema, narração digitada (com quem fala) e cartão de capítulo.
 ##  START / A pula direto para o cartão.
 ## =============================================================================
@@ -61,6 +68,23 @@ const ROTEIROS := {
 				"falas": [[0.6, "{NOME}, a Aurora está perdida! Saia daí agora — a Esperança vai recolher os sobreviventes!", "ALMIRANTE VEGA"],
 					[5.6, "Vai na frente, {NOME}! Eu seguro os caças deles e te alcanço lá fora!", "TENENTE {ALA}"],
 					[10.8, "Foi a última transmissão de {ALA}. A Aurora caiu — e a guerra tinha começado."]]},
+		],
+	},
+	"final": {
+		"cartao": ["E P Í L O G O", "FIM", "Os povos de Ártemis estão livres. Obrigado por jogar!"],
+		"destino": "",
+		"planos": [
+			{"id": "queda", "local": "ZÊNITE", "sub": "A QUEDA DO TRONO SUPREMO", "dur": 13.0,
+				"falas": [[0.8, "O Trono Supremo despencou no abismo de Zênite. A Coroa se apagou — e, sem ela, a Armada inteira parou no ar, como uma marionete de cordas cortadas."]]},
+			{"id": "reencontro", "local": "CÉU DE ZÊNITE", "sub": "GALÁXIA X", "dur": 15.0,
+				"falas": [[0.6, "Eu disse que te alcançava lá fora, lembra? Só não imaginei que seria você a vir me buscar.", "TENENTE {ALA}"],
+					[7.6, "Os dois ases do Esquadrão Corvo voavam juntos outra vez — agora sob o céu de outra galáxia."]]},
+			{"id": "retorno", "local": "PORTAL ANTIGO", "sub": "O CAMINHO DE CASA", "dur": 13.0,
+				"falas": [[0.8, "A frota da TEG voltou pelo Portal Antigo, levando para casa os povos de Ártemis. Nenhum mundo voltaria a se ajoelhar diante de um trono."]]},
+			{"id": "cerimonia", "local": "ESTAÇÃO AURORA", "sub": "RECONSTRUÍDA · ÓRBITA DE NERÍDIA", "dur": 19.0,
+				"falas": [[0.8, "Meses depois, na Estação Aurora reconstruída, a TEG inteira se reuniu."],
+					[5.6, "Tenente {NOME}. Tenente {ALA}. Pela coragem além de qualquer dever, a TEG concede a vocês a Estrela de Ártemis.", "ALMIRANTE VEGA"],
+					[13.2, "Dois pilotos, uma tropa — e um universo livre outra vez."]]},
 		],
 	},
 }
@@ -242,6 +266,14 @@ func _ir_para(i: int) -> void:
 			_animar = _montar_imperadores(_raiz)
 		"fuga":
 			_animar = _montar_fuga(_raiz)
+		"queda":
+			_animar = _montar_queda(_raiz)
+		"reencontro":
+			_animar = _montar_reencontro(_raiz)
+		"retorno":
+			_animar = _montar_retorno(_raiz)
+		"cerimonia":
+			_animar = _montar_cerimonia(_raiz)
 	_animar.call(0.0, 0.0)
 	_local.text = str(d["local"])
 	_sub.text = str(d["sub"])
@@ -1362,6 +1394,805 @@ func _montar_fuga(r: Node3D) -> Callable:
 
 
 # -----------------------------------------------------------------------------
+#  EPÍLOGO (roteiro "final"): utilidades
+# -----------------------------------------------------------------------------
+## Modelos do Ato III, carregados pelo caminho (não dependem do cache de classes).
+const _SUP := preload("res://scripts/modelos_supremos.gd")
+
+## Céu de Zênite: o núcleo da Galáxia X no alto, horizonte em brasa, névoa.
+func _env_zenite(intensidade: float, nevoa: float) -> Environment:
+	var env := _env_base()
+	env.background_mode = Environment.BG_SKY
+	env.sky = _SUP.ceu_galaxia_x({"dir_nucleo": Vector3(0.12, 0.42, -1.0), "tam_nucleo": 0.5,
+			"normal_disco": Vector3(0.25, 1.0, 0.35), "intensidade": intensidade, "horizonte": 1.0,
+			"cor_horizonte": Color(0.5, 0.24, 0.1), "cor_chao": Color(0.03, 0.018, 0.012)})
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color(0.42, 0.32, 0.26)
+	env.ambient_light_energy = 0.45
+	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
+	env.fog_enabled = true
+	env.fog_light_color = Color(0.17, 0.09, 0.045)
+	env.fog_sun_scatter = 0.15
+	env.fog_density = nevoa
+	env.fog_sky_affect = 0.0
+	env.volumetric_fog_density = nevoa * 1.6
+	env.volumetric_fog_albedo = Color(0.85, 0.6, 0.42)
+	env.volumetric_fog_emission = Color(0.006, 0.0025, 0.001)
+	env.volumetric_fog_anisotropy = 0.15
+	env.volumetric_fog_length = 260.0
+	env.set_meta("quer_volumetrica", true)
+	Game.ajustar_ambiente(env)
+	return env
+
+
+## Piso de ônix de Zênite; o Abismo do Trono se abre de z = inicio para -Z.
+func _chao_zenite(r: Node3D, inicio: float, centro: Vector3, tamanho: float) -> void:
+	var m := ShaderMaterial.new()
+	m.shader = Shader.new()
+	m.shader.code = _SUP.SHADER_CHAO
+	m.set_shader_parameter("meia_avenida", _SUP.ZENITE_AVENIDA)
+	m.set_shader_parameter("meia_abismo", _SUP.ZENITE_ABISMO)
+	m.set_shader_parameter("inicio_abismo", inicio)
+	var chao := MeshInstance3D.new()
+	var pm := PlaneMesh.new()
+	pm.size = Vector2(tamanho, tamanho)
+	pm.subdivide_width = 8
+	pm.subdivide_depth = 8
+	chao.mesh = pm
+	chao.material_override = m
+	chao.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	chao.position = centro
+	r.add_child(chao)
+
+
+## Torres de Zênite (MultiMesh): uma fileira perto do centro e a silhueta ao longe.
+func _cidade_zenite(r: Node3D, y: float, z0: float, z1: float, x_min: float, semente: int) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = semente
+	var por := {"cid_torre_a": [], "cid_torre_b": [], "cid_obelisco": []}
+	var chaves: Array = por.keys()
+	for i in 120:
+		var lado := -1.0 if i % 2 == 0 else 1.0
+		var perto := i < 50
+		var x := lado * (rng.randf_range(x_min, x_min + 110.0) if perto else rng.randf_range(x_min + 150.0, 1400.0))
+		var s := rng.randf_range(5.0, 9.0) if perto else rng.randf_range(8.0, 18.0)
+		var b := Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s, s * rng.randf_range(0.9, 1.5), s))
+		(por[chaves[i % 3]] as Array).append(Transform3D(b, Vector3(x, y, rng.randf_range(z1, z0))))
+	for pfx in por:
+		_SUP.multipecas(r, str(pfx), por[pfx], "cid", 3000.0)
+
+
+## A Cidadela Suprema ao longe (torre-coroa cercada de seis torres).
+func _cidadela_zenite(r: Node3D, pos: Vector3) -> void:
+	var cid := Node3D.new()
+	cid.position = pos
+	r.add_child(cid)
+	var centro := _SUP.pivo(cid, "Centro")
+	centro.scale = Vector3(26, 24, 26)
+	_SUP.encaixar(centro, "cid_torre_b", _SUP.mats("cid"))
+	var xf: Array = []
+	for i in 6:
+		var a := TAU * i / 6.0 + 0.3
+		var s := 14.0 + (i % 2) * 4.0
+		xf.append(Transform3D(Basis(Vector3.UP, a).scaled(Vector3.ONE * s), Vector3(cos(a), 0, sin(a)) * 150.0))
+	_SUP.multipecas(cid, "cid_torre_a", xf, "cid", 600.0)
+	_SUP.halo(cid, Vector3(0, 430, 0), 60.0, Color(1.0, 0.6, 0.25), 0.5)
+	Modelos.desligar_sombras(cid)
+
+
+## Caixas repetidas (paredes, nervuras, faixas de luz) numa só MultiMesh.
+func _caixas(r: Node3D, mat: Material, xfs: Array) -> void:
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = Modelos.cubo()
+	mm.instance_count = xfs.size()
+	for i in xfs.size():
+		mm.set_instance_transform(i, xfs[i])
+	var mi := MultiMeshInstance3D.new()
+	mi.multimesh = mm
+	mi.material_override = mat
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.extra_cull_margin = 2000.0
+	r.add_child(mi)
+
+
+## Nave de um módulo HD com tamanho fixo (maior dimensão), sem sombras.
+func _nave_hd(r: Node3D, tipo: String, reserva: String, tamanho: float) -> Node3D:
+	var suporte := Node3D.new()
+	r.add_child(suporte)
+	var m := _modelo(tipo, reserva)
+	if m == null:
+		return suporte
+	suporte.add_child(m)
+	_dimensionar(m, tamanho)
+	Modelos.desligar_sombras(suporte)
+	return suporte
+
+
+# -----------------------------------------------------------------------------
+#  EPÍLOGO 1. O Trono Supremo despenca no abismo de Zênite
+# -----------------------------------------------------------------------------
+func _montar_queda(r: Node3D) -> Callable:
+	Game.sfx.tocar_ambiente("cidade")
+	_we.environment = _env_zenite(1.0, 0.0008)
+	_sol(r, Vector3(0.25, 0.85, -0.45), Color(1.0, 0.8, 0.52), 1.6)
+	var inicio := -60.0
+	var meia := float(_SUP.ZENITE_ABISMO)
+	_chao_zenite(r, inicio, Vector3(0, 0, -700), 3200.0)
+	_cidade_zenite(r, 0.0, 300.0, -2200.0, meia + 50.0, 77)
+	_cidadela_zenite(r, Vector3(0, 0, -1500))
+	# paredes do abismo: ônix, nervuras de ouro, arcos e faixas de luz âmbar
+	var comp := 2200.0
+	var zc := inicio - comp * 0.5
+	var paredes: Array = []
+	var nervuras: Array = []
+	var luzes: Array = []
+	for s: float in [-1.0, 1.0]:
+		paredes.append(Transform3D(Basis.IDENTITY.scaled(Vector3(4.0, 460.0, comp)), Vector3(s * (meia + 2.0), -230.0, zc)))
+		for k in 44:
+			var z := inicio - 6.0 - k * 50.0
+			nervuras.append(Transform3D(Basis.IDENTITY.scaled(Vector3(1.6, 440.0, 1.8)), Vector3(s * (meia - 0.6), -220.0, z)))
+			luzes.append(Transform3D(Basis.IDENTITY.scaled(Vector3(0.5, 2.4, 0.9)), Vector3(s * (meia - 1.5), -6.0, z)))
+	for k in 10:
+		var y: float = [-48.0, -115.0, -200.0, -300.0][k % 4]
+		var z := inicio - 90.0 - k * 120.0
+		paredes.append(Transform3D(Basis.IDENTITY.scaled(Vector3(meia * 2.0 + 4.0, 3.2, 5.0)), Vector3(0, y, z)))
+		luzes.append(Transform3D(Basis.IDENTITY.scaled(Vector3(meia * 2.0, 0.5, 0.6)), Vector3(0, y + 1.9, z + 2.6)))
+	var mat_parede := StandardMaterial3D.new()
+	mat_parede.albedo_color = Color(0.035, 0.03, 0.035)
+	mat_parede.metallic = 0.85
+	mat_parede.roughness = 0.3
+	_caixas(r, mat_parede, paredes)
+	_caixas(r, _SUP.mats("cid")["ouro"], nervuras)
+	_caixas(r, Modelos.brilho(Color(1.0, 0.5, 0.16), 3.0), luzes)
+	# o coração de Zênite brilha no fundo do abismo
+	var fundo := MeshInstance3D.new()
+	var q := QuadMesh.new()
+	q.size = Vector2(meia * 1.6, comp)
+	fundo.mesh = q
+	var mat_fundo := Modelos.brilho(Color(1.0, 0.36, 0.1), 0.45, true)
+	fundo.material_override = mat_fundo
+	fundo.rotation_degrees = Vector3(-90, 0, 0)
+	fundo.position = Vector3(0, -440.0, zc)
+	fundo.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	r.add_child(fundo)
+	# o Trono Supremo: imperadores tombados, Coroa apagada
+	var pos_trono := Vector3(0, 10.0, -250.0)
+	var trono: Node3D = _SUP.chefe("trono")
+	var coroa: Node3D = null
+	var coroa_ini := Vector3.ZERO
+	if trono == null:
+		trono = _modelo("armada_cruzador", "sentinela")
+	r.add_child(trono)
+	trono.position = pos_trono
+	trono.rotation.y = PI
+	trono.scale = Vector3.ONE * 1.7
+	if trono is _SUP.VisTrono:
+		var vt := trono as _SUP.VisTrono
+		var queimado := StandardMaterial3D.new()
+		queimado.albedo_color = Color(0.05, 0.04, 0.04)
+		queimado.roughness = 0.9
+		queimado.emission_enabled = true
+		queimado.emission = Color(0.6, 0.12, 0.03)
+		queimado.emission_energy_multiplier = 0.25
+		for imp in vt.imperadores:
+			var no := imp["no"] as Node3D
+			no.rotation.x = 0.4
+			for mi in no.find_children("*", "MeshInstance3D", true, false):
+				(mi as MeshInstance3D).material_override = queimado
+		vt.mat_coroa.albedo_color = Color(0.3, 0.07, 0.03)
+		vt.mat_aneis.albedo_color = Color(0.4, 0.18, 0.05)
+		vt.brilho_coroa.visible = false
+		var escudo: Variant = vt.get_meta("escudo", null)
+		if escudo is Node3D:
+			(escudo as Node3D).visible = false
+		coroa = vt.coroa
+		coroa.reparent(r, true)
+		coroa_ini = coroa.global_position
+	Modelos.desligar_sombras(trono)
+	# a X-1 e o ala pairam sobre o abismo, olhando o Trono cair
+	var x1 := Modelos.nave_jogador()
+	r.add_child(x1)
+	var ala := _modelo("teg_caca", "caca")
+	r.add_child(ala)
+	ala.scale = Vector3.ONE * 1.4
+	# cruzadores da Armada sem comando, caindo devagar sobre a cidade
+	var cruzadores: Array = []
+	for par in [[Vector3(-460.0, 190.0, -760.0), 0.8, 0.5], [Vector3(560.0, 250.0, -1050.0), 0.9, -0.6]]:
+		var m: Variant = Modelos.do_modulo("criar", "armada_cruzador")
+		if m is Node3D:
+			var n := m as Node3D
+			n.position = par[0]
+			n.scale = Vector3.ONE * float(par[1])
+			n.rotation.y = float(par[2])
+			Modelos.desligar_sombras(n)
+			r.add_child(n)
+			cruzadores.append([n, par[0]])
+	# a coluna de luz que sobe do abismo quando o Trono chega ao fundo
+	var coluna := MeshInstance3D.new()
+	coluna.mesh = _SUP.malha_feixe()
+	var mat_coluna := _SUP.material_shader("feixe", {"cor": Color(1.0, 0.5, 0.18), "intensidade": 0.0})
+	coluna.material_override = mat_coluna
+	coluna.position = Vector3(0, -80.0, pos_trono.z - 20.0)
+	coluna.scale = Vector3(70.0, 760.0, 70.0)
+	coluna.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	coluna.extra_cull_margin = 500.0
+	r.add_child(coluna)
+	var estado := {"prox_exp": 1.3, "soltou": false, "impacto": false, "tremor": 0.4}
+	Game.sfx.tocar("explosao_grande", -6.0, 0.0)
+	return func(t: float, k: float) -> void:
+		# 0–1,6 s: o Trono estremece no ar; depois despenca girando devagar
+		var q2 := maxf(t - 1.6, 0.0)
+		trono.position = pos_trono + Vector3(sin(t * 23.0) * 0.4 * (1.0 if t < 1.6 else 0.3), -5.5 * q2 * q2, -q2 * 4.0)
+		trono.rotation = Vector3(-0.02 * q2 * q2, PI + q2 * 0.06, 0.012 * q2 * q2)
+		trono.visible = trono.position.y > -450.0
+		if coroa != null:
+			# a Coroa se solta, sobe um pouco e cai rodopiando na frente
+			var c := maxf(t - 0.8, 0.0)
+			coroa.position = coroa_ini + Vector3(c * 3.0, c * 7.0 - 4.2 * c * c, c * 9.0)
+			coroa.rotation = Vector3(c * 1.3, c * 2.1, c * 0.7)
+			coroa.scale = Vector3.ONE * 1.7
+			coroa.visible = coroa.position.y > -470.0
+		if t > 1.6 and not estado["soltou"]:
+			estado["soltou"] = true
+			Game.sfx.tocar("impacto_metal", -4.0, 0.0)
+			estado["tremor"] = 0.8
+		if t > float(estado["prox_exp"]) and t < 9.0:
+			estado["prox_exp"] = t + randf_range(0.2, 0.5)
+			if trono.visible:
+				_explodir_em(r, trono, randf_range(3.0, 7.0))
+				Game.sfx.tocar("explosao", -12.0, 0.2)
+		# 10,4 s: o Trono chega ao fundo; uma coluna de luz sobe do abismo
+		if t > 10.4 and not estado["impacto"]:
+			estado["impacto"] = true
+			estado["tremor"] = 1.6
+			Efeitos.onda_choque(r, Vector3(0, -300.0, pos_trono.z - 30.0), 260.0, Color(1.0, 0.55, 0.2))
+			Efeitos.explosao(r, Vector3(0, -380.0, pos_trono.z - 20.0), 40.0)
+			Game.sfx.tocar("explosao_grande", 0.0, 0.0)
+			Game.sfx.tocar("braam", -6.0, 0.0)
+		var luz_col := 0.0
+		if t > 10.4:
+			var u := t - 10.4
+			luz_col = clampf(u / 0.4, 0.0, 1.0) * exp(-u * 0.55)
+		mat_coluna.set_shader_parameter("intensidade", luz_col * 0.9)
+		coluna.scale.x = 70.0 * (0.4 + luz_col * 0.6)
+		coluna.scale.z = coluna.scale.x
+		mat_fundo.albedo_color = Color(1.0, 0.36, 0.1) * (0.45 + luz_col * 0.9)
+		# a Armada sem comando: os cruzadores afundam inclinando
+		for cz in cruzadores:
+			var n: Node3D = cz[0]
+			var p0: Vector3 = cz[1]
+			n.position = p0 + Vector3(0, -t * t * 0.7, 0)
+			n.rotation.z = t * 0.015 * signf(p0.x)
+		# X-1 e ala pairando
+		x1.position = Vector3(9.0, 31.0 + sin(t * 0.9) * 0.3, -92.0)
+		x1.rotation = Vector3(-0.1, 0.06, sin(t * 0.7) * 0.04)
+		_chamas(x1, 0.4)
+		_chamas(ala, 0.4)
+		ala.position = Vector3(-10.0, 34.0 + sin(t * 0.8 + 1.0) * 0.35, -106.0)
+		ala.basis = Basis.looking_at(Vector3(0.1, -0.1, -1.0), Vector3.UP).scaled(Vector3.ONE * 1.4)
+		# câmera atrás das duas naves; acompanha a queda e mergulha o olhar no abismo
+		estado["tremor"] = maxf(float(estado["tremor"]) - 0.02, 0.0)
+		var tremor := Vector3(randf_range(-1, 1), randf_range(-1, 1), 0) * float(estado["tremor"])
+		var e := k * k * (3.0 - 2.0 * k)
+		# depois do impacto ela recua e sobe para ver a coluna de luz inteira
+		var u := _suave(clampf((t - 10.3) / 2.7, 0.0, 1.0))
+		_camera.fov = 46.0
+		var cam := Vector3(lerpf(22.0, 15.0, e), lerpf(37.0, 46.0, e), lerpf(-66.0, -82.0, e))
+		_camera.position = cam.lerp(Vector3(46.0, 64.0, 10.0), u) + tremor
+		var olhar := Vector3(0, clampf(trono.position.y + 8.0, -260.0, 12.0), pos_trono.z + 10.0)
+		_camera.look_at(olhar.lerp(Vector3(0, 20.0, pos_trono.z), u), Vector3.UP)
+
+
+# -----------------------------------------------------------------------------
+#  EPÍLOGO 2. A X-1 e o ala voltam a voar juntos
+# -----------------------------------------------------------------------------
+func _montar_reencontro(r: Node3D) -> Callable:
+	Game.sfx.tocar_ambiente("espaco")
+	_we.environment = _env_zenite(0.8, 0.0006)
+	_sol(r, Vector3(0.12, 0.42, -1.0), Color(1.0, 0.8, 0.52), 1.8)
+	_chao_zenite(r, -1.0e9, Vector3(0, 0, -900), 5200.0)
+	_cidade_zenite(r, 0.0, 900.0, -3600.0, 40.0, 913)
+	_cidadela_zenite(r, Vector3(-260, 0, -3000))
+	var x1 := Modelos.nave_jogador()
+	r.add_child(x1)
+	var ala := _modelo("teg_caca", "caca")
+	r.add_child(ala)
+	# a Armada parada no ar: naves apagadas, à deriva
+	var deriva: Array = []
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 51
+	for i in 3:
+		var m: Variant = Modelos.do_modulo("criar", "armada_cruzador")
+		if m is Node3D:
+			var n := m as Node3D
+			var lado := -1.0 if i % 2 == 0 else 1.0
+			var p0 := Vector3(lado * rng.randf_range(260.0, 520.0), rng.randf_range(140.0, 260.0), 200.0 - i * 700.0)
+			n.position = p0
+			n.scale = Vector3.ONE * rng.randf_range(0.6, 0.9)
+			n.rotation = Vector3(rng.randf_range(-0.1, 0.1), rng.randf() * TAU, lado * 0.12)
+			Modelos.desligar_sombras(n)
+			r.add_child(n)
+			deriva.append([n, p0])
+	for i in 6:
+		var cc := _modelo("armada_caca", "caca")
+		r.add_child(cc)
+		var p0 := Vector3(rng.randf_range(-140.0, 140.0), rng.randf_range(200.0, 330.0), 300.0 - i * 160.0)
+		cc.position = p0
+		cc.scale = Vector3.ONE * 2.0
+		cc.rotation = Vector3(rng.randf_range(-1.0, 1.0), rng.randf() * TAU, rng.randf_range(-1.5, 1.5))
+		Modelos.desligar_sombras(cc)
+		deriva.append([cc, p0])
+	var estado := {"giro_ala": false, "giro_x1": false, "acelerou": false}
+	return func(t: float, k: float) -> void:
+		var v := 62.0
+		var g := Vector3(sin(t * 0.35) * 3.0, 270.0 + sin(t * 0.5) * 2.0, 700.0 - v * t)
+		# depois de 11 s as duas naves sobem rumo ao núcleo da galáxia
+		var arr := maxf(t - 11.2, 0.0)
+		var g_naves := g + Vector3(0, arr * arr * 5.0, -arr * arr * 30.0)
+		# tonneau: primeiro o ala, depois a X-1 responde
+		var a_ala := TAU * _suave(clampf((t - 4.4) / 1.5, 0.0, 1.0))
+		var a_x1 := -TAU * _suave(clampf((t - 6.6) / 1.5, 0.0, 1.0))
+		var p_ala := g_naves + Vector3(4.4 + (1.0 - cos(a_ala)) * 2.0, 0.6 + sin(a_ala) * 2.0, 1.6)
+		var p_x1 := g_naves + Vector3(-4.4 - (1.0 - cos(a_x1)) * 2.0, -sin(a_x1) * 2.0, 0.0)
+		var subida := Vector3(0, arr * 0.35, -1.0).normalized()
+		x1.position = p_x1
+		x1.basis = Basis.looking_at(subida, Vector3.UP)
+		x1.rotate_object_local(Vector3.FORWARD, a_x1 + sin(t * 0.9) * 0.08)
+		ala.position = p_ala
+		ala.basis = Basis.looking_at(subida, Vector3.UP).scaled(Vector3.ONE * 1.4)
+		ala.rotate_object_local(Vector3.FORWARD, a_ala + sin(t * 0.8 + 1.0) * 0.08)
+		_chamas(x1, 0.8 if t < 11.2 else 1.8)
+		_chamas(ala, 0.8 if t < 11.2 else 1.8)
+		if t > 4.4 and not estado["giro_ala"]:
+			estado["giro_ala"] = true
+			Game.sfx.tocar("giro", -8.0, 0.0)
+		if t > 6.6 and not estado["giro_x1"]:
+			estado["giro_x1"] = true
+			Game.sfx.tocar("giro", -8.0, 0.0)
+		if t > 11.2 and not estado["acelerou"]:
+			estado["acelerou"] = true
+			Game.sfx.tocar("sopro", -6.0, 0.0)
+		for dd in deriva:
+			var n: Node3D = dd[0]
+			var p0: Vector3 = dd[1]
+			n.position = p0 + Vector3(0, -t * 1.5, 0)
+			n.rotate_object_local(Vector3.FORWARD, 0.0008)
+		# câmera: ao lado das duas naves; depois por baixo e atrás, com o núcleo ao fundo
+		var u := _suave(clampf((t - 7.8) / 3.2, 0.0, 1.0))
+		var lado := Vector3(-17.0 + sin(t * 0.2) * 2.0, 3.4, 27.0 - t * 0.5)
+		var tras := Vector3(3.0, -9.0, 40.0)
+		_camera.fov = lerpf(32.0, 42.0, u)
+		_camera.position = g + lado.lerp(tras, u)
+		var foco := g_naves.lerp(g, 0.6) + Vector3(0, 0.5, -6.0)
+		_camera.look_at(foco.lerp(g_naves + Vector3(0, 16.0, -60.0), u * 0.55), Vector3.UP)
+
+
+func _suave(x: float) -> float:
+	return x * x * (3.0 - 2.0 * x)
+
+
+# -----------------------------------------------------------------------------
+#  EPÍLOGO 3. A frota da TEG volta para casa pelo Portal Antigo
+# -----------------------------------------------------------------------------
+func _montar_retorno(r: Node3D) -> Callable:
+	Game.sfx.tocar_ambiente("espaco")
+	var env := _env_base()
+	env.background_mode = Environment.BG_SKY
+	env.sky = _SUP.ceu_galaxia_x({"dir_nucleo": Vector3(0.6, 0.3, -1.0), "tam_nucleo": 0.34,
+			"normal_disco": Vector3(0.3, 1.0, 0.1), "intensidade": 0.85})
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color(0.42, 0.3, 0.28)
+	env.ambient_light_energy = 0.55
+	env.glow_intensity = 1.1
+	env.glow_bloom = 0.12
+	Game.ajustar_ambiente(env)
+	_we.environment = env
+	_sol(r, Vector3(0.6, 0.3, -1.0), Color(1.0, 0.82, 0.55), 2.0)
+	# a boca do Portal Antigo: anéis de ônix e ouro e o véu de luz
+	var z_portal := -560.0
+	var boca := Node3D.new()
+	boca.position = Vector3(0, 0, z_portal)
+	r.add_child(boca)
+	var aneis: Array = []
+	for k2 in 2:
+		var anel := _SUP.pivo(boca, "Anel%d" % k2, Vector3(0, 0, 18.0 * k2))
+		var esc := 9.2 if k2 == 0 else 11.8
+		var xf: Array = []
+		for i in 16:
+			xf.append(Transform3D(Basis(Vector3.BACK, TAU * i / 16.0).scaled(Vector3.ONE * esc), Vector3.ZERO))
+		_SUP.multipecas(anel, "portal_anel", xf, "cid", 400.0)
+		aneis.append(anel)
+	var xo: Array = []
+	for i in 6:
+		var a := TAU * i / 6.0 + 0.26
+		var d := Vector3(cos(a), sin(a), 0.0)
+		xo.append(Transform3D(Modelos.basis_y(d).scaled(Vector3.ONE * 7.0), d * 128.0 + Vector3(0, 0, 10)))
+	_SUP.multipecas(boca, "cid_obelisco", xo, "cid", 400.0)
+	var veu := MeshInstance3D.new()
+	var q := QuadMesh.new()
+	q.size = Vector2(196, 196)
+	veu.mesh = q
+	var mat_veu := _SUP.material_shader("veu", {"intensidade": 0.7})
+	veu.material_override = mat_veu
+	veu.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	veu.position = Vector3(0, 0, 6)
+	boca.add_child(veu)
+	_SUP.halo(boca, Vector3(0, 0, 10), 70.0, Color(1.0, 0.7, 0.35), 0.25)
+	# destroços da batalha do Arauto, girando devagar
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 2026
+	for pfx in ["portal_destroco_a", "portal_destroco_b"]:
+		var xd: Array = []
+		for i in 9:
+			var p := Vector3(rng.randf_range(-260.0, 260.0), rng.randf_range(-140.0, 140.0), rng.randf_range(-480.0, 120.0))
+			if absf(p.x) < 70.0 and absf(p.y) < 60.0:
+				p.x += signf(p.x + 0.01) * 90.0
+			var b := Basis(Vector3(rng.randf(), rng.randf(), rng.randf()).normalized(), rng.randf() * TAU)
+			xd.append(Transform3D(b.scaled(Vector3.ONE * rng.randf_range(2.0, 4.5)), p))
+		_SUP.multipecas(r, pfx, xd, "cid", 400.0)
+	# a frota: Esperança, fragatas, caças, a X-1 e o ala (z0 = posição inicial)
+	_preparar_brilho(Color(0.35, 0.75, 1.0))
+	var frota: Array = []
+	var esp := _nave_hd(r, "teg_fragata", "sentinela", 150.0)
+	frota.append({"no": esp, "rel": Vector3(0, 6.0, -372.0), "grande": true})
+	for par in [[Vector3(-38.0, -16.0, -282.0), 90.0], [Vector3(36.0, 18.0, -236.0), 80.0]]:
+		var f := _nave_hd(r, "teg_fragata", "sentinela", float(par[1]))
+		frota.append({"no": f, "rel": par[0], "grande": true})
+	for rel in [Vector3(-16.0, 6.0, -150.0), Vector3(18.0, -5.0, -140.0), Vector3(-24.0, -8.0, -118.0), Vector3(26.0, 9.0, -108.0)]:
+		var c := _modelo("teg_caca", "caca")
+		r.add_child(c)
+		c.scale = Vector3.ONE * 1.4
+		_brilho_motor(c)
+		frota.append({"no": c, "rel": rel, "grande": false})
+	var x1 := Modelos.nave_jogador()
+	r.add_child(x1)
+	frota.append({"no": x1, "rel": Vector3(-2.6, 0.0, -10.0), "grande": false})
+	var ala := _modelo("teg_caca", "caca")
+	r.add_child(ala)
+	ala.scale = Vector3.ONE * 1.4
+	frota.append({"no": ala, "rel": Vector3(3.4, 0.8, -8.0), "grande": false})
+	var v := 46.0
+	return func(t: float, k: float) -> void:
+		(aneis[0] as Node3D).rotation.z = t * 0.05
+		(aneis[1] as Node3D).rotation.z = -t * 0.035
+		for f in frota:
+			var n: Node3D = f["no"]
+			var rel: Vector3 = f["rel"]
+			var pos := rel + Vector3(sin(t * 0.6 + rel.x) * 0.4, sin(t * 0.8 + rel.z) * 0.3, -v * t)
+			n.position = pos
+			if not bool(f["grande"]):
+				n.rotation = Vector3(0, 0, sin(t * 0.9 + rel.x) * 0.12)
+			# atravessa o véu: some num clarão azul
+			if pos.z < z_portal + 4.0 and n.visible:
+				n.visible = false
+				Efeitos.onda_choque(r, Vector3(pos.x, pos.y, z_portal + 6.0), 24.0 if bool(f["grande"]) else 8.0, Color(0.6, 0.85, 1.0))
+				Game.sfx.tocar("warp", -10.0 if not bool(f["grande"]) else -4.0, 0.1)
+		_chamas(x1, 1.0)
+		_chamas(ala, 1.0)
+		mat_veu.set_shader_parameter("intensidade", 0.7 + 0.25 * sin(t * 2.0))
+		# câmera atrás da X-1, aproximando; no fim, o branco do salto
+		var e := _suave(clampf(t / 10.0, 0.0, 1.0))
+		var alvo := x1.position if x1.visible else Vector3(-2.6, 0, z_portal)
+		_camera.fov = lerpf(50.0, 62.0, clampf((t - 10.5) / 2.0, 0.0, 1.0))
+		_camera.position = Vector3(-2.6, 0, -10.0 - v * t) + Vector3(lerpf(16.0, 4.5, e), lerpf(8.0, 2.0, e), lerpf(40.0, 13.0, e))
+		_camera.look_at(alvo.lerp(Vector3(0, 0, z_portal), 0.35) + Vector3(0, 0.5, -10.0), Vector3.UP)
+		env.tonemap_exposure = 1.0 + pow(clampf((t - 11.2) / 1.6, 0.0, 1.0), 2.0) * 7.0
+
+
+# -----------------------------------------------------------------------------
+#  EPÍLOGO 4. Estação Aurora reconstruída: Vega condecora os dois pilotos
+# -----------------------------------------------------------------------------
+func _montar_cerimonia(r: Node3D) -> Callable:
+	Game.sfx.tocar_ambiente("espaco")
+	var env := _env_espaco(Color(0.08, 0.3, 0.6), Color(0.35, 0.1, 0.5), Vector3(4, 2, 8), 1.0)
+	env.ambient_light_color = Color(0.5, 0.55, 0.66)
+	env.ambient_light_energy = 1.0
+	env.glow_intensity = 1.0
+	env.set_meta("quer_ssr", true)
+	Game.ajustar_ambiente(env)
+	_we.environment = env
+	# lá fora, pela janela: Nerídia e o sol de Ártemis
+	var pos_sol := Vector3(-5200, 1400, -3400)
+	_sol(r, pos_sol, Color(1.0, 0.93, 0.85), 1.1)
+	_estrela(r, pos_sol, 70.0, 5.0)
+	_planeta(r, "neridia", 1500.0, Vector3(1250, -1480, -2600), pos_sol, 256, 0.004)
+	# o salão: piso espelhado, paredes, janela panorâmica
+	_piso_espelhado(r, 140.0)
+	var mat_parede := Modelos.mat(Color(0.16, 0.17, 0.2), 0.5, 0.4)
+	var mat_palco := Modelos.mat(Color(0.26, 0.28, 0.33), 0.35, 0.35)
+	var paredes: Array = [
+		Transform3D(Basis.IDENTITY.scaled(Vector3(14.0, 26.0, 1.0)), Vector3(-27.0, 13.0, -24.0)),
+		Transform3D(Basis.IDENTITY.scaled(Vector3(14.0, 26.0, 1.0)), Vector3(27.0, 13.0, -24.0)),
+		Transform3D(Basis.IDENTITY.scaled(Vector3(40.0, 2.5, 1.0)), Vector3(0, 1.25, -24.0)),
+		Transform3D(Basis.IDENTITY.scaled(Vector3(40.0, 6.0, 1.0)), Vector3(0, 23.0, -24.0)),
+		Transform3D(Basis.IDENTITY.scaled(Vector3(1.0, 26.0, 60.0)), Vector3(-34.0, 13.0, 6.0)),
+		Transform3D(Basis.IDENTITY.scaled(Vector3(1.0, 26.0, 60.0)), Vector3(34.0, 13.0, 6.0)),
+		Transform3D(Basis.IDENTITY.scaled(Vector3(68.0, 1.0, 60.0)), Vector3(0, 26.0, 6.0)),
+		# caixilhos da janela
+		Transform3D(Basis.IDENTITY.scaled(Vector3(0.5, 17.5, 0.6)), Vector3(-10.0, 11.25, -23.8)),
+		Transform3D(Basis.IDENTITY.scaled(Vector3(0.5, 17.5, 0.6)), Vector3(10.0, 11.25, -23.8)),
+		Transform3D(Basis.IDENTITY.scaled(Vector3(40.0, 0.4, 0.6)), Vector3(0, 13.0, -23.8)),
+	]
+	_caixas(r, mat_parede, paredes)
+	_caixas(r, mat_palco, [Transform3D(Basis.IDENTITY.scaled(Vector3(22.0, 0.6, 9.0)), Vector3(0, 0.3, -11.5))])
+	var faixas: Array = [
+		Transform3D(Basis.IDENTITY.scaled(Vector3(40.0, 0.06, 0.2)), Vector3(0, 2.52, -23.4)),
+		Transform3D(Basis.IDENTITY.scaled(Vector3(22.0, 0.08, 0.1)), Vector3(0, 0.62, -7.0)),
+		Transform3D(Basis.IDENTITY.scaled(Vector3(0.15, 0.15, 60.0)), Vector3(-33.4, 6.0, 6.0)),
+		Transform3D(Basis.IDENTITY.scaled(Vector3(0.15, 0.15, 60.0)), Vector3(33.4, 6.0, 6.0)),
+	]
+	_caixas(r, Modelos.brilho(Color(0.35, 0.8, 1.0), 1.3), faixas)
+	# estandartes da TEG nas paredes ao lado da janela
+	var azul := Modelos.mat(Color(0.05, 0.16, 0.42), 0.1, 0.7, Color(0.05, 0.2, 0.5), 0.3)
+	var ouro := Modelos.mat(Color(1.0, 0.75, 0.3), 1.0, 0.25, Color(1.0, 0.7, 0.3), 0.6)
+	var estandartes: Array = []
+	var frisos: Array = []
+	for x in [-27.0, 27.0, -33.3, 33.3]:
+		var parede_lado := absf(x) > 30.0
+		var pos := Vector3(x, 14.0, -23.3) if not parede_lado else Vector3(x, 14.0, -8.0)
+		var b := Basis.IDENTITY if not parede_lado else Basis(Vector3.UP, -signf(x) * PI * 0.5)
+		estandartes.append(Transform3D(b.scaled(Vector3(6.0, 16.0, 0.12)), pos))
+		frisos.append(Transform3D(b.scaled(Vector3(6.2, 0.35, 0.2)), pos + Vector3(0, 7.6, 0)))
+		frisos.append(Transform3D(b.scaled(Vector3(1.0, 15.0, 0.2)), pos))
+		var emblema := MeshInstance3D.new()
+		emblema.mesh = Modelos.toro(0.16, 48)
+		emblema.material_override = ouro
+		emblema.scale = Vector3.ONE * 2.2
+		emblema.position = pos + b * Vector3(0, 3.0, 0.15)
+		emblema.basis = b * Basis(Vector3.RIGHT, PI * 0.5) * Basis.from_scale(Vector3.ONE * 2.2)
+		r.add_child(emblema)
+	_caixas(r, azul, estandartes)
+	_caixas(r, ouro, frisos)
+	# a X-1 e o caça do ala expostos ao lado do palco
+	var x1 := Modelos.nave_jogador()
+	r.add_child(x1)
+	x1.scale = Vector3.ONE * 1.2
+	x1.position = Vector3(-15.5, 2.6, -14.0)
+	x1.rotation = Vector3(0.05, deg_to_rad(-35.0), 0)
+	var ala_nave := _modelo("teg_caca", "caca")
+	r.add_child(ala_nave)
+	ala_nave.scale = Vector3.ONE * 1.7
+	ala_nave.position = Vector3(15.5, 2.6, -14.0)
+	ala_nave.rotation = Vector3(0.05, deg_to_rad(35.0), 0)
+	for pos in [Vector3(-15.5, 0.0, -14.0), Vector3(15.5, 0.0, -14.0)]:
+		var base := MeshInstance3D.new()
+		base.mesh = Modelos.cilindro(1.0, 48)
+		base.material_override = mat_parede
+		base.scale = Vector3(4.5, 1.2, 4.5)
+		base.position = pos + Vector3(0, 0.6, 0)
+		r.add_child(base)
+		var anel := MeshInstance3D.new()
+		anel.mesh = Modelos.toro(0.05, 64)
+		anel.material_override = Modelos.brilho(Color(0.35, 0.8, 1.0), 3.0)
+		anel.scale = Vector3.ONE * 4.6
+		anel.position = pos + Vector3(0, 1.22, 0)
+		r.add_child(anel)
+	# a tribuna da Almirante Vega, no centro do palco
+	var palco_y := 0.6
+	var tribuna := MeshInstance3D.new()
+	var tb := BoxMesh.new()
+	tb.size = Vector3(1.9, 1.36, 0.9)
+	tribuna.mesh = tb
+	tribuna.material_override = mat_palco
+	tribuna.position = Vector3(0, palco_y + 0.68, -11.85)
+	r.add_child(tribuna)
+	var selo := MeshInstance3D.new()
+	selo.mesh = Modelos.toro(0.14, 48)
+	selo.material_override = ouro
+	selo.basis = Basis(Vector3.RIGHT, PI * 0.5) * Basis.from_scale(Vector3.ONE * 0.42)
+	selo.position = Vector3(0, palco_y + 0.85, -11.38)
+	r.add_child(selo)
+	var vega: Node3D = null
+	var bv: Variant = Modelos.do_modulo("busto", "vega")
+	if bv is Node3D:
+		vega = bv
+		var sv := Node3D.new()
+		sv.position = Vector3(0, palco_y + 1.62, -12.1)
+		sv.rotation.y = PI
+		r.add_child(sv)
+		sv.add_child(vega)
+	else:
+		vega = _figura(r, Vector3(0, palco_y, -12.1), 1.74, Color(0.85, 0.87, 0.92), Color(1.0, 0.75, 0.3))
+	# os dois pilotos de pé, no palco, de frente para a tropa
+	var medalhas: Array = []
+	var pilotos: Array = []
+	for par in [[Game.piloto(), -2.5, 0.28], [Game.ala(), 2.5, -0.28]]:
+		var id := str(par[0])
+		var altura := 1.8 if id == "homem" else 1.7
+		var suporte := Node3D.new()
+		suporte.position = Vector3(float(par[1]), palco_y, -9.6)
+		suporte.rotation.y = PI + float(par[2])
+		r.add_child(suporte)
+		var corpo: Variant = Modelos.do_modulo("corpo", str(Game.PILOTOS[id]["corpo"]))
+		var frente := -0.16
+		if corpo is Node3D:
+			suporte.add_child(corpo as Node3D)
+			_pousar(corpo as Node3D, altura)
+			var cx := _caixa(suporte)
+			frente = minf(-0.1, cx.position.z * 0.72)
+		else:
+			_figura(suporte, Vector3.ZERO, altura, Color(0.12, 0.16, 0.24), _cor_faixa(id))
+			frente = -0.27
+		pilotos.append(suporte)
+		# a Estrela de Ártemis (aparece na hora da condecoração)
+		var med := Node3D.new()
+		med.position = Vector3(-0.11 * altura / 1.8, altura * 0.735, frente)
+		med.scale = Vector3.ZERO
+		suporte.add_child(med)
+		var fita := MeshInstance3D.new()
+		var fb := BoxMesh.new()
+		fb.size = Vector3(0.07, 0.09, 0.012)
+		fita.mesh = fb
+		fita.material_override = Modelos.mat(Color(0.1, 0.35, 0.9), 0.1, 0.6, Color(0.1, 0.35, 0.9), 0.4)
+		fita.position = Vector3(0, 0.05, 0)
+		med.add_child(fita)
+		var disco := MeshInstance3D.new()
+		disco.mesh = Modelos.cilindro(1.0, 24)
+		disco.material_override = Modelos.mat(Color(1.0, 0.78, 0.32), 1.0, 0.2, Color(1.0, 0.7, 0.3), 1.6)
+		disco.basis = Basis(Vector3.RIGHT, PI * 0.5) * Basis.from_scale(Vector3(0.045, 0.012, 0.045))
+		disco.position = Vector3(0, -0.03, -0.006)
+		med.add_child(disco)
+		medalhas.append(med)
+	# a tropa da TEG e os povos de Ártemis, de costas para a câmera
+	var corpos: Array = []
+	var cores_c: Array = []
+	var cabecas: Array = []
+	var cores_h: Array = []
+	var rngc := RandomNumberGenerator.new()
+	rngc.seed = 7
+	for fila in 4:
+		for col in 16:
+			var x := -16.5 + col * 2.2 + rngc.randf_range(-0.3, 0.3)
+			if absf(x) < 1.8:
+				continue
+			var z := -2.2 + fila * 2.1 + rngc.randf_range(-0.25, 0.25)
+			var h := rngc.randf_range(1.6, 1.9)
+			corpos.append(Transform3D(Basis.IDENTITY.scaled(Vector3(1.0, h / 1.75, 1.0)), Vector3(x, h * 0.5 * 0.94, z)))
+			var povo := rngc.randf() < 0.3
+			var cor_corpo := Color(0.035, 0.06, 0.13) * rngc.randf_range(0.8, 1.3)
+			var cor_cab := Color(0.75, 0.55, 0.42) * rngc.randf_range(0.6, 1.1)
+			if povo:
+				var pv: Array = _SUP.POVOS[rngc.randi() % _SUP.POVOS.size()]
+				cor_corpo = (pv[1] as Color) * 0.3
+				cor_cab = (pv[1] as Color) * 0.8
+			cores_c.append(cor_corpo)
+			cabecas.append(Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * 0.24), Vector3(x, h * 0.94 + 0.08, z)))
+			cores_h.append(cor_cab)
+	var capsula := CapsuleMesh.new()
+	capsula.radius = 0.24
+	capsula.height = 1.75
+	var mat_tropa := StandardMaterial3D.new()
+	mat_tropa.vertex_color_use_as_albedo = true
+	mat_tropa.roughness = 0.85
+	_multidao(r, capsula, mat_tropa, corpos, cores_c)
+	_multidao(r, Modelos.esfera(16), mat_tropa, cabecas, cores_h)
+	# luzes: foco no palco e tons das duas naves
+	var foco := SpotLight3D.new()
+	foco.light_color = Color(1.0, 0.93, 0.82)
+	foco.light_energy = 5.5
+	foco.spot_range = 34.0
+	foco.spot_angle = 24.0
+	foco.shadow_enabled = Game.sombras_ativas()
+	foco.position = Vector3(0, 13.0, -1.0)
+	r.add_child(foco)
+	foco.look_at(Vector3(0, 0.6, -11.0), Vector3.UP)
+	for par in [[Vector3(-15.5, 6.0, -10.0), Color(0.35, 0.75, 1.0)], [Vector3(15.5, 6.0, -10.0), Color(1.0, 0.6, 0.3)]]:
+		var l := OmniLight3D.new()
+		l.light_color = par[1]
+		l.light_energy = 2.2
+		l.omni_range = 16.0
+		l.position = par[0]
+		r.add_child(l)
+	# luz de preenchimento: o palco e a plateia
+	for pos in [Vector3(0, 5.0, -6.0), Vector3(-12.0, 9.0, 4.0), Vector3(12.0, 9.0, 4.0)]:
+		var l := OmniLight3D.new()
+		l.light_color = Color(1.0, 0.92, 0.8)
+		l.light_energy = 1.6
+		l.omni_range = 22.0
+		l.position = pos
+		r.add_child(l)
+	var confete := Efeitos.ambiente_particulas(Color(1.0, 0.8, 0.35, 0.9), 420, Vector3(20, 3, 14), 0.22, Vector3(0, -1.6, 0))
+	confete.position = Vector3(0, 14.0, -4.0)
+	confete.emitting = false
+	r.add_child(confete)
+	var estado := {"m0": false, "m1": false, "festa": false, "falando": false}
+	return func(t: float, k: float) -> void:
+		x1.position.y = 2.6 + sin(t * 0.8) * 0.06
+		ala_nave.position.y = 2.6 + sin(t * 0.8 + 1.4) * 0.06
+		# Vega fala (o busto esculpido mexe a boca)
+		var fala := t > 5.6 and t < 12.6
+		if fala != bool(estado["falando"]) and vega != null and vega.has_method("falar"):
+			vega.call("falar", fala)
+		estado["falando"] = fala
+		# as medalhas
+		for i in medalhas.size():
+			var t0 := 10.4 + i * 0.9
+			var med: Node3D = medalhas[i]
+			if t > t0:
+				var u := clampf((t - t0) / 0.35, 0.0, 1.0)
+				med.scale = Vector3.ONE * (u * (1.0 + sin(u * PI) * 0.4))
+				if not bool(estado["m%d" % i]):
+					estado["m%d" % i] = true
+					Game.sfx.tocar("brilho", -4.0, 0.0)
+					Efeitos.faisca(r, med.global_position, Color(1.0, 0.85, 0.4))
+		if t > 13.3 and not estado["festa"]:
+			estado["festa"] = true
+			confete.emitting = true
+			Game.sfx.tocar("vitoria", -6.0, 0.0)
+		# câmera: plano aberto do salão → Vega → os pilotos → plano aberto
+		if t < 5.4:
+			var e := _suave(t / 5.4)
+			_camera.fov = 50.0
+			_camera.position = Vector3(lerpf(-3.0, 0.0, e), lerpf(8.0, 4.6, e), lerpf(22.0, 8.5, e))
+			_camera.look_at(Vector3(0, lerpf(6.5, 3.0, e), -14.0), Vector3.UP)
+		elif t < 10.0:
+			var e := _suave((t - 5.4) / 4.6)
+			_camera.fov = 26.0
+			_camera.position = Vector3(lerpf(0.7, 0.3, e), palco_y + 1.52, lerpf(-8.6, -9.1, e))
+			_camera.look_at(Vector3(0, palco_y + 1.6, -12.1), Vector3.UP)
+		elif t < 14.0:
+			var e := _suave((t - 10.0) / 4.0)
+			_camera.fov = 44.0
+			_camera.position = Vector3(lerpf(-0.6, 0.6, e), palco_y + 1.55, lerpf(-4.4, -4.9, e))
+			_camera.look_at(Vector3(0, palco_y + 1.25, -9.8), Vector3.UP)
+		else:
+			var e := _suave((t - 14.0) / 5.0)
+			_camera.fov = 52.0
+			_camera.position = Vector3(0, lerpf(3.2, 7.0, e), lerpf(6.5, 15.0, e))
+			_camera.look_at(Vector3(0, lerpf(2.2, 4.6, e), -14.0), Vector3.UP)
+
+
+## Cor da faixa do traje (protagonista azul, ala laranja), como nos bustos.
+func _cor_faixa(id: String) -> Color:
+	return Color(0.1, 0.35, 0.9) if id == Game.piloto() else Color(0.95, 0.45, 0.1)
+
+
+## Figura simples de reserva (quando os personagens esculpidos não existem).
+func _figura(pai: Node3D, pos: Vector3, altura: float, cor: Color, cor_faixa: Color) -> Node3D:
+	var f := Node3D.new()
+	f.position = pos
+	pai.add_child(f)
+	var corpo := MeshInstance3D.new()
+	var cm := CapsuleMesh.new()
+	cm.radius = 0.26 * altura / 1.8
+	cm.height = altura * 0.84
+	corpo.mesh = cm
+	corpo.material_override = Modelos.mat(cor, 0.2, 0.6)
+	corpo.position.y = altura * 0.42
+	f.add_child(corpo)
+	var faixa := MeshInstance3D.new()
+	faixa.mesh = Modelos.cubo()
+	faixa.material_override = Modelos.mat(cor_faixa, 0.3, 0.4, cor_faixa, 0.6)
+	faixa.scale = Vector3(0.06, altura * 0.3, 0.5)
+	faixa.position = Vector3(0.18, altura * 0.62, 0)
+	f.add_child(faixa)
+	var cab := MeshInstance3D.new()
+	cab.mesh = Modelos.esfera(24)
+	cab.material_override = Modelos.mat(Color(0.75, 0.56, 0.44), 0.0, 0.7)
+	cab.scale = Vector3.ONE * 0.24 * altura / 1.8
+	cab.position.y = altura * 0.93
+	f.add_child(cab)
+	return f
+
+
+func _multidao(r: Node3D, malha: Mesh, mat: Material, xfs: Array, cores: Array) -> void:
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	mm.mesh = malha
+	mm.instance_count = xfs.size()
+	for i in xfs.size():
+		mm.set_instance_transform(i, xfs[i])
+		mm.set_instance_color(i, cores[i])
+	var mi := MultiMeshInstance3D.new()
+	mi.multimesh = mm
+	mi.material_override = mat
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	r.add_child(mi)
+
+
+# -----------------------------------------------------------------------------
 #  Interface: faixas de cinema, narração, local e cartão do capítulo
 # -----------------------------------------------------------------------------
 func _montar_interface() -> void:
@@ -1467,7 +2298,7 @@ func _montar_interface() -> void:
 	cap.text = str(cartao[0])
 	cap.add_theme_font_override("font", UI.fonte_mono())
 	cap.add_theme_font_size_override("font_size", 20)
-	cap.add_theme_color_override("font_color", UI.COR_PRIMARIA if roteiro == "prologo" else UI.COR_PERIGO)
+	cap.add_theme_color_override("font_color", UI.COR_PRIMARIA if roteiro == "prologo" else (UI.COR_DESTAQUE if roteiro == "final" else UI.COR_PERIGO))
 	cap.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	cap.name = "Cap"
 	caixa.add_child(cap)
@@ -1512,4 +2343,110 @@ func _mostrar_cartao() -> void:
 	tw2.tween_interval(2.8)
 	tw2.tween_property(_cartao, "modulate:a", 0.0, 0.7)
 	await tw2.finished
+	if roteiro == "final":
+		await _creditos()
+		Game.ir_para_titulo()
+		return
 	Game.ir_para_navegacao(str(ROTEIROS[roteiro]["destino"]))
+
+
+# -----------------------------------------------------------------------------
+#  Créditos finais (depois do cartão "FIM"): sobem pela tela e voltam ao título
+# -----------------------------------------------------------------------------
+func _creditos() -> void:
+	var camada := CanvasLayer.new()
+	camada.layer = 41
+	add_child(camada)
+	var raiz := Control.new()
+	UI.tela_cheia(raiz)
+	raiz.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	camada.add_child(raiz)
+	var fundo := ColorRect.new()
+	fundo.color = Color.BLACK
+	UI.tela_cheia(fundo)
+	fundo.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	raiz.add_child(fundo)
+	var lista := VBoxContainer.new()
+	lista.set_anchors_preset(Control.PRESET_TOP_WIDE)
+	lista.alignment = BoxContainer.ALIGNMENT_BEGIN
+	lista.add_theme_constant_override("separation", 12)
+	lista.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	raiz.add_child(lista)
+	var linha := func(texto: String, tamanho: int, cor: Color) -> void:
+		var l := UI.rotulo(Game.txt(texto), tamanho, cor, 3)
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		lista.add_child(l)
+	var espaco := func(altura: float) -> void:
+		var c := Control.new()
+		c.custom_minimum_size = Vector2(0, altura)
+		c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		lista.add_child(c)
+	var secao := func(titulo: String) -> void:
+		espaco.call(54.0)
+		linha.call(titulo, 20, UI.COR_PRIMARIA)
+		espaco.call(6.0)
+	linha.call("GALÁXIA X", 84, UI.COR_TEXTO)
+	linha.call("Lazer e Sport Games", 30, UI.COR_DESTAQUE)
+	secao.call("ELENCO")
+	linha.call("Tenente {NOME} — piloto da X-1", 24, UI.COR_TEXTO)
+	linha.call("Tenente {ALA} — ala do Esquadrão Corvo", 24, UI.COR_TEXTO)
+	linha.call("Almirante Vega — comando da TEG", 24, UI.COR_TEXTO)
+	linha.call("Dra. Lira Soren — ciência da TEG", 24, UI.COR_TEXTO)
+	linha.call("Esquadrão Fênix e a tripulação da Esperança", 24, UI.COR_TEXTO)
+	# os mundos libertados e os tiranos derrubados (lidos das fases)
+	var mundos: Array = []
+	var tiranos: Array = []
+	for id in GameData.ORDEM:
+		var f: Dictionary = GameData.FASES.get(id, {})
+		if f.is_empty():
+			continue
+		var ultimo := ["rota_portal", "zenite"].has(str(id))
+		if f.has("povo") and not str(id).begins_with("rota_") and not ultimo:
+			mundos.append("%s — %s" % [str(f.get("nome", id)), str(f["povo"])])
+		if f.has("chefe") and not ultimo:
+			tiranos.append(str(f["chefe"]))
+	if not mundos.is_empty():
+		secao.call("MUNDOS LIBERTADOS")
+		for m in mundos:
+			linha.call(str(m), 22, UI.COR_TEXTO)
+	if not tiranos.is_empty():
+		secao.call("TIRANOS DERRUBADOS")
+		for tir in tiranos:
+			linha.call(str(tir), 20, UI.COR_APAGADA)
+	secao.call("OS IMPERADORES SUPREMOS")
+	linha.call("Xerion · Kravos · Nyxara", 24, UI.COR_PERIGO)
+	linha.call("e o Arauto Supremo, guardião do Portal Antigo", 20, UI.COR_APAGADA)
+	secao.call("UMA PRODUÇÃO")
+	linha.call("Lazer e Sport Games", 30, UI.COR_DESTAQUE)
+	linha.call("Feito com Godot Engine", 20, UI.COR_APAGADA)
+	espaco.call(140.0)
+	linha.call("Obrigado por jogar!", 44, UI.COR_DESTAQUE)
+	var dica := UI.rotulo_mono("START  PULAR", 14, Color(0.7, 0.75, 0.85))
+	dica.anchor_left = 0.86
+	dica.anchor_top = 0.035
+	dica.modulate.a = 0.0
+	raiz.add_child(dica)
+	Game.sfx.tocar("vitoria", -8.0, 0.0)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var tela := raiz.size.y
+	var total := lista.size.y
+	# a lista sobe até "Obrigado por jogar!" parar no centro da tela
+	var y0 := tela
+	var y1 := tela * 0.5 - total + 40.0
+	var dur := clampf((y0 - y1) / 70.0, 18.0, 48.0)
+	var t := 0.0
+	while t < dur + 3.5:
+		await get_tree().process_frame
+		if not is_inside_tree():
+			return
+		t += get_process_delta_time()
+		lista.position.y = lerpf(y0, y1, clampf(t / dur, 0.0, 1.0))
+		dica.modulate.a = clampf((t - 2.0) / 1.0, 0.0, 0.55)
+		if t > 2.0 and (Input.is_action_just_pressed("pausar") or Input.is_action_just_pressed("ui_accept") or Input.is_action_just_pressed("atirar")):
+			break
+	var tw := create_tween()
+	tw.tween_property(lista, "modulate:a", 0.0, 0.8)
+	tw.parallel().tween_property(dica, "modulate:a", 0.0, 0.4)
+	await tw.finished

@@ -306,7 +306,8 @@ const MODULOS := [
 	"res://scripts/modelos_cristalis.gd",
 	"res://scripts/modelos_naves.gd", "res://scripts/modelos_criaturas.gd",
 	"res://scripts/modelos_ignea.gd", "res://scripts/modelos_glacialis.gd",
-	"res://scripts/modelos_arenaria.gd", "res://scripts/modelos_povos.gd",
+	"res://scripts/modelos_arenaria.gd", "res://scripts/modelos_supremos.gd",
+	"res://scripts/modelos_povos.gd",
 ]
 static var _mods: Array = []
 static var _mods_lidos := false

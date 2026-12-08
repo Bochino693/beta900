@@ -25,8 +25,8 @@ const MEDALHAS := [["PLATINA", 90000, Color(0.75, 0.95, 1.0)], ["OURO", 60000, C
 	["PRATA", 35000, Color(0.8, 0.84, 0.9)], ["BRONZE", 15000, Color(0.85, 0.5, 0.25)]]
 
 ## Arenas: planetas (voo dentro do planeta) e rotas (espaço).
-const ARENAS_PLANETAS := ["neridia", "verdania", "ferrum", "ignea", "glacialis", "arenaria", "cristalis"]
-const ARENAS_ESPACO := ["rota_cinturao", "rota_nebulosa", "rota_cinzas", "rota_glacial", "rota_deserto", "rota_cristal"]
+const ARENAS_PLANETAS := ["neridia", "verdania", "ferrum", "ignea", "glacialis", "arenaria", "cristalis", "zenite"]
+const ARENAS_ESPACO := ["rota_cinturao", "rota_nebulosa", "rota_cinzas", "rota_glacial", "rota_deserto", "rota_cristal", "rota_portal"]
 const DESCRICOES := {
 	"neridia": "Cânion submarino de Nerídia: alvos entre arcos de coral e colunas de basalto, na luz azul do abismo.",
 	"verdania": "Rio entre as árvores gigantes de Verdânia: alvos escondidos na copa e sob as raízes.",
@@ -41,6 +41,8 @@ const DESCRICOES := {
 	"rota_glacial": "Corredor Gelado: um campo de cometas e lascas de gelo.",
 	"rota_deserto": "Tempestade Solar: labaredas e alvos contra a luz da estrela.",
 	"rota_cristal": "Fenda Prismática: luz partida em mil cores entre muralhas de cristal.",
+	"zenite": "Zênite, o Mundo-Trono: alvos entre torres de ônix e ouro, sob o núcleo da Galáxia X.",
+	"rota_portal": "Portal Antigo: o túnel de dobra entre as galáxias, paredes de luz e destroços à deriva.",
 }
 
 const SHADER_ALVO := """

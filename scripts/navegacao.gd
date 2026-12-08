@@ -138,6 +138,8 @@ func _criar_sistema() -> void:
 	# planetas
 	for id in GameData.PLANETAS:
 		var d: Dictionary = GameData.PLANETAS[id]
+		if d.has("galaxia_x"):
+			continue  # Zênite fica do outro lado do Portal Antigo (_criar_galaxia_x)
 		var p := Planeta.new()
 		p.id = id
 		p.raio = float(d["raio"])
@@ -261,8 +263,67 @@ func _criar_galaxia_x() -> void:
 	add_child(fenda)
 	fenda.look_at(pos - dir, Vector3.UP)
 	if revelada:
-		var t := "PORTAL ANTIGO\n" + ("ABERTO — rumo à Galáxia X\nEM BREVE" if aberto else "adormecido")
-		_rotulo(pos + Vector3(0, 320, 0), t, Color(0.85, 0.6, 1.0) if aberto else UI.COR_APAGADA, "PORTAL", 3000.0)
+		var t := "PORTAL ANTIGO\n" + ("ABERTO — rumo à Galáxia X" if aberto else "adormecido")
+		var cor_t := Color(0.85, 0.6, 1.0) if aberto else UI.COR_APAGADA
+		# a fenda é o portal da rota "rota_portal" (Cristalis -> Zênite)
+		if aberto or Game.arcade_ativo:
+			t = "ROTA: PORTAL ANTIGO\nCristalis → Galáxia X"
+			if GameData.em_breve("rota_portal"):
+				t += "\nEM BREVE"
+			elif Game.concluido("rota_portal"):
+				t += "\nCONCLUÍDA ✓"
+				cor_t = UI.COR_SUCESSO
+			else:
+				cor_t = UI.COR_DESTAQUE
+		_rotulo(pos + Vector3(0, 320, 0), t, cor_t, "PORTAL", 3000.0)
+	_portais["rota_portal"] = pos
+	if aberto or Game.arcade_ativo:
+		mf.set_shader_parameter("abertura", 1.0)
+	_criar_farol_zenite(pos, dir, revelada)
+
+
+## Zênite, o Mundo-Trono: um farol dourado visto através da fenda.
+const SHADER_FAROL := """
+shader_type spatial;
+render_mode unshaded, blend_add, cull_disabled, depth_draw_never, shadows_disabled, fog_disabled;
+uniform vec3 cor : source_color = vec3(1.0, 0.72, 0.32);
+uniform float intensidade = 1.0;
+void vertex() {
+	MODELVIEW_MATRIX = VIEW_MATRIX * mat4(INV_VIEW_MATRIX[0], INV_VIEW_MATRIX[1], INV_VIEW_MATRIX[2], MODEL_MATRIX[3]);
+}
+void fragment() {
+	vec2 q = UV * 2.0 - 1.0;
+	float r = length(q);
+	float a = atan(q.y, q.x);
+	float nucleo = exp(-r * r * 60.0) * 3.0 + exp(-r * 7.0) * 0.9;
+	float raios = pow(max(cos(a * 4.0), 0.0), 40.0) * exp(-r * 2.6) * 0.8 + pow(max(cos(a * 4.0 + 0.785), 0.0), 60.0) * exp(-r * 4.0) * 0.4;
+	float anel = exp(-pow((r - 0.55 - 0.03 * sin(TIME * 0.7)) * 26.0, 2.0)) * 0.6;
+	float borda = 1.0 - smoothstep(0.85, 1.0, r);
+	ALBEDO = cor * (nucleo + raios + anel) * borda * intensidade;
+}
+"""
+
+
+func _criar_farol_zenite(portal: Vector3, dir: Vector3, revelada: bool) -> void:
+	var z: Dictionary = GameData.PLANETAS["zenite"]
+	var pos: Vector3 = z["pos"]
+	var sh := Shader.new()
+	sh.code = SHADER_FAROL
+	var m := ShaderMaterial.new()
+	m.shader = sh
+	m.set_shader_parameter("intensidade", 1.0 if revelada else 0.25)
+	var farol := MeshInstance3D.new()
+	var q := QuadMesh.new()
+	q.size = Vector2(320, 320)
+	farol.mesh = q
+	farol.material_override = m
+	farol.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	farol.position = pos
+	add_child(farol)
+	farol.look_at(portal, Vector3.UP)
+	if revelada:
+		var st := _status_planeta("zenite")
+		_rotulo(pos + Vector3(0, float(z["raio"]) * 2.6, 0) + dir * 40.0, "%s\n%s\n%s" % [str(z["nome"]).to_upper(), z["titulo"], st[0]], st[1], str(z["nome"]).to_upper(), 3000.0)
 
 
 ## 12500 -> "12.500"
@@ -292,6 +353,8 @@ func _status_planeta(id: String) -> Array:
 
 
 func _criar_portal(id: String) -> void:
+	if id == "rota_portal":
+		return  # o portal desta rota é a fenda antiga (_criar_galaxia_x)
 	var rota: Dictionary = GameData.ROTAS[id]
 	var de: Dictionary = GameData.PLANETAS[rota["de"]]
 	var para: Dictionary = GameData.PLANETAS[rota["para"]]

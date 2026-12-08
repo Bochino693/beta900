@@ -344,6 +344,12 @@ func ir_para_navegacao(local: String = "") -> void:
 		salvar()
 		ir_para_cinematica("ataque")
 		return
+	# O fim do Modo História: depois de Zênite, a queda do Trono Supremo.
+	if concluido("zenite") and not bool(progresso.get("final_visto", false)):
+		progresso["final_visto"] = true
+		salvar()
+		ir_para_cinematica("final")
+		return
 	_trocar(_criar_navegacao)
 
 

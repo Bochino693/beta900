@@ -103,11 +103,27 @@ const PLANETAS := {
 			"nuvens": 0.2, "cor_nuvem": Color(0.9, 0.8, 1.0), "aneis": true, "cor_anel": Color(0.7, 0.6, 1.0),
 		},
 	},
+	# Ato III: o Mundo-Trono fica na Galáxia X, do outro lado do Portal Antigo
+	# ("galaxia_x": o mapa não desenha um planeta; mostra o farol de Zênite atrás da fenda)
+	"zenite": {
+		"nome": "Zênite", "titulo": "O Mundo-Trono",
+		"descricao": "A capital dos Imperadores Supremos, no coração da Galáxia X.",
+		"pos": Vector3(5566, 736, -8201), "raio": 60.0, "galaxia_x": true,
+		"requisito": "rota_portal", "fase": "zenite", "em_breve": false,
+		"visual": {
+			"agua_funda": Color(0.05, 0.02, 0.02), "agua_rasa": Color(0.4, 0.25, 0.08),
+			"praia": Color(0.1, 0.08, 0.06), "terra_a": Color(0.06, 0.05, 0.05), "terra_b": Color(0.12, 0.1, 0.08),
+			"topo": Color(0.9, 0.7, 0.3), "atmosfera": Color(1.0, 0.6, 0.3),
+			"nivel_mar": 0.3, "escala": 3.0, "gelo": 0.0, "lava": 0.0, "semente": Vector3(8.8, 2.2, 4.4),
+			"nuvens": 0.2, "cor_nuvem": Color(1.0, 0.8, 0.5), "aneis": true, "cor_anel": Color(1.0, 0.75, 0.35),
+		},
+	},
 }
 
 ## Ordem da campanha.
 const ORDEM := ["neridia", "rota_cinturao", "verdania", "rota_nebulosa", "ferrum", "rota_cinzas", "ignea",
-	"rota_glacial", "glacialis", "rota_deserto", "arenaria", "rota_cristal", "cristalis"]
+	"rota_glacial", "glacialis", "rota_deserto", "arenaria", "rota_cristal", "cristalis",
+	"rota_portal", "zenite"]
 
 ## Rotas espaciais (fases entre um planeta e outro). Aparecem como portais.
 const ROTAS := {
@@ -134,6 +150,11 @@ const ROTAS := {
 	"rota_cristal": {
 		"nome": "Fenda Prismática", "de": "arenaria", "para": "cristalis",
 		"requisito": "arenaria", "fase": "rota_cristal", "em_breve": false,
+	},
+	# Ato III: o portal desta rota é a fenda antiga além de Cristalis (navegacao.gd)
+	"rota_portal": {
+		"nome": "Portal Antigo", "de": "cristalis", "para": "zenite",
+		"requisito": "cristalis", "fase": "rota_portal", "em_breve": false,
 	},
 }
 
@@ -259,6 +280,26 @@ const FASES := {
 		"revelacao": ["DRA. LIRA SOREN — CIÊNCIA DA TEG", "O Arquiteto é o vice-rei dos Imperadores Supremos. Ele não governa Ártemis: ele a administra para eles. Destrua-o e o portal para a Galáxia X vai se abrir. Lá acaba a ditadura — em todos os mundos do universo."],
 		"libertacao": "O Arquiteto se estilhaçou e os cristais voltaram a cantar. Ártemis está livre — e no coração de Cristalis o portal se abriu. A Galáxia X espera. Os Imperadores Supremos agora sabem o seu nome, Tenente {NOME}. E do outro lado, {ALA} espera por você.",
 	},
+	# --- Ato III: a Galáxia X -------------------------------------------------
+	"rota_portal": {
+		"nome": "Portal Antigo", "subtitulo": "Rota Cristalis → Galáxia X", "tipo": "portal",
+		"variante": "portal", "destino": "zenite",
+		"comprimento": 4400.0, "velocidade": 58.0, "chefe": "O ARAUTO SUPREMO", "volta_para": "zenite",
+		"imperador": "Encouraçado-guardião do Portal Antigo, a voz dos Imperadores Supremos",
+		"fala": "\"CURVA-TE, PEQUENA CHAMA. NINGUÉM ATRAVESSA O PORTAL SEM SER ANUNCIADO AOS SOBERANOS.\"",
+		"missao": "Tenente {NOME}, o portal está aberto e a TEG inteira vai com você: a Esperança e todas as esquadras que ainda voam. Do outro lado do túnel de dobra fica a Galáxia X — e, em algum lugar dela, {ALA}. A Armada Suprema vai tentar fechar a passagem. Mantenha a formação, proteja a Esperança e não pare até ver o céu da Galáxia X!",
+		"revelacao": ["DRA. LIRA SOREN — CIÊNCIA DA TEG", "{NOME}, os sensores da Esperança captaram um sinal da TEG do outro lado do portal: é o transponder de {ALA}! Fraco, mas [vivo|viva]. Vem de Zênite, o Mundo-Trono dos Imperadores Supremos."],
+		"libertacao": "O Arauto Supremo caiu às portas da Galáxia X e a frota da TEG atravessou o Portal Antigo. Diante de vocês brilha o núcleo da Galáxia X — e, sob ele, Zênite, o Mundo-Trono, onde {ALA} está pres[o|a].",
+	},
+	"zenite": {
+		"nome": "Zênite", "subtitulo": "Cidadela Suprema", "tipo": "zenite",
+		"comprimento": 5400.0, "velocidade": 48.0, "chefe": "OS IMPERADORES SUPREMOS", "volta_para": "zenite",
+		"imperador": "Xerion, Kravos e Nyxara no Trono Supremo — senhores da Galáxia X",
+		"fala": "\"AJOELHA-TE DIANTE DO TRONO, {NOME}. TODOS OS MUNDOS DO UNIVERSO NOS PERTENCEM — E O TEU SERÁ O PRÓXIMO.\"",
+		"povo": "prisioneiros",
+		"missao": "Zênite, o Mundo-Trono: uma cidade do tamanho de um planeta, erguida em ônix e ouro para os Imperadores Supremos. Nas prisões da Cidadela estão povos de todos os mundos de Ártemis — e, no centro dela, a prisão de {ALA}. Voe rasante pelas avenidas, derrube as baterias antiaéreas, abra as prisões e liberte [o|a] Tenente {ALA}. Depois, juntos, subam até o Trono Supremo. Esta é a última batalha, {NOME}.",
+		"libertacao": "O Trono Supremo desabou sobre Zênite e a Coroa se apagou. Os Imperadores Supremos caíram — e, com eles, a ditadura em todos os mundos do universo. Os povos de Ártemis estão livres. E {ALA} volta para casa voando ao seu lado.",
+	},
 }
 
 ## Inimigos. comp = comportamento padrão; tiro = segundos entre disparos (0 = não atira).
@@ -319,6 +360,12 @@ const INIMIGOS := {
 	"meteoro": {"hp": 4.0, "pontos": 90, "raio": 2.4, "tiro": 0.0, "comp": "kamikaze", "vel": 30.0},
 	"cometa": {"hp": 4.0, "pontos": 90, "raio": 2.4, "tiro": 0.0, "comp": "kamikaze", "vel": 30.0},
 	"chama_solar": {"hp": 3.0, "pontos": 120, "raio": 2.0, "tiro": 2.6, "comp": "onda", "vel": 22.0},
+	# Galáxia X (Ato III): guarda imperial dos Imperadores Supremos
+	"guarda_imperial": {"hp": 8.0, "pontos": 320, "raio": 2.4, "tiro": 1.25, "comp": "escolta", "vel": 0.0},
+	"sentinela_imperial": {"hp": 3.0, "pontos": 130, "raio": 2.0, "tiro": 2.6, "comp": "onda", "vel": 22.0},
+	"torreta_imperial": {"hp": 9.0, "pontos": 280, "raio": 2.7, "tiro": 1.4, "comp": "torre", "vel": 0.0},
+	"lanca_imperial": {"hp": 5.0, "pontos": 260, "raio": 2.0, "tiro": 0.0, "comp": "kamikaze", "vel": 36.0},
+	"armada_caca": {"hp": 4.0, "pontos": 220, "raio": 2.3, "tiro": 1.6, "comp": "escolta", "vel": 0.0},
 }
 
 

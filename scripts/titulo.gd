@@ -268,6 +268,7 @@ func _menu_principal() -> void:
 	_botao("Opções", _menu_opcoes, "Qualidade gráfica, tela cheia e volume.")
 	_botao("Controles", _menu_controles, "Veja os comandos do controle, do gabinete e do teclado.")
 	_botao("Sair", get_tree().quit, "")
+	_ajustar_lista()
 
 
 ## Abre o hangar do jogo salvo escolhido (o inventário é de cada jogo salvo).
@@ -301,7 +302,7 @@ static func _curto(t: String, n: int) -> String:
 
 func _texto_slot(r: Dictionary, cabecalho: String) -> String:
 	var t := "%s\n\nTENENTE %s\n" % [cabecalho, str(r["nome"]).to_upper()]
-	t += "Piloto: %s   •   Ala: %s\n\n" % ["homem" if r["piloto"] == "homem" else "mulher", r["ala"]]
+	t += "Ala de voo: %s\n\n" % r["ala"]
 	var ultima := str(r["ultima"])
 	if ultima != "" and not bool(r["ultima_concluida"]):
 		t += "Parou na fase: %s\n" % GameData.nome_de(ultima)
@@ -362,10 +363,14 @@ func _confirmar_apagar(id: String) -> void:
 
 
 ## Listas longas: botões mais baixos para caber na tela.
+## Listas longas ficam mais compactas para nunca invadir o rodapé.
 func _ajustar_lista() -> void:
-	if _botoes.size() > 7:
+	var longa := _botoes.size() > 7
+	_menu.add_theme_constant_override("separation", 6 if longa else 10)
+	if longa:
 		for b in _botoes:
-			b.custom_minimum_size.y = 46.0
+			b.custom_minimum_size.y = 48.0
+			b.add_theme_font_size_override("font_size", 24)
 
 
 func _texto_placar() -> String:
@@ -382,7 +387,7 @@ func _texto_placar() -> String:
 func _menu_opcoes() -> void:
 	_limpar_menu()
 	_menu.remove_meta("principal")
-	var q := _botao("Qualidade gráfica: " + Game.nome_qualidade(), Callable(), "Baixa: para placas simples (FSR, sem sombras)\nMédia: sombras, SSAO e névoa volumétrica\nAlta: reflexos SSR, MSAA 4x (padrão)\nUltra: iluminação indireta SSIL e mais detalhes")
+	var q := _botao("Qualidade gráfica: " + Game.nome_qualidade(), Callable(), "Baixa: para placas simples (FSR, sem sombras)\nMédia: sombras e SSAO\nAlta: névoa volumétrica, reflexos SSR e MSAA 2x (padrão)\nUltra: iluminação indireta SSIL, MSAA 4x e mais detalhes\n\nSe o jogo pesar, o próprio jogo reduz a resolução 3D e corta efeitos caros. Aperte F3 para ver os quadros por segundo.")
 	q.pressed.connect(_ciclar_qualidade.bind(q))
 	var t := _botao("Tela cheia: " + _sim_nao(bool(Game.config["tela_cheia"])), Callable(), "Também pode usar F11 a qualquer momento.")
 	t.pressed.connect(_ciclar_tela.bind(t))

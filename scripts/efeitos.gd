@@ -13,15 +13,20 @@ static func explosao(pai: Node, pos: Vector3, tamanho: float = 2.0, tema: String
 	if pai == null or not pai.is_inside_tree():
 		return
 	var agua := tema == "oceano"
-	var cor := Color(0.55, 0.85, 1.0) if agua else Color(1.0, 0.55, 0.15)
-	# bola de fogo
+	var cristal := tema == "cristal"
+	var cor := Color(1.0, 0.55, 0.15)
+	if agua:
+		cor = Color(0.55, 0.85, 1.0)
+	elif cristal:
+		cor = Color(0.72, 0.5, 1.0)
+	# bola de fogo (em Cristalis, um clarão prismático violeta e ciano)
 	_bola(pai, pos, tamanho, cor, 4.0, 0.5)
-	_bola(pai, pos, tamanho * 0.55, Color(1.0, 0.95, 0.8), 6.0, 0.22)
+	_bola(pai, pos, tamanho * 0.55, Color(0.8, 0.97, 1.0) if cristal else Color(1.0, 0.95, 0.8), 6.0, 0.22)
 	var q := Game.densidade()
 	_emissor(pai, pos, "faiscas", tamanho, int(28 * q + tamanho * 6))
 	if agua:
 		_emissor(pai, pos, "bolhas", tamanho, int(24 * q + tamanho * 4))
-	else:
+	elif not cristal:
 		_emissor(pai, pos, "fumaca", tamanho, int(10 * q + tamanho * 2))
 	if tamanho >= 3.0:
 		onda_choque(pai, pos, tamanho * 3.5, cor)

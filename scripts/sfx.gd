@@ -246,6 +246,8 @@ func _obter_ambiente(nome: String) -> AudioStreamWAV:
 			w = _amb_espaco(1.5)
 		"cidade":
 			w = _amb_cidade()
+		"cristal":
+			w = _amb_cristal()
 		_:
 			w = _amb_espaco(1.0)
 	_ambientes_cache[nome] = w
@@ -288,6 +290,35 @@ func _amb_espaco(brilho: float) -> AudioStreamWAV:
 		s += sin(TAU * 164.875 * t) * 0.05 * (1.0 - lfo) * brilho
 		s += sin(TAU * 220.25 * t) * 0.035 * lfo * brilho
 		a[i] = s * 0.55 + a[i] * 1.2
+	return _para_wav(a, true)
+
+
+## Cristalis: zumbido grave em quinta e sinos de cristal soltos (parciais
+## inarmônicos), que dão a volta no fim do loop sem corte.
+func _amb_cristal() -> AudioStreamWAV:
+	var dur := 8.0
+	var n := int(dur * TAXA)
+	var a := _ruido_em_loop(n, 0.01)
+	for i in n:
+		var t := float(i) / TAXA
+		var lfo := 0.5 + 0.5 * sin(TAU * t / dur)
+		var s := sin(TAU * 55.0 * t) * 0.22 + sin(TAU * 82.5 * t) * 0.14 * lfo
+		s += sin(TAU * 330.0 * t + sin(TAU * t * 0.5) * 2.0) * 0.025 * (1.0 - lfo)
+		a[i] = s * 0.55 + a[i] * 0.8
+	var notas := [880.0, 987.77, 1174.66, 1318.51, 1567.98, 1760.0]
+	var parciais := [[1.0, 1.0], [2.76, 0.45], [5.4, 0.22], [8.93, 0.1]]
+	for b in 14:
+		var ini := int(_rng.randf_range(0.0, dur) * TAXA)
+		var f0: float = notas[_rng.randi() % notas.size()]
+		var vol := _rng.randf_range(0.025, 0.06)
+		var tam := int(2.4 * TAXA)
+		for k in tam:
+			var t := float(k) / TAXA
+			var v := 0.0
+			for pr in parciais:
+				v += sin(TAU * f0 * float(pr[0]) * t) * float(pr[1]) * exp(-t * (1.6 + float(pr[0]) * 0.9))
+			var j := (ini + k) % n
+			a[j] += v * vol * minf(1.0, t * 400.0)
 	return _para_wav(a, true)
 
 

@@ -173,6 +173,24 @@ func _ready() -> void:
 	_lbl_msg.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_lbl_msg.custom_minimum_size = Vector2(570, 0)
 	linha.add_child(_lbl_msg)
+	_preaquecer_letras(raiz)
+
+
+## Desenha uma vez, quase invisível, o alfabeto nos tamanhos grandes do HUD:
+## assim o título do chefe não engasga rasterizando as letras na hora.
+func _preaquecer_letras(pai: Control) -> void:
+	var letras := "ABCDEFGHIJKLMNOPQRSTUVWXYZÁÀÂÃÉÊÍÓÔÕÚÇ0123456789 ,.:;!?—-+%×"
+	letras += letras.to_lower()
+	var caixa := VBoxContainer.new()
+	caixa.modulate.a = 0.004
+	caixa.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	caixa.position = Vector2(8, 8)
+	pai.add_child(caixa)
+	for par in [[64, 10], [34, 7], [26, 5], [22, 5]]:
+		var l := UI.rotulo(letras, int(par[0]), Color.WHITE, int(par[1]))
+		l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		caixa.add_child(l)
+	get_tree().create_timer(0.6).timeout.connect(caixa.queue_free)
 
 
 func atualizar(delta: float) -> void:

@@ -1,0 +1,513 @@
+class_name FaseDeserto
+extends FaseBase
+## =============================================================================
+##  ARENÁRIA — Ruínas da Areia Rubra (Planeta Deserto, Ato II).
+##
+##  Cânion de arenito cor de ferrugem com paredões estratificados, dunas com
+##  marcas de vento, ruínas de uma civilização antiga (colunatas, obeliscos,
+##  cabeças colossais meio enterradas, pilonos), escavações da Legião e, no
+##  céu, a guerra entre a TEG e a Armada Suprema — com destroços de naves
+##  abatidas enterrados nas dunas. Uma tempestade de areia vai e vem.
+##  Prisioneiros: Arenitas em sarcófagos gradeados (e a Dra. Lira Soren).
+##  Chefe: KHEPRAX, O ESCARAVELHO-REI.
+## =============================================================================
+
+const ROCHAS := ["rocha0", "rocha1", "rocha2"]
+const D_MURAL := 3470.0
+const D_LIRA := 3330.0
+const D_PORTAIS := [1230.0, 3060.0]
+const D_CABECAS := [640.0, 2620.0]
+const D_ESCAVACOES := [900.0, 1960.0, 4010.0]
+
+var guerra: ModelosArenaria.Guerra
+var _tempestade := 0.0
+var _tempestade_alvo := 0.0
+var _rajada := 0.0
+var _areia_vento: GPUParticles3D
+var _ceu_mat: ShaderMaterial
+var _fog_base := 0.0018
+var _vol_base := 0.004
+
+
+func _configurar_ambiente() -> void:
+	tema = "deserto"
+	altura_trilho = 20.0
+	var ceu := Sky.new()
+	_ceu_mat = ModelosArenaria.material("ceu", {})
+	ceu.sky_material = _ceu_mat
+	ceu.radiance_size = Sky.RADIANCE_SIZE_128
+	ambiente.background_mode = Environment.BG_SKY
+	ambiente.sky = ceu
+	ambiente.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	ambiente.ambient_light_energy = 0.7
+	ambiente.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
+	ambiente.fog_enabled = true
+	ambiente.fog_light_color = Color(0.92, 0.62, 0.4)
+	ambiente.fog_density = _fog_base
+	ambiente.fog_aerial_perspective = 0.55
+	ambiente.fog_sky_affect = 0.15
+	ambiente.volumetric_fog_density = _vol_base
+	ambiente.volumetric_fog_albedo = Color(0.95, 0.68, 0.42)
+	ambiente.volumetric_fog_anisotropy = 0.55
+	ambiente.volumetric_fog_length = 180.0
+	ambiente.set_meta("quer_volumetrica", true)
+	ambiente.adjustment_enabled = true
+	ambiente.adjustment_saturation = 1.1
+	ambiente.adjustment_contrast = 1.08
+	sol.light_color = Color(1.0, 0.86, 0.66)
+	sol.light_energy = 2.3
+	sol.rotation_degrees = Vector3(-34, -24, 0)
+	sol.light_volumetric_fog_energy = 1.6
+	# chão: cânion fundo de arenito com dunas no leito
+	terreno = Terreno.new()
+	var p := {"t_base": 0.0, "t_amp": 1.5, "t_canyon_ini": 38.0, "t_canyon_fim": 92.0,
+		"t_canyon_alt": 88.0, "t_vale": 4.0, "t_meandro": 30.0}
+	terreno.configurar(p, {})
+	var m := ModelosArenaria.material("areia", terreno.params)
+	terreno.material = m
+	terreno.material_override = m
+	add_child(terreno)
+	# areia soprada pelo vento (fica forte na tempestade)
+	_areia_vento = _criar_vento()
+	trilho.add_child(_areia_vento)
+	# guerra no céu
+	guerra = ModelosArenaria.Guerra.new()
+	guerra.y_min = 70.0
+	guerra.y_max = 240.0
+	guerra.chao = -30.0
+	trilho.add_child(guerra)
+	guerra.iniciar(self)
+
+
+## "deserto" (vento): sem síntese própria no sfx.gd cai no zumbido padrão.
+func _som_ambiente() -> String:
+	return "deserto"
+
+
+func _tipos_para_aquecer() -> Array:
+	return ["escaravelho", "verme_areia", "abutre", "obelisco", "mina_areia", "drone", "caca"]
+
+
+func _criar_vento() -> GPUParticles3D:
+	var p := GPUParticles3D.new()
+	p.amount = int(1400 * Game.densidade()) + 200
+	p.lifetime = 1.6
+	p.preprocess = 1.0
+	p.visibility_aabb = AABB(Vector3(-70, -40, -120), Vector3(140, 80, 160))
+	var pm := ParticleProcessMaterial.new()
+	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	pm.emission_box_extents = Vector3(60, 22, 70)
+	pm.direction = Vector3(-1.0, -0.05, 0.6)
+	pm.spread = 8.0
+	pm.initial_velocity_min = 38.0
+	pm.initial_velocity_max = 60.0
+	pm.gravity = Vector3(0, -1.0, 0)
+	pm.scale_min = 0.5
+	pm.scale_max = 1.4
+	var g := Gradient.new()
+	g.set_color(0, Color(0.95, 0.7, 0.45, 0.0))
+	g.set_color(1, Color(0.95, 0.7, 0.45, 0.0))
+	g.add_point(0.25, Color(0.98, 0.76, 0.5, 0.55))
+	g.add_point(0.75, Color(0.9, 0.62, 0.38, 0.45))
+	var gt := GradientTexture1D.new()
+	gt.gradient = g
+	pm.color_ramp = gt
+	p.process_material = pm
+	var q := QuadMesh.new()
+	q.size = Vector2(0.16, 0.16)
+	var mt := StandardMaterial3D.new()
+	mt.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mt.vertex_color_use_as_albedo = true
+	mt.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mt.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	mt.billboard_keep_scale = true
+	mt.albedo_texture = Efeitos.textura_suave()
+	q.material = mt
+	p.draw_pass_1 = q
+	p.position = Vector3(20, 0, -40)
+	p.amount_ratio = 0.15
+	return p
+
+
+## Rajada súbita da tempestade (usada pelo Kheprax).
+func rajada_tempestade(segundos: float) -> void:
+	_rajada = maxf(_rajada, segundos)
+
+
+func _process(delta: float) -> void:
+	var alvo := maxf(_tempestade_alvo, 0.5 if _rajada > 0.0 else 0.0)
+	_rajada = maxf(_rajada - delta, 0.0)
+	_tempestade = move_toward(_tempestade, alvo, delta * 0.35)
+	var k := _tempestade
+	ambiente.fog_density = lerpf(_fog_base, 0.016, k)
+	ambiente.volumetric_fog_density = lerpf(_vol_base, 0.03, k)
+	ambiente.fog_light_color = Color(0.92, 0.62, 0.4).lerp(Color(0.85, 0.5, 0.28), k)
+	_ceu_mat.set_shader_parameter("poeira", k * 0.85)
+	sol.light_energy = lerpf(2.3, 1.1, k)
+	if _areia_vento:
+		_areia_vento.amount_ratio = 0.15 + k * 0.85
+	if guerra:
+		guerra.intensidade = 1.0 - k * 0.6
+		guerra.visible = k < 0.92
+
+
+# -----------------------------------------------------------------------------
+#  Linha do tempo
+# -----------------------------------------------------------------------------
+func _criar_eventos() -> void:
+	_texto(50.0, "Cânion de Arenária — sobrevoe as ruínas", UI.COR_SUCESSO)
+	_ev(110.0, _fala.bind("ALA — {ALA}", "Tenente {NOME}, a frota da TEG segura a Armada lá em cima. O campo de prisioneiros fica no fim deste cânion. Eu cubro o céu, você desce!"))
+	_onda(150.0, "escaravelho", "escolta", 3)
+	_onda(270.0, "abutre", "v", 5, {"y": 3.0})
+	_aneis_ev(360.0, 5)
+	_ev(430.0, _vermes.bind(2))
+	_capsula_ev(520.0, -6.0, -1.0)
+	_capsula_ev(545.0, 7.0, 2.0)
+	_onda(600.0, "obelisco", "torres", 3)
+	_onda(700.0, "mina_areia", "minas", 8)
+	_onda(790.0, "abutre", "cruzar", 4, {"lado": 1.0})
+	_onda(860.0, "drone", "linha", 6, {"y": 2.0})
+	_texto(900.0, "Escavação da Legião! Eles saqueiam as ruínas", UI.COR_PERIGO)
+	_capsula_ev(1000.0, 0.0, 3.0)
+	_onda(1080.0, "escaravelho", "escolta", 4)
+	_item_ev(1160.0, "escudo", 0.0, 1.0)
+	_texto(1200.0, "Pilono antigo à frente: passe pelo vão!", UI.COR_DESTAQUE)
+	_ev(1380.0, _vermes.bind(3))
+	_ev(1480.0, _tempestade_ev.bind(1.0, "TEMPESTADE DE AREIA SE APROXIMANDO!"))
+	_onda(1560.0, "abutre", "linha", 6, {"y": 2.0})
+	_onda(1650.0, "mina_areia", "minas", 10)
+	_capsula_ev(1760.0, -8.0, 0.0)
+	_capsula_ev(1790.0, 8.0, 0.0)
+	_ev(1900.0, _tempestade_ev.bind(0.0, "A tempestade está passando"))
+	_onda(1980.0, "caca", "escolta", 3)
+	_onda(2060.0, "obelisco", "torres", 4)
+	_onda(2150.0, "escaravelho", "circulo", 6, {"y": 2.0})
+	_aneis_ev(2420.0, 6)
+	_onda(2500.0, "caca", "cruzar", 4, {"lado": -1.0})
+	_texto(2600.0, "As cabeças dos antigos reis…", UI.COR_DESTAQUE)
+	_ev(2700.0, _vermes.bind(3))
+	_capsula_ev(2800.0, -5.0, 1.0)
+	_capsula_ev(2830.0, 6.0, -1.0)
+	_item_ev(2900.0, "vida", 0.0, 0.0)
+	_ev(2960.0, _tempestade_ev.bind(1.0, "OUTRA TEMPESTADE! VOE POR INSTRUMENTOS!"))
+	_onda(3010.0, "abutre", "v", 6, {"y": 2.0})
+	_onda(3150.0, "escaravelho", "escolta", 4)
+	_ev(3250.0, _tempestade_ev.bind(0.0, ""))
+	_ev(D_LIRA - 160.0, _fala.bind("SINAL DA TEG", "Tenente {NOME}, há um transmissor da TEG dentro de um dos sarcófagos à frente. É um dos nossos! Atire na grade para libertar."))
+	_ev(D_LIRA, _criar_lira)
+	_onda(3600.0, "obelisco", "torres", 3)
+	_onda(3650.0, "mina_areia", "minas", 8)
+	_ev(3780.0, _vermes.bind(4))
+	_onda(3900.0, "drone", "circulo", 8)
+	_capsula_ev(3960.0, 0.0, 2.0)
+	_onda(4100.0, "escaravelho", "escolta", 5)
+	_onda(4250.0, "abutre", "cruzar", 5, {"lado": 1.0})
+	_item_ev(4380.0, "escudo", 0.0, 2.0)
+	_ev(4450.0, _presagio)
+
+
+func _fala(titulo: String, texto: String) -> void:
+	hud.transmissao(Game.txt(titulo), Game.txt(texto), 8.0)
+
+
+func _tempestade_ev(alvo: float, msg: String) -> void:
+	_tempestade_alvo = alvo
+	if msg != "":
+		hud.aviso(msg, UI.COR_PERIGO if alvo > 0.5 else UI.COR_SUCESSO, 2.5)
+		Game.sfx.tocar("alerta", -8.0, 0.0)
+
+
+func _presagio() -> void:
+	hud.aviso("ALGO ENORME SE MOVE SOB AS DUNAS…", UI.COR_PERIGO, 3.0)
+	tremer(0.8)
+	Game.sfx.tocar("giro", -4.0, 0.0)
+
+
+## Vermes da areia: a duna estufa, depois eles saltam do chão contra a nave.
+func _vermes(n: int) -> void:
+	hud.aviso_curto("VERMES SOB A AREIA!", UI.COR_PERIGO)
+	for i in n:
+		var x := clampf(jogador.position.x + rng.randf_range(-12.0, 12.0), -limite_x, limite_x)
+		var z := trilho.position.z - 120.0 - i * 26.0
+		var chao := terreno.altura(x, z)
+		var pos := Vector3(x, chao - 4.0, z)
+		_poeira(Vector3(x, chao + 1.0, z))
+		criar_inimigo("verme_areia", pos, "kamikaze", {})
+
+
+func _poeira(pos: Vector3) -> void:
+	var p := Efeitos.ambiente_particulas(Color(0.86, 0.6, 0.36, 0.7), 60, Vector3(4, 1, 4), 3.5, Vector3(0, 6.0, 0), false)
+	p.one_shot = true
+	p.explosiveness = 0.8
+	p.lifetime = 2.2
+	add_child(p)
+	p.position = pos
+	p.emitting = true
+	get_tree().create_timer(3.0, false).timeout.connect(p.queue_free)
+
+
+## A Dra. Lira Soren está num dos sarcófagos (com o transmissor da TEG aceso).
+func _criar_lira() -> void:
+	var vis := ModelosArenaria.sarcofago(true, true)
+	var pos := Vector3(3.0, altura_trilho + 1.0, trilho.position.z - 170.0)
+	var o := criar_obstaculo(pos, vis, [Obstaculo.esfera(2.8)], null, 4.0, 6.0)
+	o.pontos = 1000
+	o.explodir = false
+	o.ao_destruir = _libertar_lira
+	capsulas_criadas += 1
+	var farol := OmniLight3D.new()
+	farol.light_color = Color(0.3, 0.75, 1.0)
+	farol.light_energy = 5.0
+	farol.omni_range = 14.0
+	farol.position = Vector3(0, 3.6, 0)
+	vis.add_child(farol)
+
+
+func _libertar_lira(pos: Vector3) -> void:
+	_libertar(pos)
+	hud.transmissao("DRA. LIRA SOREN — CIÊNCIA DA TEG", Game.txt("Tenente {NOME}! Achei que ninguém viria. Estou bem — e decifrei parte destas ruínas. Voe até o grande mural no paredão: você precisa ver o que os antigos gravaram."), 8.0)
+
+
+func _criar_chefe() -> Chefe:
+	var c := Chefe.new()
+	c.tipo = "kheprax"
+	# depuração: --matar_chefe=SEGUNDOS derrota o chefe sozinho
+	if Game.args.has("matar_chefe"):
+		get_tree().create_timer(float(Game.args["matar_chefe"]), false).timeout.connect(_matar_chefe_depuracao)
+	return c
+
+
+func _matar_chefe_depuracao() -> void:
+	if chefe == null or not is_instance_valid(chefe):
+		return
+	for p in chefe.partes:
+		var parte := p as ParteChefe
+		if not parte.destruida:
+			parte.receber_dano(9999.0, parte.global_position)
+	await get_tree().create_timer(1.0, false).timeout
+	if chefe != null and is_instance_valid(chefe) and not chefe.nucleo.destruida:
+		chefe.nucleo.receber_dano(9999.0, chefe.nucleo.global_position)
+
+
+# -----------------------------------------------------------------------------
+#  Cenário procedural (trechos de 50 m)
+# -----------------------------------------------------------------------------
+func _gerar_trecho(raiz: Node3D, z0: float, z1: float, indice: int) -> void:
+	if not ModelosArenaria.tem_glb():
+		return
+	var r := rng_trecho(indice)
+	var dens := Game.densidade()
+	var d0 := -z0
+	var d1 := -z1
+	# --- rochedos de arenito no alto dos paredões e no leito
+	var pedras := {}
+	var seixos := {}
+	for nome in ROCHAS:
+		pedras[nome] = []
+		seixos[nome] = []
+	for i in int(12 * dens) + 4:
+		var lado := -1.0 if r.randf() < 0.5 else 1.0
+		var x := lado * r.randf_range(34.0, 170.0)
+		var z := r.randf_range(z1, z0)
+		var chao := terreno.altura(x, z)
+		var s := r.randf_range(4.0, 13.0)
+		var b := Basis(Vector3.UP, r.randf() * TAU) * Basis.from_scale(Vector3(s * r.randf_range(0.8, 1.3), s * r.randf_range(0.8, 1.6), s))
+		(pedras[ROCHAS[r.randi() % 3]] as Array).append(Transform3D(b, Vector3(x, chao - s * 0.25, z)))
+	for i in int(8 * dens) + 2:
+		var x := r.randf_range(-60.0, 60.0)
+		var z := r.randf_range(z1, z0)
+		var s := r.randf_range(0.8, 2.6)
+		var b := Basis(Vector3.UP, r.randf() * TAU) * Basis.from_scale(Vector3.ONE * s)
+		(seixos[ROCHAS[r.randi() % 3]] as Array).append(Transform3D(b, Vector3(x, terreno.altura(x, z) - s * 0.3, z)))
+	for nome in ROCHAS:
+		_multimesh_peca(raiz, nome, pedras[nome], true)
+		_multimesh_peca(raiz, nome, seixos[nome], false, 260.0)
+	# --- ruínas: colunatas ao longo do vale, tambores caídos e blocos
+	if indice % 5 == 2 and d0 > 120.0:
+		var lado := -1.0 if r.randf() < 0.5 else 1.0
+		var x0 := terreno.centro_canion(z0) + lado * r.randf_range(24.0, 32.0)
+		var colunas: Array = []
+		var quebradas: Array = []
+		var blocos: Array = []
+		for j in 5:
+			var z := z0 - 6.0 - j * 9.0
+			var x := x0 + r.randf_range(-0.6, 0.6)
+			var t := Transform3D(Basis(Vector3.UP, r.randf() * TAU) * Basis.from_scale(Vector3.ONE * 1.6), Vector3(x, terreno.altura(x, z) - 1.0, z))
+			if r.randf() < 0.4:
+				quebradas.append(t)
+				var bz := z + r.randf_range(-3.0, 3.0)
+				var bx := x - lado * r.randf_range(4.0, 9.0)
+				blocos.append(Transform3D(Basis(Vector3.UP, r.randf() * TAU) * Basis(Vector3.RIGHT, PI * 0.5) * Basis.from_scale(Vector3.ONE * 1.6), Vector3(bx, terreno.altura(bx, bz) + 0.4, bz)))
+			else:
+				colunas.append(t)
+		_multimesh_peca(raiz, "coluna", colunas, true)
+		_multimesh_peca(raiz, "coluna_quebrada", quebradas, true)
+		var arq: Array = []
+		for i in 4:
+			var bx := x0 + r.randf_range(-8.0, 8.0)
+			var bz := r.randf_range(z1, z0)
+			arq.append(Transform3D(Basis(Vector3.UP, r.randf() * TAU) * Basis.from_scale(Vector3.ONE * r.randf_range(1.2, 2.2)), Vector3(bx, terreno.altura(bx, bz) - 0.3, bz)))
+		_multimesh_peca(raiz, "bloco0", arq, false, 300.0)
+		_multimesh_peca(raiz, "bloco1", blocos, false, 300.0)
+	# --- obeliscos em pares marcando a antiga avenida
+	if indice % 9 == 5:
+		for lado: float in [-1.0, 1.0]:
+			var z := (z0 + z1) * 0.5
+			var x := terreno.centro_canion(z) + lado * 36.0
+			var ob := ModelosArenaria.cenario("obelisco_base")
+			raiz.add_child(ob)
+			ob.position = Vector3(x, terreno.altura(x, z) - 0.5, z)
+			ob.scale = Vector3.ONE * 1.4
+	# --- marcos
+	for dc: float in D_CABECAS:
+		if dc >= d0 and dc < d1:
+			_cabeca_colossal(raiz, -dc, r)
+	for dp: float in D_PORTAIS:
+		if dp >= d0 and dp < d1:
+			_portal(raiz, -dp)
+	for de: float in D_ESCAVACOES:
+		if de >= d0 and de < d1:
+			_escavacao(raiz, -de, r)
+	if D_MURAL >= d0 and D_MURAL < d1:
+		_mural(raiz, -D_MURAL)
+	# --- destroços da guerra meio enterrados nas dunas
+	if r.randf() < 0.16 and d0 > 60.0:
+		_destroco(raiz, r, z0, z1)
+	# --- pilares de arenito no caminho (obstáculos)
+	if trecho_livre_para_obstaculos(z0) and indice % 7 == 3:
+		var z := (z0 + z1) * 0.5
+		var x := terreno.centro_canion(z) + r.randf_range(-10.0, 10.0)
+		var vis := Node3D.new()
+		var s := r.randf_range(5.0, 6.5)
+		var pil := ModelosArenaria.cenario("rocha1")
+		vis.add_child(pil)
+		pil.scale = Vector3(s * 1.3, s * 3.6, s * 1.3)
+		pil.rotation.y = r.randf() * TAU
+		var chao := terreno.altura(x, z)
+		criar_obstaculo(Vector3(x, chao, z), vis, [Obstaculo.cilindro(s * 0.85, s * 6.4, Vector3(0, s * 3.2, 0))], raiz)
+
+
+## MultiMesh por campo de uma peça do glb (mesmas transformações). Com
+## alcance > 0 as cópias somem (com esmaecimento) além dessa distância.
+func _multimesh_peca(pai: Node3D, peca: String, transforms: Array, sombra: bool = false, alcance: float = 0.0) -> void:
+	if transforms.is_empty():
+		return
+	var m := ModelosArenaria.mats()
+	for campo in ModelosArenaria.campos(peca):
+		var malha := ModelosArenaria.malha(peca, campo)
+		if malha:
+			var mi := multimesh(pai, malha, m.get(campo, m["pedra"]), transforms, [], sombra)
+			if alcance > 0.0:
+				mi.visibility_range_end = alcance
+				mi.visibility_range_end_margin = 30.0
+				mi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+
+
+func _cabeca_colossal(raiz: Node3D, z: float, r: RandomNumberGenerator) -> void:
+	var lado := -1.0 if r.randf() < 0.5 else 1.0
+	var x := terreno.centro_canion(z) + lado * 44.0
+	var cab := ModelosArenaria.cenario("cabeca_colossal")
+	raiz.add_child(cab)
+	cab.position = Vector3(x, terreno.altura(x, z) - 7.0, z)
+	cab.scale = Vector3.ONE * 3.2
+	cab.rotation = Vector3(0.12, -lado * 0.5, lado * 0.15)
+
+
+func _portal(raiz: Node3D, z: float) -> void:
+	var x := terreno.centro_canion(z)
+	var chao := terreno.altura(x, z)
+	var por := ModelosArenaria.cenario("portal")
+	var s := 3.4
+	por.scale = Vector3.ONE * s
+	var vis := Node3D.new()
+	vis.add_child(por)
+	var formas: Array = []
+	for lado: float in [-1.0, 1.0]:
+		formas.append(Obstaculo.caixa(Vector3(3.2 * s, 5.8 * s, 2.4 * s), Vector3(lado * 3.5 * s, 2.9 * s, 0)))
+	criar_obstaculo(Vector3(x, chao - 1.5, z), vis, formas, raiz)
+	for lado: float in [-1.0, 1.0]:
+		var tocha := OmniLight3D.new()
+		tocha.light_color = Color(1.0, 0.6, 0.25)
+		tocha.light_energy = 3.0
+		tocha.omni_range = 22.0
+		tocha.position = Vector3(x + lado * 9.0, chao + 6.0, z - 6.0)
+		raiz.add_child(tocha)
+
+
+func _mural(raiz: Node3D, z: float) -> void:
+	var lado := 1.0
+	var c := terreno.centro_canion(z)
+	var x := c + lado * 30.0
+	var mural := ModelosArenaria.cenario("mural_galaxia")
+	raiz.add_child(mural)
+	mural.scale = Vector3.ONE * 3.4
+	mural.position = Vector3(x, terreno.altura(x, z) - 1.5, z)
+	# a face (-Z) se volta para o trilho e para quem chega
+	mural.rotation.y = PI * 0.5 + 0.55
+	var luz := OmniLight3D.new()
+	luz.light_color = Color(0.45, 0.8, 1.0)
+	luz.light_energy = 6.0
+	luz.omni_range = 26.0
+	luz.position = mural.position + Vector3(-8.0, 12.0, 4.0)
+	raiz.add_child(luz)
+	for lado2: float in [-1.0, 1.0]:
+		var col := ModelosArenaria.cenario("coluna")
+		raiz.add_child(col)
+		col.scale = Vector3.ONE * 2.2
+		var cx := x - 6.0
+		var cz := z + lado2 * 13.0
+		col.position = Vector3(cx, terreno.altura(cx, cz) - 1.0, cz)
+
+
+func _escavacao(raiz: Node3D, z: float, r: RandomNumberGenerator) -> void:
+	for lado: float in [-1.0, 1.0]:
+		var x := terreno.centro_canion(z) + lado * r.randf_range(26.0, 34.0)
+		var g := ModelosArenaria.cenario("guindaste")
+		raiz.add_child(g)
+		g.scale = Vector3.ONE * 2.2
+		g.position = Vector3(x, terreno.altura(x, z) - 0.5, z)
+		g.rotation.y = PI * 0.5 * lado + r.randf_range(-0.3, 0.3)
+		var pf := ModelosArenaria.cenario("perfuratriz")
+		raiz.add_child(pf)
+		var zp := z - 22.0
+		var xp := x + lado * 8.0
+		pf.scale = Vector3.ONE * 2.0
+		pf.position = Vector3(xp, terreno.altura(xp, zp) - 0.3, zp)
+		pf.rotation.y = r.randf() * TAU
+		var luz := OmniLight3D.new()
+		luz.light_color = Color(1.0, 0.3, 0.12)
+		luz.light_energy = 4.0
+		luz.omni_range = 18.0
+		luz.position = Vector3(xp, terreno.altura(xp, zp) + 10.0, zp)
+		raiz.add_child(luz)
+		# blocos arrancados das ruínas, empilhados
+		var pilha: Array = []
+		for i in 6:
+			var bx := x + r.randf_range(-6.0, 6.0)
+			var bz := z + r.randf_range(-10.0, 10.0)
+			pilha.append(Transform3D(Basis(Vector3.UP, r.randf() * TAU) * Basis.from_scale(Vector3.ONE * r.randf_range(1.4, 2.2)), Vector3(bx, terreno.altura(bx, bz) + 0.6 + (i % 3) * 1.2, bz)))
+		_multimesh_peca(raiz, "bloco0", pilha, false, 320.0)
+
+
+func _destroco(raiz: Node3D, r: RandomNumberGenerator, z0: float, z1: float) -> void:
+	var lado := -1.0 if r.randf() < 0.5 else 1.0
+	var z := r.randf_range(z1, z0)
+	var x := terreno.centro_canion(z) + lado * r.randf_range(18.0, 70.0)
+	var faccao := "teg" if r.randf() < 0.5 else "armada"
+	var peca := "destroco0" if r.randf() < 0.6 else "destroco1"
+	var d := ModelosArenaria.cenario(peca, faccao)
+	raiz.add_child(d)
+	var s := r.randf_range(1.6, 2.4)
+	d.scale = Vector3.ONE * s
+	d.position = Vector3(x, terreno.altura(x, z) - 2.2 * s, z)
+	d.rotation = Vector3(r.randf_range(-0.35, 0.1), r.randf() * TAU, r.randf_range(-0.4, 0.4))
+	if r.randf() < 0.6:
+		var fumaca := Efeitos.ambiente_particulas(Color(0.2, 0.17, 0.15, 0.55), 40, Vector3(2, 1, 2), 9.0, Vector3(1.5, 4.0, 0), false)
+		raiz.add_child(fumaca)
+		fumaca.position = d.position + Vector3(0, 3.0 * s, 0)
+		var brasa := OmniLight3D.new()
+		brasa.light_color = Color(1.0, 0.45, 0.15)
+		brasa.light_energy = 2.0
+		brasa.omni_range = 10.0
+		brasa.position = d.position + Vector3(0, 2.5 * s, 0)
+		raiz.add_child(brasa)

@@ -162,6 +162,8 @@ func _revelar() -> void:
 func _som_ambiente() -> String:
 	if tema == "espaco" and str(dados.get("variante", "")) == "nebulosa":
 		return "nebulosa"
+	if tema == "espaco" and str(dados.get("variante", "")) == "solar":
+		return "solar"
 	return tema
 
 

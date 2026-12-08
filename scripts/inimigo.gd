@@ -263,8 +263,13 @@ func _tentar_atirar(delta: float, alvo: Vector3) -> void:
 	match fase.tema:
 		"selva":
 			tipo_bala = "bola_verde"
+		"gelo":
+			tipo_bala = "bola_azul"
+		"cristal":
+			tipo_bala = "bola_roxa"
 		"espaco":
-			tipo_bala = "bola_roxa" if fase.dados.get("variante", "") == "nebulosa" else "bola"
+			var v := str(fase.dados.get("variante", ""))
+			tipo_bala = "bola_roxa" if v == "nebulosa" else ("bola_azul" if v == "gelo" else "bola")
 	fase.projeteis.disparar_inimigo(origem_tiro, dir * vel_tiro, 10.0, tipo_bala)
 	if tipo == "agua_viva" or tipo == "planta" or tipo == "cristal":
 		for ang in [-0.18, 0.18]:

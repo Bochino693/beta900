@@ -250,6 +250,12 @@ func _obter_ambiente(nome: String) -> AudioStreamWAV:
 			w = _amb_cristal()
 		"vulcao":
 			w = _amb_vulcao()
+		"gelo":
+			w = _amb_vento(false)
+		"deserto":
+			w = _amb_vento(true)
+		"solar":
+			w = _amb_solar()
 		_:
 			w = _amb_espaco(1.0)
 	_ambientes_cache[nome] = w
@@ -438,4 +444,45 @@ func _amb_vulcao() -> AudioStreamWAV:
 		for i in len_e:
 			var k := float(i) / len_e
 			a[ini + i] += _rng.randf_range(-1.0, 1.0) * (1.0 - k) * 0.12
+	return _para_wav(a, true)
+
+
+## Vento em rajadas lentas. Gelo: assobio fino e frio; deserto: mais grave,
+## com areia chiando nas rajadas.
+func _amb_vento(quente: bool) -> AudioStreamWAV:
+	var dur := 8.0
+	var n := int(dur * TAXA)
+	var a := _ruido_em_loop(n, 0.035 if quente else 0.05)
+	var areia := _ruido_em_loop(n, 0.35) if quente else PackedFloat32Array()
+	for i in n:
+		var t := float(i) / TAXA
+		var rajada := 0.6 + 0.4 * sin(TAU * t / 4.0 + sin(TAU * t / 2.0))
+		var s := a[i] * (3.2 if quente else 4.0) * rajada
+		if quente:
+			s += areia[i] * 0.9 * maxf(0.0, rajada - 0.75) * 4.0
+			s += sin(TAU * 55.0 * t) * 0.08
+		else:
+			var f := 760.0 + 120.0 * sin(TAU * t / 8.0)
+			s += sin(TAU * f * t + sin(TAU * t * 0.25) * 3.0) * 0.03 * rajada * rajada
+		a[i] = s
+	return _para_wav(a, true)
+
+
+## Tempestade solar: ronco grave da estrela, chiado de plasma e estalos.
+func _amb_solar() -> AudioStreamWAV:
+	var dur := 8.0
+	var n := int(dur * TAXA)
+	var a := _ruido_em_loop(n, 0.02)
+	for i in n:
+		var t := float(i) / TAXA
+		var lfo := 0.5 + 0.5 * sin(TAU * t / dur)
+		var s := sin(TAU * 36.0 * t) * 0.3 * (0.7 + 0.3 * lfo)
+		s += sin(TAU * 54.0 * t + sin(TAU * 0.25 * t) * 1.5) * 0.14
+		a[i] = s * 0.6 + a[i] * 2.2 * (0.6 + 0.4 * lfo)
+	for e in 26:
+		var ini := int(_rng.randf_range(0.05, dur - 0.1) * TAXA)
+		var tam := int(0.03 * TAXA)
+		for i in tam:
+			var k := float(i) / tam
+			a[ini + i] += _rng.randf_range(-1.0, 1.0) * (1.0 - k) * (1.0 - k) * 0.1
 	return _para_wav(a, true)

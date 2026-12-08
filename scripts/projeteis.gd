@@ -74,6 +74,9 @@ func _physics_process(delta: float) -> void:
 	var jogador := fase.jogador
 	var z_limite := fase.trilho.position.z + 30.0
 	for i in range(tiros.size() - 1, -1, -1):
+		# um acerto pode matar o chefe e limpar a lista no meio do laço
+		if i >= tiros.size():
+			continue
 		var t := tiros[i]
 		t.vida -= delta
 		var de := t.no.position
@@ -127,6 +130,8 @@ func _physics_process(delta: float) -> void:
 
 
 func _remover(i: int) -> void:
+	if i >= tiros.size():
+		return
 	tiros[i].no.queue_free()
 	tiros.remove_at(i)
 

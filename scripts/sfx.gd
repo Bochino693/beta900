@@ -248,6 +248,8 @@ func _obter_ambiente(nome: String) -> AudioStreamWAV:
 			w = _amb_cidade()
 		"cristal":
 			w = _amb_cristal()
+		"vulcao":
+			w = _amb_vulcao()
 		_:
 			w = _amb_espaco(1.0)
 	_ambientes_cache[nome] = w
@@ -404,4 +406,36 @@ func _amb_cidade() -> AudioStreamWAV:
 			hp = 0.6 * (hp + r - prev)
 			prev = r
 			a[ini + i] += hp * sin(k * PI) * 0.07
+	return _para_wav(a, true)
+
+
+## Ígnea: ronco grave da terra, lava borbulhando e estalos de crosta esfriando.
+func _amb_vulcao() -> AudioStreamWAV:
+	var dur := 8.0
+	var n := int(dur * TAXA)
+	var a := _ruido_em_loop(n, 0.008)
+	for i in n:
+		var t := float(i) / TAXA
+		var lfo := 0.5 + 0.5 * sin(TAU * t / dur)
+		var lfo2 := 0.5 + 0.5 * sin(TAU * t * 3.0 / dur + 0.7)
+		var s := sin(TAU * 32.0 * t) * 0.32 * (0.6 + 0.4 * lfo)
+		s += sin(TAU * 48.0 * t) * 0.16 * lfo2
+		s += sin(TAU * 24.0 * t + sin(TAU * 0.5 * t) * 2.0) * 0.12
+		a[i] = s * 0.6 + a[i] * 3.4
+	# bolhas de lava (graves)
+	for b in 22:
+		var ini := int(_rng.randf_range(0.1, dur - 0.4) * TAXA)
+		var f0 := _rng.randf_range(70.0, 140.0)
+		var len_b := int(0.18 * TAXA)
+		for i in len_b:
+			var t := float(i) / TAXA
+			var k := float(i) / len_b
+			a[ini + i] += sin(TAU * f0 * (1.0 + k * 0.9) * t) * (1.0 - k) * (1.0 - k) * 0.16
+	# estalos de rocha
+	for e in 30:
+		var ini := int(_rng.randf_range(0.05, dur - 0.1) * TAXA)
+		var len_e := int(0.025 * TAXA)
+		for i in len_e:
+			var k := float(i) / len_e
+			a[ini + i] += _rng.randf_range(-1.0, 1.0) * (1.0 - k) * 0.12
 	return _para_wav(a, true)

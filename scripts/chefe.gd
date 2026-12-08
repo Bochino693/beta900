@@ -344,7 +344,7 @@ func parte_destruida(p: ParteChefe) -> void:
 
 func _morrer() -> void:
 	morto = true
-	fase.projeteis.limpar_todos()
+	fase.projeteis.call_deferred("limpar_todos")
 	for i in 12:
 		if not is_inside_tree():
 			return

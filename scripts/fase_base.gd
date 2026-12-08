@@ -675,7 +675,7 @@ func explodir_bomba(pos: Vector3) -> void:
 	Efeitos.onda_choque(self, pos, 32.0, Color(1.0, 0.6, 0.3))
 	Game.sfx.tocar("bomba", 0.0, 0.0)
 	tremer(1.0)
-	projeteis.limpar_inimigos(pos, 45.0)
+	projeteis.call_deferred("limpar_inimigos", pos, 45.0)
 	for c in get_children():
 		if c is Inimigo and (c as Inimigo).vivo and (c as Node3D).global_position.distance_to(pos) < 34.0:
 			(c as Inimigo).receber_dano(14.0)

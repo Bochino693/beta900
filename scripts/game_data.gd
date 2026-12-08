@@ -183,7 +183,8 @@ const FASES := {
 		"povo": "robôs operários",
 		"missao": "Ferrum é governado pelo Grande Soldador, o imperador que constrói a Legião. Os robôs operários foram reprogramados à força e trancados em cápsulas de controle. Para o Comando da TEG, esta é a última missão: com o Soldador derrotado, a crise de Ártemis termina. Destrua as cápsulas e enfrente o imperador na Grande Forja!",
 		"libertacao": "O Grande Soldador foi derrotado! Os robôs operários de Ferrum estão livres e as forjas da Legião se apagam. Na Estação Aurora, a TEG prepara a festa da vitória.",
-	},	"rota_cinzas": {
+	},
+	"rota_cinzas": {
 		"nome": "Corredor das Cinzas", "subtitulo": "Rota Ferrum → Ígnea", "tipo": "rota_cinzas",
 		"variante": "cinzas", "destino": "ignea",
 		"comprimento": 4000.0, "velocidade": 56.0, "chefe": "ENCOURAÇADO FORNALHA", "volta_para": "ignea",
@@ -195,7 +196,7 @@ const FASES := {
 	"ignea": {
 		"nome": "Ígnea", "subtitulo": "Rios de Fogo", "tipo": "vulcao",
 		"comprimento": 4700.0, "velocidade": 47.0, "chefe": "IGNAR, O SENHOR DAS BRASAS", "volta_para": "ignea",
-		"imperador": "Imperador das Fornalhas, tirano de Ígnea",
+		"imperador": "Vassalo dos Imperadores Supremos, senhor das fornalhas de Ígnea",
 		"fala": "\"ESTE MUNDO QUEIMA SOB O MEU COMANDO! VIRE CINZA!\"",
 		"povo": "Ígneos",
 		"missao": "Ignar, um colosso de magma vestido com armadura de obsidiana, é o vassalo dos Imperadores Supremos em Ígnea, e a Armada desceu para protegê-lo: no céu de cinzas, caças da TEG e da Armada se enfrentam. Os Ígneos, o povo-salamandra, estão acorrentados em jaulas de obsidiana sobre os rios de lava. Quebre as jaulas e apague o Senhor das Brasas!",

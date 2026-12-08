@@ -11,6 +11,12 @@ Pipeline: as formas grandes saem do escultor SDF (sdf.py); por cima delas este
 script aplica "relevos" próprios (ruído gradiente, fendas de Voronoi,
 estratos em degraus, sulcos do coral-cérebro, rede do leque...), avaliados em
 numba só perto da superfície. Coisas finas (alga) são malhas diretas.
+A malha sai por dual contouring (dc.py: quinas e vincos vivos, sem Taubin),
+é reduzida com pyfqmr e, nas peças duras, as normais são separadas por
+ângulo. O casco do naufrágio é um SDF próprio em numba (_k_nave).
+
+No jogo: scripts/modelos_mar.gd (ModelosMar) monta peças, materiais e
+MultiMesh a partir deste .glb.
 
 Uso:  python mar.py [--rapido] [--so=rocha0,baleia,...] [--saida=arquivo.glb]
 """
@@ -521,7 +527,7 @@ def _campo_total(modelo, extra):
 
 
 def malhar(modelo, bmin, bmax, passo, alvos, extra=None, suavizar=None, angulo_duro=None,
-           banda=1.25, cores="ao_conv", verbose=True, sombra=None, eps_normal=None, metodo="dc"):
+           banda=1.25, cores="ao_conv", verbose=True, sombra=None, eps_normal=None, metodo="dc", manter=()):
     """Como sdf.malhar, mas aplica relevos extra[campo] = (fn(pts, d) -> d, lim)
     na grade (só onde |d| < lim; lim None = em todo lugar). sombra: função
     extra de distância (N,3)->(N,) que também faz sombra na oclusão.
@@ -542,9 +548,15 @@ def malhar(modelo, bmin, bmax, passo, alvos, extra=None, suavizar=None, angulo_d
         if nome in extra and nome in alvos:
             fn, lim = extra[nome]
             v = vol[fi]
-            idx = np.nonzero(np.ones(v.shape, bool) if lim is None else (np.abs(v) < lim))
-            pts = bmin + np.stack(idx, 1) * passo
-            v[idx] = fn(np.ascontiguousarray(pts), v[idx].astype(np.float64)).astype(np.float32)
+            # em fatias de x: lim None (campo inteiro) numa grade grande
+            # estouraria a memória com os índices de todos os voxels
+            for x0 in range(0, v.shape[0], 16):
+                fatia = v[x0:x0 + 16]
+                idx = np.nonzero(np.ones(fatia.shape, bool) if lim is None else (np.abs(fatia) < lim))
+                if len(idx[0]) == 0:
+                    continue
+                pts = bmin + (np.stack(idx, 1) + np.array([x0, 0, 0])) * passo
+                fatia[idx] = fn(np.ascontiguousarray(pts), fatia[idx].astype(np.float64)).astype(np.float32)
     if verbose:
         print(f"  grade {n[0]}x{n[1]}x{n[2]} ({len(modelo.prims)} prims) em {time.time() - t0:.1f}s")
     campo = _campo_total(modelo, extra)
@@ -589,7 +601,7 @@ def malhar(modelo, bmin, bmax, passo, alvos, extra=None, suavizar=None, angulo_d
             vv, ff, _ = s.getMesh()
             m = trimesh.Trimesh(vv, ff, process=True)
         # descarta lascas soltas minúsculas (sobras do relevo)
-        partes = m.split(only_watertight=False)
+        partes = m.split(only_watertight=False) if nome not in manter else []
         if len(partes) > 1:
             maior = max(len(p.faces) for p in partes)
             m = trimesh.util.concatenate([p for p in partes if len(p.faces) >= max(24, maior * 0.004)])
@@ -1559,6 +1571,15 @@ def _baleia_modelo():
     def nrm(p):
         return gradiente(m, P, p, 0.02)
 
+    def toque(o, d, tmax=3.0, n=600):
+        # de FORA para dentro: primeiro ponto em que o raio entra na pele
+        d = unit(d)
+        t = np.linspace(0, tmax, n)
+        pts = np.asarray(o, float)[None] + t[:, None] * d[None]
+        dd = sdf.avaliar_pontos(m, pts)[:, 0]
+        dentro = np.nonzero(dd <= 0)[0]
+        return pts[dentro[0]] if len(dentro) else None
+
     # --- corpo: cadeia de elipsoides seguindo o perfil
     for z in np.arange(-19.6, 17.3, 0.8):
         a, b, yc = perfil_baleia(z)
@@ -1578,9 +1599,9 @@ def _baleia_modelo():
             a, b, yc = perfil_baleia(z)
             ph = math.radians(phi) * (1.0 + 0.08 * math.sin(z * 0.4))
             q = sup((0, yc, z), (math.sin(ph) * a, -math.cos(ph) * b, 0))
-            pts.append(q + nrm(q) * 0.035)
-        rr = list(0.13 * np.sin(np.linspace(0.25, math.pi - 0.25, 11)) ** 0.5)
-        m.tubo(P, [tuple(x) for x in pts], rr, k=0.05, op=SUBTRAIR)
+            pts.append(q + nrm(q) * 0.02)
+        rr = list(0.15 * np.sin(np.linspace(0.25, math.pi - 0.25, 11)) ** 0.5)
+        m.tubo(P, [tuple(x) for x in pts], rr, k=0.015, op=SUBTRAIR)
 
     # --- linha da boca (sulco) com lábio vivo por cima
     for sx in (-1, 1):
@@ -1615,30 +1636,45 @@ def _baleia_modelo():
         m.tubo(P, [tuple(x) for x in arco], [0.07, 0.11, 0.13, 0.13, 0.11, 0.07], k=0.06)
         m.elipsoide("olho", q - n * 0.14, (0.3, 0.26, 0.32))
 
+    # --- vincos de pele atrás do olho e no pescoço (dobras secas)
+    for sx in (-1, 1):
+        for j in range(4):
+            arco_ = [sup((0, y, -9.4 + j * 0.55 + (y + 0.5) * 0.25), (sx, 0.1, 0)) for y in np.linspace(-1.5 + j * 0.1, 0.7 - j * 0.15, 6)]
+            m.tubo(P, [tuple(q + nrm(q) * 0.015) for q in arco_], [0.02, 0.05, 0.065, 0.065, 0.05, 0.02], k=0.0, op=SUBTRAIR)
+
     # --- nadadeiras peitorais longas com bordo de ataque nodoso
     for sx in (-1, 1):
         cam = catmull([(3.0 * sx, -1.9, -7.2), (6.0 * sx, -3.2, -5.6), (9.0 * sx, -4.2, -3.6), (11.8 * sx, -4.85, -1.3), (13.6 * sx, -5.1, 0.6)], 14)
         cam = [np.array(c) for c in cam]
-        larg = np.linspace(1.35, 0.35, len(cam)) * (1 - 0.25 * np.linspace(0, 1, len(cam)) ** 3)
-        esp = np.linspace(0.5, 0.14, len(cam))
+        larg = np.linspace(1.6, 0.4, len(cam)) * (1 - 0.25 * np.linspace(0, 1, len(cam)) ** 3)
+        esp = np.linspace(0.36, 0.1, len(cam))
+        # referencial fixo da nadadeira (sem torção entre segmentos): eixo
+        # geral raiz->ponta e bordo de ataque apontando para a frente (-Z)
+        A = unit(cam[-1] - cam[0])
+        L0 = unit(np.array([0, 0, -1.0]) - A * A[2] * -1.0)
         for i in range(len(cam) - 1):
             a_, b_ = cam[i], cam[i + 1]
             ax = unit(b_ - a_)
-            ld = unit(np.array([0, 0, -1.0]) - ax * ax[2] * -1 * -1 - ax * np.dot(np.array([0, 0, -1.0]), ax))
+            ld = unit(L0 - ax * np.dot(L0, ax))
             td = np.cross(ax, ld)
             rot = np.stack([ld, td, ax], axis=1)
             c = (a_ + b_) * 0.5
             L = np.linalg.norm(b_ - a_)
             w = (larg[i] + larg[i + 1]) * 0.5
             e = (esp[i] + esp[i + 1]) * 0.5
-            # perfil de asa: bordo de ataque grosso, bordo de fuga fino
-            m.elipsoide(P, c + ld * w * 0.25, (w * 0.75, e, L * 0.62), rot=rot, k=0.25)
-            m.elipsoide(P, c - ld * w * 0.35, (w * 0.85, e * 0.42, L * 0.62), rot=rot, k=0.2)
+            # perfil de asa: bordo de ataque grosso, bordo de fuga fino; cada
+            # segmento cobre o dobro do passo (sem "contas" entre segmentos)
+            m.elipsoide(P, c + ld * w * 0.25, (w * 0.75, e, L * 1.1), rot=rot, k=0.12 if i else 0.5)
+            m.elipsoide(P, c - ld * w * 0.35, (w * 0.85, e * 0.42, L * 1.1), rot=rot, k=0.08)
         # tubérculos do bordo de ataque (o "serrilhado" da jubarte)
         for i in range(1, len(cam) - 1):
             ax = unit(cam[i + 1] - cam[i - 1])
-            ld = unit(np.array([0, 0, -1.0]) - ax * np.dot(np.array([0, 0, -1.0]), ax))
-            m.esfera(P, cam[i] + ld * larg[i] * 0.93, 0.16 + 0.2 * esp[i], k=0.1)
+            ld = unit(L0 - ax * np.dot(L0, ax))
+            m.esfera(P, cam[i] + ld * larg[i] * 0.88, 0.08 + 0.2 * esp[i], k=0.05)
+        # vincos na raiz da nadadeira (a pele dobra quando ela abaixa)
+        for j in range(3):
+            arco_ = [sup((0, -1.2 - j * 0.35, z), (sx, -0.5, 0)) for z in np.linspace(-8.6 + j * 0.3, -5.2 - j * 0.4, 6)]
+            m.tubo(P, [tuple(q + nrm(q) * 0.015) for q in arco_], [0.02, 0.05, 0.06, 0.06, 0.05, 0.02], k=0.0, op=SUBTRAIR)
 
     # --- corcova e barbatana dorsal pequena + crista serrilhada até ela
     topo = sup((0, 0, 3.4), (0, 1, 0))
@@ -1675,12 +1711,14 @@ def _baleia_modelo():
             r = raio_grupo * math.sqrt(rng.uniform(0, 1))
             a_ = rng.uniform(0, math.tau)
             o = base + nb * 1.0 + (t1 * math.cos(a_) + t2 * math.sin(a_)) * r
-            q = sup(o, -nb, 3.0)
+            q = toque(o, -nb, 3.0)
+            if q is None:
+                continue
             nq = nrm(q)
             sz = tam * rng.uniform(0.6, 1.2)
             h = sz * rng.uniform(0.8, 1.1)
-            m.cone(P, q - nq * 0.06, q + nq * h, sz, sz * 0.62, k=0.04)
-            m.cone(P, q + nq * h * 0.45, q + nq * (h + 0.2), sz * 0.3, sz * 0.42, k=0.02, op=SUBTRAIR)
+            m.cone(P, q - nq * 0.1, q + nq * h, sz, sz * 0.62, k=0.03)
+            m.cone(P, q + nq * h * 0.45, q + nq * (h + 0.2), sz * 0.3, sz * 0.42, k=0.0, op=SUBTRAIR)
     cracas((0, -1.4, -19.5), (0, -0.4, -1), 10, 0.9, 0.24)
     for sx in (-1, 1):
         cracas((0, -1.6, -16.5), (sx, -0.6, 0), 8, 0.9, 0.22)
@@ -1694,7 +1732,7 @@ def _baleia_modelo():
             dy = k_ * 0.32
             pts = [sup((0, y0 + (y1 - y0) * t + dy, z0 + (z1 - z0) * t + k_ * 0.15), (sx, 0, 0)) for t in np.linspace(0, 1, 6)]
             pts = [q + nrm(q) * 0.02 for q in pts]
-            m.tubo(P, [tuple(x) for x in pts], [0.03, 0.07, 0.085, 0.085, 0.07, 0.03], k=0.02, op=SUBTRAIR)
+            m.tubo(P, [tuple(x) for x in pts], [0.03, 0.07, 0.085, 0.085, 0.07, 0.03], k=0.0, op=SUBTRAIR)
     for (z, y, sx) in ((-7.0, 0.8, 1), (1.5, -1.2, 1), (-2.5, -0.4, -1), (5.0, 0.9, -1), (-9.0, 1.8, -1), (9.5, 0.2, 1)):
         q = sup((0, y, z), (sx, 0, 0))
         m.esfera(P, q + nrm(q) * 0.12, 0.3, k=0.03, op=SUBTRAIR)
@@ -1734,17 +1772,409 @@ def baleia():
     corpo.plano("olho", (0, 0, 1), (0, 0, JUNTA_Z), op=INTERSECTAR)
     mc = malhar(corpo, (-14.8, -7.0, -21.8), (14.8, 5.0, JUNTA_Z + 0.15), 0.07 * FATOR,
                 {"pele": tri(40500), "olho": tri(1500)}, extra={"pele": (pele, 0.15)}, banda=1.6,
-                eps_normal=0.06, suavizar={"pele": 2, "olho": 2})
+                eps_normal=0.05, suavizar={"olho": 1})
     # cauda: começa 0.9 m dentro do corpo (recolhida) e vai até a caudal
     cauda = copy.deepcopy(base)
     cauda.plano("pele", (0, 0, -1), (0, 0, JUNTA_Z - 0.9), op=INTERSECTAR)
     rec = _encolher_antes(JUNTA_Z - 0.5, JUNTA_Z, 0.12)
     ext = {"pele": ((lambda pts, d: rec(pts, pele(pts, d))), 0.3)}
     mt = malhar(cauda, (-7.8, -3.0, JUNTA_Z - 1.0), (7.8, 3.8, 22.2), 0.06 * FATOR,
-                {"pele": tri(17500)}, extra=ext, banda=1.6, eps_normal=0.05, suavizar={"pele": 2})
+                {"pele": tri(17500)}, extra=ext, banda=1.6, eps_normal=0.045)
     tail = mt["pele"]
     tail.vertices = tail.vertices - np.array([0, 0, JUNTA_Z])
     return {"baleia__pele": mc["pele"], "baleia__olho": mc["olho"], "baleia_cauda__pele": tail}
+
+
+# =============================================================================
+#  NAUFRÁGIO (nave de guerra alienígena antiga, ~45 m, partida em duas)
+#  Casco: SDF próprio em numba (seção octogonal de chapas blindadas, juntas
+#  com sulco seco e chanfro plano, rebites, janelas, rasgo de quina viva na
+#  quebra com costelas, convés e viga expostos, rombo de explosão). Cada
+#  pedaço é malhado no próprio referencial e depois posto deitado no fundo.
+# =============================================================================
+# perfil do casco no referencial da nave: z (proa -27 .. popa +13.5)
+_NZ = np.array([-27.0, -25.0, -21.5, -17.0, -11.0, -3.0, 5.0, 10.5, 13.5])
+_NW = np.array([0.35, 1.5, 3.0, 4.0, 4.5, 4.6, 4.6, 4.3, 3.8])
+_NH = np.array([0.9, 1.6, 2.3, 2.7, 2.8, 2.8, 2.8, 2.7, 2.5])
+_NY = np.array([0.9, 0.6, 0.3, 0.1, 0.0, 0.0, 0.0, 0.1, 0.2])
+
+
+@njit(cache=True, fastmath=True)
+def _interp(z, xs, ys):
+    if z <= xs[0]:
+        return ys[0]
+    for j in range(1, xs.shape[0]):
+        if z <= xs[j]:
+            t = (z - xs[j - 1]) / (xs[j] - xs[j - 1])
+            return ys[j - 1] + (ys[j] - ys[j - 1]) * t
+    return ys[xs.shape[0] - 1]
+
+
+@njit(cache=True, fastmath=True)
+def _serra(a, n, sem):
+    """Zigue-zague periódico em ângulo (-pi..pi): linear por partes entre
+    valores aleatórios em n nós -> bordas rasgadas de quinas vivas."""
+    u = (a / 6.283185307 + 1.0) * n
+    i = int(math.floor(u))
+    f = u - i
+    v0 = _hf(_hash(i % n, 0, 0, sem), 0) * 2.0 - 1.0
+    v1 = _hf(_hash((i + 1) % n, 0, 0, sem), 0) * 2.0 - 1.0
+    return v0 + (v1 - v0) * f
+
+
+@njit(cache=True, fastmath=True)
+def _nave_externo(x, y, z, NZ, NW, NH, NY):
+    """Casco maciço: seção octogonal (chanfro de cima menor, de baixo maior
+    = casco em V), aríete na proa, dois andares de superestrutura com
+    pontas inclinadas e uma cinta blindada no costado. Tudo plano seco."""
+    W = _interp(z, NZ, NW)
+    H = _interp(z, NZ, NH)
+    yc = _interp(z, NZ, NY)
+    ax = abs(x)
+    dy = y - yc
+    d = max(ax - W, abs(dy) - H)
+    d = max(d, (ax + dy) * 0.70711 - (W + H) * 0.70711 * 0.84)
+    d = max(d, (ax - dy) * 0.70711 - (W + H) * 0.70711 * 0.72)
+    d = max(d, max(z - 13.5, -27.0 - z))
+    # aríete: lâmina vertical que avança na frente da proa
+    bl = max(ax - 0.24, max(-(y + 0.9), y - 1.5))
+    bl = max(bl, max(z + 22.0, (-29.0 + (y + 0.9) * 0.7) - z))
+    bl = max(bl, (ax - 0.24 + 0.1 + y - 1.5) * 0.70711)
+    d = min(d, bl)
+    # superestrutura em dois andares
+    t1 = max(ax - 2.6, max(y - 3.6, 2.5 - y))
+    t1 = max(t1, (ax - 2.6 + 0.35 + y - 3.6) * 0.70711)
+    t1 = max(t1, ((-18.0 - z) + (y - 2.6)) * 0.70711)
+    t1 = max(t1, ((z - 7.0) + (y - 2.6)) * 0.70711)
+    t2 = max(ax - 1.5, max(y - 4.4, 3.5 - y))
+    t2 = max(t2, (ax - 1.5 + 0.3 + y - 4.4) * 0.70711)
+    t2 = max(t2, ((-10.0 - z) + (y - 3.5)) * 0.70711)
+    t2 = max(t2, ((z - 2.0) + (y - 3.5) * 1.6) * 0.53)
+    d = min(d, min(t1, t2))
+    # cinta blindada no costado
+    st = max(ax - W - 0.3, abs(dy + 0.5) - 0.32)
+    st = max(st, (ax - W - 0.3 + 0.18 + abs(dy + 0.5) - 0.32) * 0.70711)
+    st = max(st, max(-22.0 - z, z - 11.5))
+    d = min(d, st)
+    return d, W, H, yc
+
+
+@njit(parallel=True, fastmath=True, cache=True)
+def _k_nave(pts, d, p, NZ, NW, NH, NY):
+    """p: lado(+1 proa/-1 popa), z_quebra, semente, z_cavidade, furo(y, z, r,
+    lado_x; lado_x 0 = sem furo), chão (nx, ny, nz, c), modo (0 casco, 1 luz)."""
+    n = pts.shape[0]
+    out = np.empty(n)
+    lado = p[0]
+    zq = p[1]
+    sem = int(p[2])
+    for i in prange(n):
+        x = pts[i, 0]
+        y = pts[i, 1]
+        z = pts[i, 2]
+        chao = -(p[8] * x + p[9] * y + p[10] * z + p[11])
+        e, W, H, yc = _nave_externo(x, y, z, NZ, NW, NH, NY)
+        if e > 1.2:
+            r = e
+            luz = e
+        else:
+            dy = y - yc
+            ax = abs(x)
+            th = math.atan2(dy, x)
+            # --- chapas: faixas no costado / no convés / na superestrutura
+            if y > 2.45:
+                u = y
+                B = 0.55
+                face = 2
+            elif ax * H > abs(dy) * W:
+                u = dy
+                B = 1.25
+                face = 0
+            else:
+                u = x
+                B = 1.6
+                face = 1
+            fu = u / B + 50.0
+            jb = int(math.floor(fu))
+            db = abs(fu - math.floor(fu + 0.5)) * B
+            zoff = 1.2 if (jb % 2) == 1 else 0.0
+            fz = (z + zoff) / 2.4 + 50.0
+            iz = int(math.floor(fz))
+            dz = abs(fz - math.floor(fz + 0.5)) * 2.4
+            sd = min(db, dz)
+            # cada chapa com espessura própria (degrau seco entre vizinhas)
+            h = 0.022 * math.floor(_hf(_hash(iz, jb, face, sem), 0) * 3.0)
+            bev = 0.05 * max(0.0, 1.0 - sd / 0.065)
+            r = e - h + bev
+            r = max(r, -max(sd - 0.03, -(e + 0.08)))
+            # rebites ao lado das juntas transversais
+            if face != 1:
+                rv = dz - 0.17
+                fr = u / 0.42
+                ry = (fr - math.floor(fr + 0.5)) * 0.42
+                rho = math.sqrt(rv * rv + ry * ry)
+                if rho < 0.09:
+                    r -= 0.06 * math.sqrt(1.0 - (rho / 0.09) ** 2)
+            # --- janelas: pegada no costado e no 1º andar
+            fp = 1e9
+            if face == 0 and ((z > -19.0 and z < -5.0) or (z > -1.0 and z < 9.0)):
+                fw = z / 0.8
+                wz = abs(fw - math.floor(fw + 0.5)) * 0.8
+                fp = max(abs(dy - 0.95) - 0.1, wz - 0.26)
+            if face == 2 and z > -15.0 and z < 5.0:
+                fw = z / 0.6
+                wz = abs(fw - math.floor(fw + 0.5)) * 0.6
+                fp = min(fp, max(abs(y - 3.1) - 0.09, wz - 0.2))
+            r = max(r, -max(fp, -(e + 0.07)))
+            luz = max(max(fp + 0.015, e + 0.045), -(e + 0.3))
+            # --- quebra: chapas rasgadas em zigue-zague
+            j1 = _serra(th, 13, sem) * 1.3 + _serra(th, 37, sem + 7) * 0.35
+            j2 = _serra(th, 11, sem + 3) * 0.8
+            rasgo = lado * (z - zq - j1)
+            # cavidade (casco oco perto da quebra e do rombo)
+            cav = max(e + 0.3, lado * (p[3] - z))
+            furo = 1e9
+            if p[7] != 0.0:
+                ry_ = y - p[4]
+                rz_ = z - p[5]
+                rho = math.sqrt(ry_ * ry_ + rz_ * rz_)
+                ang = math.atan2(ry_, rz_)
+                rj = p[6] * (1.0 + 0.4 * _serra(ang, 9, sem + 11) + 0.15 * _serra(ang, 23, sem + 13))
+                furo = max(rho - rj, -(p[7] * x))
+                cav = min(cav, max(e + 0.3, rho - p[6] * 2.2))
+            casca = max(max(r, -cav), rasgo)
+            casca = max(casca, -furo)
+            # costelas por dentro do costado, passando do rasgo
+            fzr = z / 1.3 + 50.0
+            dr = abs(fzr - math.floor(fzr + 0.5)) * 1.3
+            cost = max(max(dr - 0.12, -(e + 0.85)), max(e + 0.02, lado * (z - zq - j2 - 1.0)))
+            # convés interno e viga da quilha
+            conv = max(max(abs(dy - 0.6) - 0.1, e + 0.25), lado * (z - zq - j2 * 0.5 - 0.4))
+            viga = max(max(ax - 0.28, abs(dy + 1.6) - 0.3), max(e, lado * (z - zq - 1.8 - j2)))
+            r = min(casca, min(cost, min(conv, viga)))
+            luz = max(max(luz, rasgo), -furo)
+        if p[12] == 0.0:
+            res = min(d[i], r)
+        else:
+            res = min(d[i], luz)
+        out[i] = max(res, chao)
+    return out
+
+
+def _nave_kernel(lado, zq, sem, zcav, furo, R, t, modo):
+    """Monta o relevo do casco para um pedaço posto no mundo por (R, t)."""
+    nch = np.asarray(R, float)[1, :]   # chão (y=0 do mundo) no referencial local
+    p = np.array([lado, zq, sem, zcav, *furo, nch[0], nch[1], nch[2], float(t[1]), float(modo)], float)
+    return lambda pts, d: _k_nave(pts, d, p, _NZ, _NW, _NH, _NY)
+
+
+def _por_no_mundo(malhas, R, t):
+    """Leva malhas do referencial local para o mundo (vértices e normais)."""
+    R = np.asarray(R, float)
+    for nome, mm in malhas.items():
+        nrm = np.asarray(mm.vertex_normals, float) @ R.T
+        cor = np.asarray(mm.visual.vertex_colors).copy()
+        v = np.asarray(mm.vertices, float) @ R.T + np.asarray(t, float)
+        import trimesh
+        novo = trimesh.Trimesh(v, np.asarray(mm.faces), process=False)
+        novo.vertex_normals = nrm
+        novo.visual.vertex_colors = cor
+        malhas[nome] = novo
+    return malhas
+
+
+def _juntar(lista):
+    import trimesh
+    V, F, N, C = [], [], [], []
+    o = 0
+    for mm in lista:
+        V.append(np.asarray(mm.vertices))
+        F.append(np.asarray(mm.faces) + o)
+        N.append(np.asarray(mm.vertex_normals))
+        C.append(np.asarray(mm.visual.vertex_colors))
+        o += len(mm.vertices)
+    tudo = trimesh.Trimesh(np.concatenate(V), np.concatenate(F), process=False)
+    tudo.vertex_normals = np.concatenate(N)
+    tudo.visual.vertex_colors = np.concatenate(C)
+    return tudo
+
+
+def _chao_local(m, R, t, campos):
+    """Plano do chão do mundo (y=0) no referencial local de um pedaço."""
+    n = np.asarray(R, float)[1, :]
+    for c in campos:
+        m.plano(c, -n, -float(t[1]) * n, op=INTERSECTAR)
+
+
+def _caixa_chanfrada(m, campo, c, meia, ch, rot=None, op_k=0.0, topo=True):
+    """Caixa de arestas chanfradas a 45° (chanfro plano 'ch' nas quatro
+    arestas verticais e, com topo, nas de cima) — peça de casco blindado."""
+    R = np.eye(3) if rot is None else np.asarray(rot, float)
+    c = np.asarray(c, float)
+    hx, hy, hz = meia
+    m.caixa(campo, c, meia, rot=R, op=TEMP_INICIO)
+    for sx in (-1, 1):
+        for sz in (-1, 1):
+            n = unit(R @ np.array([sx, 0.0, sz]))
+            q = c + R @ np.array([sx * (hx - ch), 0, sz * hz])
+            m.plano(campo, n, q, op=TEMP_INTERSECTAR)
+    if topo:
+        for a in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+            n = unit(R @ np.array([a[0], 1.0, a[1]]))
+            q = c + R @ np.array([a[0] * (hx - ch) if a[0] else 0, hy, a[1] * (hz - ch) if a[1] else 0])
+            m.plano(campo, n, q, op=TEMP_INTERSECTAR)
+    m.gravar(campo, op_k)
+
+
+def _torre(m):
+    """Torre de comando (em pé, base em y=0, frente -Z): tronco chanfrado,
+    ponte larga de frente inclinada com faixa de janelas, mastros."""
+    C, L = "casco", "luz"
+    _caixa_chanfrada(m, C, (0, 2.0, 0), (1.15, 2.1, 1.45), 0.35, topo=False)
+    for y in (1.0, 2.2, 3.4):   # anéis de reforço (degraus secos)
+        _caixa_chanfrada(m, C, (0, y, 0), (1.25, 0.12, 1.55), 0.38, topo=False)
+    # ponte: bloco largo com frente e traseira inclinadas
+    m.caixa(C, (0, 4.9, -0.3), (2.1, 0.85, 1.9), op=TEMP_INICIO)
+    for n, q in (((0, 0.5, -0.866), (0, 4.9, -2.0)), ((0, 0.6, 0.8), (0, 4.9, 1.4)), ((0.707, 0.707, 0), (1.65, 5.75, 0)),
+                 ((-0.707, 0.707, 0), (-1.65, 5.75, 0)), ((0.6, -0.8, 0), (1.9, 4.05, 0)), ((-0.6, -0.8, 0), (-1.9, 4.05, 0))):
+        m.plano(C, unit(n), q, op=TEMP_INTERSECTAR)
+    m.gravar(C, 0.0)
+    # faixa de janelas na frente inclinada
+    n = unit(np.array([0, 0.5, -0.866]))
+    sobe = unit(np.cross(np.array([1.0, 0, 0]), n))
+    rot = np.stack([np.array([1.0, 0, 0]), sobe, n], 1)
+    q = np.array([0, 4.9, -2.0]) + sobe * 0.05
+    m.caixa(C, q, (1.55, 0.16, 0.14), rot=rot, op=SUBTRAIR)
+    m.caixa(L, q - n * 0.1, (1.52, 0.13, 0.06), rot=rot)
+    for sx in (-1, 1):   # janelas laterais
+        m.caixa(C, (sx * 2.05, 4.95, -0.4), (0.14, 0.12, 0.9), op=SUBTRAIR)
+        m.caixa(L, (sx * 1.95, 4.95, -0.4), (0.06, 0.1, 0.87))
+    # teto: domo de sensores e mastros (um dobrado)
+    m.prisma_hex(C, (0, 5.95, 0.3), 0.7, 0.25, rot=rot_euler(x=90))
+    m.tubo(C, [(0.6, 5.8, 0.6), (0.6, 7.6, 0.7), (0.8, 8.6, 1.4)], [0.09, 0.07, 0.05])
+    m.tubo(C, [(-0.7, 5.8, 0.5), (-0.7, 7.0, 0.5)], [0.08, 0.06])
+    m.caixa(C, (0.6, 7.1, 0.68), (0.55, 0.04, 0.04))
+    # base arrancada: lascas secas
+    for x, z in ((0.8, -1.2), (-0.9, 0.9), (0.3, 1.3)):
+        m.octaedro(C, (x, 0.0, z), 0.9, rot=rot_euler(y=30, x=20), op=SUBTRAIR)
+
+
+def _canhao(m, c, ang_y, quebrado):
+    """Torre de canhão: anel hexagonal, casamata chanfrada, dois tubos com
+    anéis de reforço (um partido com ponta rasgada)."""
+    C = "casco"
+    R = rot_euler(y=ang_y)
+    c = np.asarray(c, float)
+    m.prisma_hex(C, c + (0, 0.2, 0), 1.6, 0.22, rot=R @ rot_euler(x=90))
+    _caixa_chanfrada(m, C, c + R @ np.array([0, 0.85, 0.2]), (1.25, 0.5, 1.5), 0.4, rot=R)
+    m.caixa(C, c + R @ np.array([0, 0.8, -1.42]), (0.95, 0.34, 0.22), rot=R)
+    for sx, L in ((-0.45, 6.0), (0.45, 2.2 if quebrado else 6.0)):
+        a = c + R @ np.array([sx, 0.8, -1.5])
+        b = c + R @ np.array([sx, 0.8, -1.5 - L])
+        m.tubo(C, [tuple(a), tuple(b)], [0.2, 0.16])
+        for t in np.arange(0.4, L - 0.2, 1.1):
+            q = a + (b - a) * (t / L)
+            m.cilindro(C, q, 0.1, 0.25, rot=R @ rot_euler(x=90))
+        if L > 5:
+            m.caixa(C, b + R @ np.array([0, 0, 0.25]), (0.28, 0.28, 0.32), rot=R)
+            m.caixa(C, b + R @ np.array([0, 0, 0.25]), (0.32, 0.08, 0.12), rot=R, op=SUBTRAIR)
+        else:
+            m.octaedro(C, b + R @ np.array([0.1, 0.15, -0.1]), 0.42, rot=R @ rot_euler(x=35, z=20), op=SUBTRAIR)
+
+
+def _motores(m):
+    """Três naceles hexagonais na popa, com anéis escalonados e bocais ocos."""
+    C, L = "casco", "luz"
+    for x, y, r, meia in ((0.0, 1.0, 1.5, 1.9), (-3.0, -0.6, 1.2, 1.6), (3.0, -0.6, 1.2, 1.6)):
+        zc = 13.2 + meia * 0.5
+        rot = rot_euler(z=30)
+        m.prisma_hex(C, (x, y, zc), r, meia, rot=rot)
+        for dz in (-meia * 0.6, 0.0, meia * 0.6):
+            m.prisma_hex(C, (x, y, zc + dz), r + 0.1, 0.14, rot=rot)
+        m.prisma_hex(C, (x, y, zc + meia + 0.15), r * 0.92, 0.3, rot=rot)
+        # bocal oco com cone interno e brasa fraca no fundo
+        m.cilindro(C, (x, y, zc + meia + 0.4), 0.9, r * 0.72, rot=rot_euler(x=90), op=SUBTRAIR)
+        m.cone(C, (x, y, zc + meia - 0.6), (x, y, zc + meia + 0.2), r * 0.35, 0.05)
+        m.cilindro(L, (x, y, zc + meia - 0.45), 0.05, r * 0.6, rot=rot_euler(x=90))
+    # aleta dorsal (uma inteira, outra partida)
+    for sx, alt, corte in ((-1.0, 2.2, False), (1.0, 2.0, True)):
+        m.caixa(C, (sx * 1.2, 4.5, 9.5), (0.12, alt, 1.7), rot=rot_euler(z=-sx * 12), op=TEMP_INICIO)
+        m.plano(C, unit((0, 0.55, -0.83)), (0, 5.6, 8.6), op=TEMP_INTERSECTAR)
+        if corte:
+            m.plano(C, unit((0.3, 1.0, 0.4)), (0, 5.0, 9.5), op=TEMP_INTERSECTAR)
+        m.gravar(C, 0.0)
+
+
+def naufragio():
+    import copy
+    rot = rot_euler
+    pecas = []
+    passo = 0.08 * FATOR
+    # --- proa: ~26 m, deitada de lado, nariz um pouco enterrado
+    RA = rot(y=8, x=-3, z=24)
+    tA = np.array([-1.0, 1.5, 3.0])
+    m = Modelo(["casco", "luz"])
+    _canhao(m, (0, 3.6, -14.6), 0, quebrado=True)
+    _caixa_chanfrada(m, "casco", (0, 4.6, -6.5), (1.15, 0.3, 1.45), 0.35)   # toco da torre
+    for x, z in ((0.5, -7.4), (-0.6, -5.7)):
+        m.octaedro("casco", (x, 5.0, z), 0.7, rot=rot_euler(y=25, x=15), op=SUBTRAIR)
+    for z in (-17.2, -8.6):   # grelhas de ventilação: rasgos secos no convés
+        for k in range(5):
+            m.caixa("casco", (1.9, 3.6, z + k * 0.32), (0.45, 0.08, 0.07), op=SUBTRAIR)
+    _chao_local(m, RA, tA, ["casco", "luz"])
+    ext = {"casco": (_nave_kernel(1, -3.0, 11, -8.5, (0.4, -13.0, 1.5, 1.0), RA, tA, 0), None),
+           "luz": (_nave_kernel(1, -3.0, 11, -8.5, (0.4, -13.0, 1.5, 1.0), RA, tA, 1), None)}
+    ma = malhar(m, (-5.5, -3.4, -29.4), (5.5, 6.2, 0.6), passo, {"casco": tri(26000), "luz": tri(1800)},
+                extra=ext, banda=1.6, angulo_duro={"casco": 35, "luz": 35}, manter=("luz",))
+    pecas.append(_por_no_mundo(ma, RA, tA))
+    # --- popa: ~17 m, desalinhada e tombada para o outro lado
+    RB = rot(y=-24, x=2, z=-13)
+    tB = np.array([4.0, 1.7, 7.0])
+    m = Modelo(["casco", "luz"])
+    _motores(m)
+    _chao_local(m, RB, tB, ["casco", "luz"])
+    ext = {"casco": (_nave_kernel(-1, -3.4, 23, 2.0, (0.2, 6.5, 1.1, -1.0), RB, tB, 0), None),
+           "luz": (_nave_kernel(-1, -3.4, 23, 2.0, (0.2, 6.5, 1.1, -1.0), RB, tB, 1), None)}
+    mb = malhar(m, (-5.5, -3.4, -6.6), (5.5, 6.0, 16.9), passo, {"casco": tri(19000), "luz": tri(1400)},
+                extra=ext, banda=1.6, angulo_duro={"casco": 35, "luz": 35}, manter=("luz",))
+    pecas.append(_por_no_mundo(mb, RB, tB))
+    # --- torre de comando arrancada, caída ao lado da proa
+    RC = rot(y=35, z=84)
+    tC = np.array([-8.8, 1.2, -9.5])
+    m = Modelo(["casco", "luz"])
+    _torre(m)
+    _chao_local(m, RC, tC, ["casco", "luz"])
+    mc = malhar(m, (-2.5, -0.5, -2.6), (2.5, 9.0, 2.2), passo * 0.8, {"casco": tri(7000), "luz": tri(400)},
+                banda=1.6, angulo_duro={"casco": 35, "luz": 35}, manter=("luz",))
+    pecas.append(_por_no_mundo(mc, RC, tC))
+    # --- destroços soltos no mundo: tubo de canhão partido, chapas, costela
+    m = Modelo(["casco", "luz"])
+    R = rot(y=62, z=6)
+    a = np.array([7.5, 0.12, -17.0])
+    b = a + R @ np.array([0, 0, -3.4])
+    m.tubo("casco", [tuple(a), tuple(b)], [0.19, 0.16])
+    for t in (0.5, 1.6, 2.7):
+        m.cilindro("casco", a + (b - a) * t / 3.4, 0.1, 0.25, rot=R @ rot_euler(x=90))
+    m.octaedro("casco", a + R @ np.array([0.1, 0.1, 0.2]), 0.4, rot=rot_euler(x=30, y=10), op=SUBTRAIR)
+    rng = np.random.default_rng(900)
+    for c in ((-6.5, 0.1, 1.5), (5.8, 0.15, -1.0), (-3.0, 0.1, 6.0), (8.5, 0.1, 9.0), (-7.5, 0.1, -20.0)):
+        _caixa_chanfrada(m, "casco", c, (rng.uniform(0.6, 1.1), 0.07, rng.uniform(0.45, 0.8)), 0.12,
+                         rot=rot(y=rng.uniform(0, 180), x=rng.uniform(-14, 14), z=rng.uniform(-10, 10)))
+    # costela solta: arco de anel retangular
+    Rr = rot(y=-30, z=20)
+    cr = np.array([-1.0, 0.6, 4.2])
+    m.cilindro("casco", cr, 0.12, 3.3, rot=Rr, op=TEMP_INICIO)
+    m.cilindro("casco", cr, 0.5, 2.85, rot=Rr, op=TEMP_SUBTRAIR)
+    m.plano("casco", Rr @ unit(np.array([1.0, 0, 0.3])), cr + Rr @ np.array([1.2, 0, 0]), op=TEMP_INTERSECTAR)
+    m.gravar("casco", 0.0)
+    m.plano("casco", (0, -1, 0), (0, 0, 0), op=INTERSECTAR)
+    md = malhar(m, (-9.5, -0.2, -22.0), (10.0, 3.6, 11.0), passo, {"casco": tri(4000)},
+                banda=1.6, angulo_duro={"casco": 35})
+    pecas.append(md)
+    casco = _juntar([p_["casco"] for p_ in pecas if "casco" in p_])
+    luz = _juntar([p_["luz"] for p_ in pecas if "luz" in p_])
+    return {"naufragio__casco": casco, "naufragio__luz": luz}
+
 
 
 # =============================================================================
@@ -1761,6 +2191,7 @@ PECAS["coral_leque"] = coral_leque
 PECAS["anemona"] = anemona
 PECAS["alga"] = alga
 PECAS["baleia"] = baleia
+PECAS["naufragio"] = naufragio
 
 
 def _salvar_cache(nome, malhas):

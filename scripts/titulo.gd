@@ -96,6 +96,7 @@ func _montar_cena() -> void:
 	_nave = Modelos.nave_jogador()
 	_chamas = _nave.get_meta("chamas", [])
 	add_child(_nave)
+	Inventario.pintar(_nave)
 
 
 func _process(delta: float) -> void:
@@ -248,20 +249,16 @@ func _menu_principal() -> void:
 	_menu.set_meta("principal", true)
 	var desc_hist := "MODO HISTÓRIA\n\nEscolha seu protagonista — homem ou mulher — e diga seu nome: você é piloto da Tropa de Exploração Galáctica, e o outro será o seu ala. Da Estação Aurora, a TEG resolve as crises dos mundos de Ártemis: tiranos que tomaram planetas, povos aprisionados, máquinas fora de controle. Pilote a X-1 pelo mapa, pouse nos planetas e liberte cada mundo — até descobrir quem está por trás de tudo."
 	if Game.tem_save():
-		var feitos := (Game.progresso["concluidos"] as Array).size()
-		_botao("MODO HISTÓRIA — Continuar", _com_credito.bind(Game.ir_para_navegacao.bind("")), desc_hist + "\n\nProgresso: %d fases concluídas.\nPróximo objetivo: %s" % [feitos, GameData.nome_de(GameData.proximo_objetivo())])
-		_botao("Novo jogo", _confirmar_novo_jogo, "Escolha seu piloto e comece do zero em Nerídia. O progresso atual é apagado ao confirmar o piloto.")
+		var ids := Game.lista_slots()
+		var r := Game.resumo_slot(str(ids[0]))
+		_botao("CONTINUAR — %s" % _curto(str(r["nome"]).to_upper(), 16), _com_credito.bind(Game.continuar_ultimo), _texto_slot(r, "ÚLTIMO JOGO"))
+		_botao("Jogos salvos (%d)" % ids.size(), _menu_jogos_salvos, "JOGOS SALVOS\n\nVeja os últimos jogos do Modo História — o nome de cada piloto, a fase onde parou e o progresso — e continue qualquer um deles.")
+		_botao("Hangar — %s" % _curto(str(r["nome"]).to_upper(), 16), _abrir_hangar.bind(str(ids[0])), "HANGAR DA X-1\n\nPinte a nave, troque a cor do propulsor e fabrique armas, escudos, motores, cascos e módulos com os estelares ✦ e os fragmentos recolhidos nas fases da campanha.\n\nJogo: %s" % str(r["nome"]))
+		_botao("MODO HISTÓRIA — Novo jogo", _iniciar_historia, desc_hist + "\n\nUm jogo novo não apaga os outros: ele aparece na lista de jogos salvos.")
 	else:
 		_botao("MODO HISTÓRIA", _iniciar_historia, desc_hist)
-	var desc_arc := "MODO ARCADE — CAÇA AO ALVO\n\nVoe pelo mapa da galáxia e escolha as fases: planetas e portais de rota. Cada fase é uma partida rápida de 90 segundos — acerte alvos em velocidade crescente, no espaço ou dentro dos planetas, e bata a META de pontos. Encadeie combos, persiga os alvos de ouro e use o turbo para multiplicar os pontos.\n\nVidas: %d. Perdeu todas, a corrida recomeça do começo." % Game.vidas_iniciais()
-	if Game.recorde("arcade_total") > 0:
-		desc_arc += "\nRecorde de corrida: %d pontos." % Game.recorde("arcade_total")
-	var medalhas := 0
-	for id in Arcade.ARENAS_PLANETAS + Arcade.ARENAS_ESPACO:
-		if not Arcade.medalha(Game.recorde(Arcade.chave_recorde(id))).is_empty():
-			medalhas += 1
-	if medalhas > 0:
-		desc_arc += "\n\nFases com medalha: %d" % medalhas
+	var desc_arc := "MODO ARCADE — CAÇA AO ALVO\n\nVoe pelo mapa da galáxia e escolha as fases: planetas e portais de rota. Cada fase é uma partida rápida de 90 segundos — acerte alvos em velocidade crescente e bata a META de pontos. Vidas: %d. Perdeu todas, a corrida recomeça do começo." % Game.vidas_iniciais()
+	desc_arc += "\n\n" + _texto_placar()
 	_botao("MODO ARCADE", Game.ir_para_arcade, desc_arc)
 	var rec := Game.recorde("aventura")
 	var desc_av := "MODO AVENTURA\n\nSó você dentro da cabine da X-1, no espaço infinito. Voe livremente em primeira pessoa, sobreviva a ondas de caças robóticos, campos de asteroides e buracos negros, colete energia e bata o seu recorde."
@@ -271,6 +268,12 @@ func _menu_principal() -> void:
 	_botao("Opções", _menu_opcoes, "Qualidade gráfica, tela cheia e volume.")
 	_botao("Controles", _menu_controles, "Veja os comandos do controle, do gabinete e do teclado.")
 	_botao("Sair", get_tree().quit, "")
+
+
+## Abre o hangar do jogo salvo escolhido (o inventário é de cada jogo salvo).
+func _abrir_hangar(slot: String) -> void:
+	Game.carregar_slot(slot)
+	Game.ir_para_hangar("titulo")
 
 
 func _iniciar_historia() -> void:
@@ -289,12 +292,91 @@ func _com_credito(acao: Callable) -> void:
 	acao.call()
 
 
-func _confirmar_novo_jogo() -> void:
+# -----------------------------------------------------------------------------
+#  Jogos salvos (Modo História) e placar (Modo Arcade)
+# -----------------------------------------------------------------------------
+static func _curto(t: String, n: int) -> String:
+	return t if t.length() <= n else t.left(n - 1) + "…"
+
+
+func _texto_slot(r: Dictionary, cabecalho: String) -> String:
+	var t := "%s\n\nTENENTE %s\n" % [cabecalho, str(r["nome"]).to_upper()]
+	t += "Piloto: %s   •   Ala: %s\n\n" % ["homem" if r["piloto"] == "homem" else "mulher", r["ala"]]
+	var ultima := str(r["ultima"])
+	if ultima != "" and not bool(r["ultima_concluida"]):
+		t += "Parou na fase: %s\n" % GameData.nome_de(ultima)
+	elif ultima != "":
+		t += "Última fase: %s (concluída)\n" % GameData.nome_de(ultima)
+	if str(r["proximo"]) != "":
+		t += "Próximo objetivo: %s\n" % GameData.nome_de(str(r["proximo"]))
+	t += "Fases concluídas: %d de %d\n" % [int(r["concluidas"]), int(r["total"])]
+	if int(r["pontos"]) > 0:
+		t += "Pontos somados: %s\n" % Navegacao._milhar(int(r["pontos"]))
+	if str(r["data"]) != "":
+		t += "\nJogado em %s" % str(r["data"])
+	return t
+
+
+func _menu_jogos_salvos() -> void:
 	_limpar_menu()
 	_menu.remove_meta("principal")
-	_menu.add_child(UI.rotulo("Apagar todo o progresso?", 28, UI.COR_PERIGO, 5))
-	_botao("Não, voltar", _menu_principal)
-	_botao("Sim, começar um novo jogo", _iniciar_historia)
+	var ids := Game.lista_slots()
+	for id in ids:
+		var r := Game.resumo_slot(str(id))
+		var texto := "%s  •  %s  •  %d/%d" % [_curto(str(r["nome"]).to_upper(), 14), _curto(str(r["onde"]), 18), int(r["concluidas"]), int(r["total"])]
+		_botao(texto, _com_credito.bind(_continuar_slot.bind(str(id))), _texto_slot(r, "JOGO SALVO"))
+	if not ids.is_empty():
+		_botao("Apagar um jogo salvo…", _menu_apagar, "Escolha um jogo salvo para apagar.")
+	_botao("Voltar", _menu_principal)
+	_ajustar_lista()
+
+
+func _continuar_slot(id: String) -> void:
+	Game.carregar_slot(id)
+	Game.ir_para_navegacao("")
+
+
+func _menu_apagar() -> void:
+	_limpar_menu()
+	_menu.remove_meta("principal")
+	_menu.add_child(UI.rotulo("Qual jogo apagar?", 28, UI.COR_PERIGO, 5))
+	for id in Game.lista_slots():
+		var r := Game.resumo_slot(str(id))
+		_botao("%s  •  %s  •  %s" % [_curto(str(r["nome"]).to_upper(), 14), _curto(str(r["onde"]), 18), str(r["data"]).left(10)], _confirmar_apagar.bind(str(id)), _texto_slot(r, "APAGAR ESTE JOGO?"))
+	_botao("Voltar", _menu_jogos_salvos)
+	_ajustar_lista()
+
+
+func _confirmar_apagar(id: String) -> void:
+	var r := Game.resumo_slot(id)
+	_limpar_menu()
+	_menu.remove_meta("principal")
+	_menu.add_child(UI.rotulo("Apagar o jogo de %s?" % str(r["nome"]).to_upper(), 28, UI.COR_PERIGO, 5))
+	_botao("Não, voltar", _menu_apagar)
+	_botao("Sim, apagar", func() -> void:
+		Game.apagar_slot(id)
+		if Game.tem_save():
+			_menu_jogos_salvos()
+		else:
+			_menu_principal())
+
+
+## Listas longas: botões mais baixos para caber na tela.
+func _ajustar_lista() -> void:
+	if _botoes.size() > 7:
+		for b in _botoes:
+			b.custom_minimum_size.y = 46.0
+
+
+func _texto_placar() -> String:
+	var placar := Game.placar_arcade()
+	if placar.is_empty():
+		return "PLACAR: ainda vazio — seja o primeiro!"
+	var t := "PLACAR — MELHORES PONTUAÇÕES\n"
+	for i in mini(placar.size(), Game.TAM_PLACAR):
+		var e: Dictionary = placar[i]
+		t += "%2dº   %s\n" % [i + 1, Navegacao._milhar(int(e["pontos"]))]
+	return t.strip_edges()
 
 
 func _menu_opcoes() -> void:

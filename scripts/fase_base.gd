@@ -349,9 +349,9 @@ func _atualizar_camera(delta: float) -> void:
 			fov_base = 80.0
 			_cabine_t += delta
 			if _cabine and _cabine.visible:
-				var alerta := clampf(1.0 - jogador.escudo / (NaveJogador.ESCUDO_MAX * 0.35), 0.0, 1.0)
-				_cabine.atualizar(delta, velocidade_atual, velocidade_base * 1.6, jogador.escudo / NaveJogador.ESCUDO_MAX,
-					jogador.energia / NaveJogador.ENERGIA_MAX, [], 200.0, jogador.vel / NaveJogador.VEL_MAX, alerta,
+				var alerta := clampf(1.0 - jogador.escudo / (jogador.escudo_max * 0.35), 0.0, 1.0)
+				_cabine.atualizar(delta, velocidade_atual, velocidade_base * 1.6, jogador.escudo / jogador.escudo_max,
+					jogador.energia / jogador.energia_max, [], 200.0, jogador.vel / NaveJogador.VEL_MAX, alerta,
 					"ESCUDO BAIXO" if alerta > 0.0 else "", str(dados.get("nome", "")).to_upper())
 		3:  # tática: alta e mais afastada, para ver as ondas chegando
 			var alvo := Vector3(p.x * 0.4, p.y * 0.4 + 10.5, 19.0)
@@ -516,6 +516,7 @@ func _libertar(pos: Vector3) -> void:
 		Efeitos.faisca(self, pos + Vector3(randf_range(-1.5, 1.5), randf_range(-1.0, 2.0), randf_range(-1.5, 1.5)), Color(0.5, 1.0, 0.7))
 	Game.sfx.tocar("item", -2.0, 0.0)
 	hud.aviso_curto("+%d %s LIBERTADOS!" % [n, str(dados.get("povo", "habitantes")).to_upper()], UI.COR_SUCESSO)
+	Inventario.saque_capsula(self, pos)
 
 
 func _criar_item_a_frente(tipo: String, x: float, y: float) -> void:
@@ -658,6 +659,7 @@ func inimigo_abatido(e: Inimigo) -> void:
 		return
 	pontos += e.pontos
 	abates += 1
+	Inventario.soltar_saque(self, e.global_position, e.pontos)
 	if rng.randf() < 0.09:
 		var sorteio := rng.randf()
 		var tipo := "escudo"
@@ -707,6 +709,7 @@ func _iniciar_chefe() -> void:
 
 func _ao_derrotar_chefe() -> void:
 	estado = "vitoria"
+	Inventario.saque_chefe(self)
 	hud.esconder_chefe()
 	for c in get_children():
 		if c is Inimigo:
@@ -718,6 +721,7 @@ func _ao_derrotar_chefe() -> void:
 
 
 func _mostrar_resultado() -> void:
+	var saque := Inventario.resumo_fase(self)
 	var bonus := int(jogador.escudo) * 20
 	pontos += bonus
 	var primeira_vez := not Game.concluido(id_fase)
@@ -735,6 +739,14 @@ func _mostrar_resultado() -> void:
 		_menu.linha("%s resgatados: %d   (cápsulas abertas %d / %d)" % [str(dados.get("povo", "Habitantes")).capitalize(), resgatados, capsulas_abertas, capsulas_criadas], 22, UI.COR_SUCESSO)
 	_menu.linha("Inimigos abatidos: %d / %d" % [abates, inimigos_criados], 22)
 	_menu.linha("Bônus de escudo: +%d" % bonus, 22)
+	if arcade == null:
+		_menu.linha("Estelares +%s ✦   (total %s ✦)" % [Inventario.formatar(int(saque["estelares"])), Inventario.formatar(Inventario.estelares())], 22, UI.COR_DESTAQUE)
+		if not (saque["fragmentos"] as Dictionary).is_empty():
+			var lf := _menu.linha("Fragmentos: " + Inventario.texto_fragmentos(saque["fragmentos"]), 19, Color(0.75, 0.85, 1.0))
+			lf.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+			lf.custom_minimum_size = Vector2(620, 0)
+		if str(saque["reliquia"]) != "":
+			_menu.linha("RELÍQUIA OBTIDA: " + Inventario.nome_fragmento(str(saque["reliquia"])).to_upper(), 22, Color(1.0, 0.82, 0.4))
 	if recorde:
 		_menu.linha("NOVO RECORDE!", 26, UI.COR_DESTAQUE)
 	if primeira_vez and id_fase == "rota_cinturao":

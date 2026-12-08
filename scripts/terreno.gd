@@ -9,7 +9,7 @@ extends MeshInstance3D
 
 var params: Dictionary = {
 	"t_base": 0.0, "t_amp": 1.0, "t_canyon_ini": 45.0, "t_canyon_fim": 110.0,
-	"t_canyon_alt": 40.0, "t_vale": 0.0, "t_meandro": 18.0,
+	"t_canyon_alt": 40.0, "t_vale": 0.0, "t_meandro": 18.0, "t_fundo": 0.0,
 }
 var passo := 2.5
 var largura := 440.0
@@ -39,7 +39,8 @@ func configurar(p: Dictionary, cores: Dictionary) -> void:
 		todos[k] = cores[k]
 	material = Shaders.material("terreno", todos)
 	material_override = material
-	custom_aabb = AABB(Vector3(-largura * 0.5, -80.0, -profundidade * 0.5), Vector3(largura, 260.0, profundidade))
+	var fundo := float(params["t_base"]) - float(params["t_fundo"]) - 20.0
+	custom_aabb = AABB(Vector3(-largura * 0.5, minf(-80.0, fundo), -profundidade * 0.5), Vector3(largura, 260.0 + maxf(0.0, -80.0 - fundo), profundidade))
 
 
 func seguir(z_trilho: float) -> void:
@@ -57,7 +58,15 @@ func altura(x: float, z: float) -> float:
 	var c := smoothstep(float(params["t_canyon_ini"]), float(params["t_canyon_fim"]), ax)
 	h += c * c * float(params["t_canyon_alt"]) * (0.8 + 0.2 * sin(z * 0.017 + x * 0.05))
 	h -= float(params["t_vale"]) * (1.0 - smoothstep(0.0, 24.0, ax))
+	h -= float(params["t_fundo"]) * perfil(z) * (1.0 - c)
 	return h + float(params["t_base"])
+
+
+## Trechos do leito que afundam mais ou menos (0..1). Igual ao shader.
+static func perfil(z: float) -> float:
+	var a := sin(z * 0.0021 + 0.7) * 0.5 + 0.5
+	var b := sin(z * 0.0057 + 2.1) * 0.5 + 0.5
+	return clampf(a * 0.65 + b * 0.35, 0.0, 1.0)
 
 
 ## Centro do cânion (o vale serpenteia).

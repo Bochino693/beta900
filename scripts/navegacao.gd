@@ -407,6 +407,7 @@ func _criar_nave() -> void:
 	modelo = Modelos.nave_jogador()
 	nave.add_child(modelo)
 	_chamas = modelo.get_meta("chamas", [])
+	Inventario.pintar(modelo)
 	cabine = Cabine.new()
 	cabine.position = OLHOS
 	cabine.visible = false
@@ -918,6 +919,8 @@ func _pausar() -> void:
 	c.pressed.connect(_ciclar_camera_botao.bind(c))
 	var q := _menu.botao("Qualidade gráfica: " + Game.nome_qualidade(), Callable())
 	q.pressed.connect(_ciclar_qualidade_botao.bind(q))
+	if not Game.arcade_ativo:
+		_menu.botao("Hangar", Game.ir_para_hangar.bind("navegacao"))
 	_menu.botao("Encerrar a corrida e voltar ao título" if Game.arcade_ativo else "Voltar ao título", Game.ir_para_titulo)
 	_menu.botao("Sair do jogo", get_tree().quit)
 

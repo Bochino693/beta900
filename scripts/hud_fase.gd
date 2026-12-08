@@ -36,6 +36,14 @@ var _painel_msg: PanelContainer
 var _lbl_msg: Label
 var _msg_t := 0.0
 var _msg_dur := 0.0
+var _estelares: Label = null
+var _icone_est: Control
+var _aviso_saque: Label
+var _est_exibidos := -1
+var _est_pulso := 0.0
+var _tw_saque: Tween
+var _info_chave := -1
+var _nome_arma := "LASER"
 
 
 func _ready() -> void:
@@ -161,11 +169,18 @@ func _ready() -> void:
 func atualizar(delta: float) -> void:
 	_t += delta
 	var j := fase.jogador
+	if _estelares == null:
+		_montar_saque()
+	_atualizar_saque(delta)
 	_escudo.value = j.escudo
-	var cor_escudo := UI.COR_PRIMARIA if j.escudo > 35.0 else UI.COR_PERIGO.lerp(Color.WHITE, 0.5 + 0.5 * sin(_t * 12.0))
+	var cor_escudo := UI.COR_PRIMARIA if j.escudo > j.escudo_max * 0.35 else UI.COR_PERIGO.lerp(Color.WHITE, 0.5 + 0.5 * sin(_t * 12.0))
 	UI.cor_barra(_escudo, cor_escudo)
 	_turbo.value = j.energia
-	_info.text = "BOMBAS %d     LASER NV %d" % [j.bombas, j.nivel_laser]
+	# texto só muda quando bombas/nível mudam (sem formatar string a cada quadro)
+	var chave := j.bombas * 10 + j.nivel_laser
+	if chave != _info_chave:
+		_info_chave = chave
+		_info.text = "BOMBAS %d     %s NV %d" % [j.bombas, _nome_arma, j.nivel_laser]
 	_pontos_exibidos = move_toward(_pontos_exibidos, float(fase.pontos), maxf(200.0, absf(fase.pontos - _pontos_exibidos) * 6.0) * delta)
 	_pontos.text = "%08d" % int(_pontos_exibidos)
 	if fase.arcade != null:
@@ -186,6 +201,58 @@ func atualizar(delta: float) -> void:
 	_dano = maxf(0.0, _dano - delta * 1.8)
 	var baixo := 0.25 + 0.15 * sin(_t * 6.0) if j.escudo <= 30.0 and j.vivo else 0.0
 	_mat_dano.set_shader_parameter("intensidade", maxf(_dano, baixo))
+
+
+## ---- Saque (estelares ✦ e fragmentos) ----
+func _montar_saque() -> void:
+	var j := fase.jogador
+	_escudo.max_value = j.escudo_max
+	_turbo.max_value = j.energia_max
+	_nome_arma = Inventario.nome_arma(j.arma)
+	var coluna := _abates.get_parent()
+	var linha := HBoxContainer.new()
+	linha.alignment = BoxContainer.ALIGNMENT_END
+	linha.add_theme_constant_override("separation", 6)
+	linha.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	coluna.add_child(linha)
+	_estelares = UI.rotulo_mono("", 20, Color(1.0, 0.84, 0.45))
+	_estelares.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	linha.add_child(_estelares)
+	_icone_est = Inventario.Icone.new("estelar", 20.0)
+	linha.add_child(_icone_est)
+	_aviso_saque = UI.rotulo("", 18, UI.COR_TEXTO, 3)
+	_aviso_saque.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_aviso_saque.modulate.a = 0.0
+	coluna.add_child(_aviso_saque)
+	linha.visible = fase.get("arcade") == null
+
+
+func _atualizar_saque(delta: float) -> void:
+	var n := Inventario.estelares()
+	if n != _est_exibidos:
+		if _est_exibidos >= 0 and n > _est_exibidos:
+			_est_pulso = 1.0
+		_est_exibidos = n
+		_estelares.text = Inventario.formatar(n)
+	if _est_pulso > 0.0:
+		_est_pulso = maxf(0.0, _est_pulso - delta * 3.0)
+		var k := _est_pulso
+		_estelares.modulate = Color(1.0 + k * 0.6, 1.0 + k * 0.5, 1.0 + k * 0.2)
+		_icone_est.scale = Vector2.ONE * (1.0 + k * 0.25)
+		_icone_est.pivot_offset = _icone_est.size * 0.5
+
+
+func aviso_saque(msg: String, cor: Color) -> void:
+	if _aviso_saque == null:
+		_montar_saque()
+	_aviso_saque.text = msg
+	_aviso_saque.label_settings.font_color = cor
+	_aviso_saque.modulate.a = 1.0
+	if _tw_saque and _tw_saque.is_valid():
+		_tw_saque.kill()
+	_tw_saque = _aviso_saque.create_tween()
+	_tw_saque.tween_interval(1.6)
+	_tw_saque.tween_property(_aviso_saque, "modulate:a", 0.0, 0.6)
 
 
 ## Modo Arcade: sem bombas nem barra de progresso (o relógio é do Arcade).

@@ -460,19 +460,10 @@ func _resultado() -> void:
 	if Game.args.has("auto"):
 		print("ARCADE %s: pontos=%d meta=%d alvos=%d/%d combo_max=%d perfeitas=%d colisoes=%d destruida=%s" % [id, pts, meta, acertos, alvos_criados, combo_max, perfeitas, colisoes, destruida])
 	var recorde := Game.registrar_recorde(chave_recorde(id), pts)
-	var estelares := pts / 100
-	if ResourceLoader.exists("res://scripts/inventario.gd"):
-		var inv: GDScript = load("res://scripts/inventario.gd")
-		if inv and inv.has_method("adicionar_estelares"):
-			inv.call("adicionar_estelares", estelares)
 	var passou := pts >= meta and not destruida
 	var fim := Game.fim_rodada_arcade(id, pts, passou)
 	var estado := str(fim["estado"])
-	var bonus_final := 0
-	if estado == "completo":
-		bonus_final = int(Game.arcade["vidas"]) * 50000
-		Game.arcade["pontos"] = int(Game.arcade["pontos"]) + bonus_final
-		Game.registrar_recorde("arcade_total", int(Game.arcade["pontos"]))
+	var bonus_final := int(fim.get("bonus", 0))
 	fase.get_tree().paused = true
 	var titulo := "FASE CONCLUÍDA!"
 	var cor := UI.COR_SUCESSO
@@ -508,7 +499,8 @@ func _resultado() -> void:
 	if bonus_final > 0:
 		m.linha("Bônus de vidas restantes: +%s" % _milhar(bonus_final), 22, UI.COR_DESTAQUE)
 	m.linha("TOTAL DA CORRIDA  %s   •   VIDAS %d   •   FASES %d / %d" % [_milhar(int(Game.arcade["pontos"])), maxi(vidas, 0), (Game.arcade["concluidas"] as Array).size(), Game.arenas_arcade().size()], 22, UI.COR_TEXTO)
-	m.linha("Estelares ganhos: +%d ✦" % estelares, 18, UI.COR_DESTAQUE)
+	if int(fim.get("posicao", 0)) > 0:
+		m.linha("ENTROU NO PLACAR: %dº LUGAR!" % int(fim["posicao"]), 26, UI.COR_DESTAQUE)
 	m.espaco(8)
 	if estado == "continua":
 		m.botao("Voltar ao mapa", Game.ir_para_mapa_arcade.bind(""))

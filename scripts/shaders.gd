@@ -458,9 +458,16 @@ uniform float t_canyon_fim = 110.0;
 uniform float t_canyon_alt = 40.0;
 uniform float t_vale = 0.0;
 uniform float t_meandro = 18.0;
+uniform float t_fundo = 0.0;
 #RUIDO
 varying vec3 wpos;
 varying float inclinacao;
+// perfil do leito ao longo do caminho: trechos que afundam mais ou menos (0..1)
+float perfil(float z) {
+	float a = sin(z * 0.0021 + 0.7) * 0.5 + 0.5;
+	float b = sin(z * 0.0057 + 2.1) * 0.5 + 0.5;
+	return clamp(a * 0.65 + b * 0.35, 0.0, 1.0);
+}
 float altura(vec2 p) {
 	float h = sin(p.x * 0.031 + sin(p.y * 0.011) * 2.0) * 3.5;
 	h += sin(p.y * 0.023 + p.x * 0.012) * 3.0;
@@ -471,6 +478,7 @@ float altura(vec2 p) {
 	float c = smoothstep(t_canyon_ini, t_canyon_fim, ax);
 	h += c * c * t_canyon_alt * (0.8 + 0.2 * sin(p.y * 0.017 + p.x * 0.05));
 	h -= t_vale * (1.0 - smoothstep(0.0, 24.0, ax));
+	h -= t_fundo * perfil(p.y) * (1.0 - c);
 	return h + t_base;
 }
 float caust(vec2 p, float t) {
@@ -1327,12 +1335,21 @@ uniform float emissao_base = 0.0;
 uniform float pulso = 0.0;
 uniform vec3 cor_borda : source_color = vec3(0.4, 0.7, 1.0);
 uniform float borda = 0.0;
+// Paleta: várias tintas numa malha só (uma chamada de desenho). A tinta de
+// cada vértice vem do alfa da cor: índice = (255 - alfa) / 16. Cores lineares.
+uniform bool paleta = false;
+uniform vec4 pal_cor[16];   // rgb = tinta, a = brilho de borda
+uniform vec4 pal_ven[16];   // rgb = tinta do ventre, a = variação por painel
+uniform vec4 pal_emi[16];   // rgb = emissão constante, a = emissão das linhas de painel
+uniform vec4 pal_mat[16];   // metal, rugosidade, painéis, desgaste (< 0: luz)
 #RUIDO
 varying vec3 p_obj;
 varying vec3 n_obj;
+varying flat int v_slot;
 void vertex() {
 	p_obj = VERTEX;
 	n_obj = NORMAL;
+	v_slot = clamp(int(floor((1.0 - COLOR.a) * 15.9375 + 0.5)), 0, 15);
 }
 float omite(float b, float eixo) {
 	return step(0.7, hash13(vec3(b, eixo, 5.3)));
@@ -1357,6 +1374,31 @@ void fragment() {
 	float tem = 1.0 - COLOR.b;
 	float ao = mix(1.0, COLOR.r, tem);
 	float conv = mix(0.5, COLOR.g, tem);
+	vec3 k_cor = cor;
+	vec3 k_ventre = cor_ventre;
+	float k_metal = metal;
+	float k_rugos = rugos;
+	float k_paineis = paineis;
+	float k_desgaste = desgaste;
+	float k_variacao = variacao;
+	vec3 k_emi = cor * emissao_base;
+	float k_linhas = emissao;
+	float k_borda = borda;
+	bool luz = false;
+	if (paleta) {
+		k_cor = pal_cor[v_slot].rgb;
+		k_borda = pal_cor[v_slot].a;
+		k_ventre = pal_ven[v_slot].rgb;
+		k_variacao = pal_ven[v_slot].a;
+		k_emi = pal_emi[v_slot].rgb;
+		k_linhas = pal_emi[v_slot].a;
+		k_metal = pal_mat[v_slot].x;
+		k_rugos = pal_mat[v_slot].y;
+		k_paineis = pal_mat[v_slot].z;
+		k_desgaste = pal_mat[v_slot].w;
+		luz = k_desgaste < 0.0;
+		k_desgaste = max(k_desgaste, 0.0);
+	}
 	vec3 an = abs(normalize(n_obj));
 	vec3 w = pow(an, vec3(6.0));
 	w /= (w.x + w.y + w.z);
@@ -1369,17 +1411,17 @@ void fragment() {
 	float ao_longo = w.x > w.y ? (w.x > w.z ? px.z : pz.z) : (w.y > w.z ? py.z : pz.z);
 	float fw = max(fwidth(dist), 1e-5);
 	float largura = 0.006;
-	float linha = (1.0 - smoothstep(largura - fw, largura + fw, dist)) * paineis;
+	float linha = (1.0 - smoothstep(largura - fw, largura + fw, dist)) * k_paineis;
 	float rebite_d = length(vec2(dist - 0.022, (fract(ao_longo * 14.0) - 0.5) / 14.0));
-	float rebite = (1.0 - smoothstep(0.004 - fw, 0.004 + fw, rebite_d)) * paineis * 0.6;
+	float rebite = (1.0 - smoothstep(0.004 - fw, 0.004 + fw, rebite_d)) * k_paineis * 0.6;
 	float n = fbm3(p_obj * 2.3, 3);
 	float n_fino = ruido3(p_obj * 31.0);
-	float tom = 1.0 + (hash13(vec3(id, 1.7, 9.1)) - 0.5) * 2.0 * variacao;
-	vec3 tinta = mix(cor, cor_ventre, smoothstep(0.05, -0.45, normalize(n_obj).y)) * tom;
+	float tom = 1.0 + (hash13(vec3(id, 1.7, 9.1)) - 0.5) * 2.0 * k_variacao;
+	vec3 tinta = mix(k_cor, k_ventre, smoothstep(0.05, -0.45, normalize(n_obj).y)) * tom;
 	tinta *= 0.94 + n * 0.12;
 	// desgaste: lascas de tinta nas quinas mostram o metal
 	float quina = smoothstep(0.6, 0.85, conv);
-	float lasca = smoothstep(0.74, 0.9, conv + (n_fino - 0.5) * 0.22 + (n - 0.5) * 0.1) * desgaste;
+	float lasca = smoothstep(0.74, 0.9, conv + (n_fino - 0.5) * 0.22 + (n - 0.5) * 0.1) * k_desgaste;
 	lasca = clamp(lasca, 0.0, 1.0);
 	// quinas chanfradas pegam mais luz (tinta mais clara no bisel)
 	tinta = mix(tinta, min(tinta * 1.22 + 0.03, vec3(1.0)), quina * 0.6);
@@ -1388,22 +1430,31 @@ void fragment() {
 	vec3 c = mix(tinta, cor_metal, lasca);
 	c *= 1.0 - suj * 0.65;
 	c *= 1.0 - linha * 0.6 - rebite * 0.25;
-	ALBEDO = c;
-	METALLIC = mix(metal, 0.92, lasca);
-	float r = rugos + (hash13(vec3(id, 4.2, 2.2)) - 0.5) * 0.08 + n_fino * 0.05;
-	r = mix(r, 0.28, lasca) + suj * 0.35 + linha * 0.25;
-	ROUGHNESS = clamp(r, 0.04, 1.0);
-	AO = mix(0.18, 1.0, ao) * (1.0 - linha * 0.3);
-	AO_LIGHT_AFFECT = 0.45;
 	float bat = 1.0;
 	if (pulso > 0.0) {
 		bat = 0.65 + 0.35 * sin(TIME * pulso + p_obj.z * 2.0);
 	}
-	vec3 emi = cor_emissao * emissao * linha / max(paineis, 0.01) * bat * ao;
-	emi += cor * emissao_base * ao;
 	float fres = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0);
-	emi += cor_borda * borda * fres;
-	EMISSION = emi;
+	if (luz) {
+		// lâmpada: só o brilho próprio (como um material sem sombreamento)
+		ALBEDO = k_cor * 0.04;
+		METALLIC = 0.0;
+		ROUGHNESS = 0.3;
+		AO = 1.0;
+		EMISSION = k_emi;
+	} else {
+		ALBEDO = c;
+		METALLIC = mix(k_metal, 0.92, lasca);
+		float r = k_rugos + (hash13(vec3(id, 4.2, 2.2)) - 0.5) * 0.08 + n_fino * 0.05;
+		r = mix(r, 0.28, lasca) + suj * 0.35 + linha * 0.25;
+		ROUGHNESS = clamp(r, 0.04, 1.0);
+		AO = mix(0.18, 1.0, ao) * (1.0 - linha * 0.3);
+		AO_LIGHT_AFFECT = 0.45;
+		vec3 emi = cor_emissao * k_linhas * linha / max(k_paineis, 0.01) * bat * ao;
+		emi += k_emi * ao;
+		emi += cor_borda * k_borda * fres;
+		EMISSION = emi;
+	}
 }
 """
 

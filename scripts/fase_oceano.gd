@@ -1,14 +1,18 @@
 class_name FaseOceano
 extends FaseBase
 ## =============================================================================
-##  NERÍDIA — o Planeta do Mar. A fase inteira acontece debaixo d'água:
-##  cânion submarino com florestas de algas, corais, raios de luz vindos da
-##  superfície, naufrágios, criaturas bioluminescentes e robôs invasores.
+##  NERÍDIA — o Planeta do Mar. A fase inteira acontece no fundo do oceano:
+##  a nave voa no meio da água, bem acima de um cânion abissal cujo leito
+##  afunda e sobe em trechos (fossas e cristas), com paredões altos dos lados,
+##  florestas de algas, corais, naufrágios, criaturas bioluminescentes e robôs.
 ##  Missão: estourar as bolhas-prisão e libertar o povo Nerídio.
 ##  Chefe: TALASSOR, O REI DOS MARES (o imperador-titã do tridente).
 ## =============================================================================
 
 const SUPERFICIE := 58.0
+## Leito do mar: bem abaixo da área de voo, com fossas que afundam mais.
+const LEITO_BASE := -30.0
+const LEITO_FOSSA := 50.0
 const CORES_CORAL := [
 	Color(1.0, 0.35, 0.45), Color(1.0, 0.55, 0.2), Color(0.75, 0.3, 1.0),
 	Color(1.0, 0.85, 0.25), Color(0.25, 0.9, 0.85), Color(1.0, 0.45, 0.75),
@@ -20,6 +24,14 @@ var _mat_rocha: ShaderMaterial
 var _mat_raio: ShaderMaterial
 var _mat_anemona: ShaderMaterial
 var _malha_ramo: CylinderMesh
+## Cenário esculpido do pacote do mar (ModelosMar); sem ele, o antigo.
+var _hd := false
+var _hd_rocha: ShaderMaterial
+var _hd_coral: ShaderMaterial
+var _hd_anemona: ShaderMaterial
+var _hd_alga: ShaderMaterial
+var _baleias: Array = []
+var _t_mar := 0.0
 
 
 func _tipos_para_aquecer() -> Array:
@@ -34,8 +46,8 @@ func _configurar_ambiente() -> void:
 	# céu "submarino" (gradiente da superfície ao abismo)
 	var ceu := Sky.new()
 	ceu.sky_material = Shaders.material("ceu_submarino", {
-		"cor_topo": Color(0.25, 0.75, 0.85), "cor_meio": Color(0.02, 0.17, 0.28),
-		"cor_fundo": Color(0.0, 0.02, 0.06), "dir_luz": Vector3(0.25, 1.0, -0.4),
+		"cor_topo": Color(0.07, 0.32, 0.42), "cor_meio": Color(0.01, 0.1, 0.17),
+		"cor_fundo": Color(0.0, 0.01, 0.03), "dir_luz": Vector3(0.25, 1.0, -0.4),
 	})
 	ambiente.background_mode = Environment.BG_SKY
 	ambiente.sky = ceu
@@ -45,13 +57,13 @@ func _configurar_ambiente() -> void:
 	ambiente.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	# água: névoa densa azul-esverdeada
 	ambiente.fog_enabled = true
-	ambiente.fog_light_color = Color(0.03, 0.2, 0.3)
+	ambiente.fog_light_color = Color(0.02, 0.14, 0.22)
 	ambiente.fog_light_energy = 1.0
-	ambiente.fog_density = 0.0105
+	ambiente.fog_density = 0.0056
 	ambiente.fog_sky_affect = 0.55
 	ambiente.fog_height = SUPERFICIE + 20.0
 	ambiente.fog_height_density = 0.0
-	ambiente.volumetric_fog_density = 0.018
+	ambiente.volumetric_fog_density = 0.011
 	ambiente.volumetric_fog_albedo = Color(0.35, 0.75, 0.85)
 	ambiente.volumetric_fog_emission = Color(0.0, 0.03, 0.05)
 	ambiente.volumetric_fog_anisotropy = 0.55
@@ -71,23 +83,14 @@ func _configurar_ambiente() -> void:
 	# chão: cânion submarino
 	terreno = Terreno.new()
 	terreno.configurar(
-		{"t_base": 0.0, "t_amp": 1.15, "t_canyon_ini": 38.0, "t_canyon_fim": 100.0,
-		"t_canyon_alt": 62.0, "t_vale": 6.0, "t_meandro": 22.0},
+		{"t_base": LEITO_BASE, "t_amp": 1.3, "t_canyon_ini": 52.0, "t_canyon_fim": 135.0,
+		"t_canyon_alt": 125.0, "t_vale": 8.0, "t_meandro": 26.0, "t_fundo": LEITO_FOSSA},
 		{"cor_baixa": Color(0.62, 0.58, 0.45), "cor_media": Color(0.42, 0.42, 0.36),
 		"cor_alta": Color(0.25, 0.3, 0.3), "cor_rocha": Color(0.2, 0.22, 0.24),
 		"caustica": 1.1, "cor_caustica": Color(0.45, 0.85, 1.0), "rugosidade": 0.92})
 	terreno.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(terreno)
-	# superfície da água vista de baixo
-	var superficie := MeshInstance3D.new()
-	var pm := PlaneMesh.new()
-	pm.size = Vector2(1400, 1400)
-	superficie.mesh = pm
-	superficie.material_override = Shaders.material("superficie_agua", {"cor": Color(0.35, 0.8, 0.95)})
-	superficie.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	superficie.position = Vector3(0, SUPERFICIE, 0)
-	add_child(superficie)
-	seguir_trilho(superficie, -500.0)
+	# (no fundo do mar a superfície fica longe demais para ser vista)
 	# neve marinha e bolhas acompanhando a câmera
 	var neve := Efeitos.ambiente_particulas(Color(0.7, 0.9, 1.0, 0.55), 900, Vector3(40, 22, 70), 0.22, Vector3(0, -0.15, 0))
 	neve.position = Vector3(0, 0, -50)
@@ -102,6 +105,12 @@ func _configurar_ambiente() -> void:
 		"musgo": 0.75, "cor_musgo": Color(0.12, 0.36, 0.3), "escala": 0.35})
 	_mat_raio = Shaders.material("raio_luz", {"cor": Color(0.45, 0.85, 1.0), "intensidade": 0.32})
 	_mat_anemona = Shaders.material("bioluminescente", {"cor": Color(0.2, 0.6, 1.0), "cor_brilho": Color(0.3, 1.0, 0.9), "pulso_vel": 1.6})
+	_hd = ModelosMar.disponivel()
+	if _hd:
+		_hd_rocha = ModelosMar.mat_rocha(1.0, 0.6)
+		_hd_coral = ModelosMar.mat_coral(Color.WHITE, 0.35)
+		_hd_anemona = ModelosMar.mat_anemona(Color(0.35, 0.8, 1.0), 0.8)
+		_hd_alga = ModelosMar.mat_alga(1.2)
 	_malha_ramo = CylinderMesh.new()
 	_malha_ramo.top_radius = 0.18
 	_malha_ramo.bottom_radius = 0.5
@@ -177,8 +186,8 @@ func _criar_chefe() -> Chefe:
 	c.tipo = "rei_mar"
 	# a água clareia para revelar o titã por inteiro
 	var tw := create_tween().set_parallel()
-	tw.tween_property(ambiente, "fog_density", 0.0058, 5.0)
-	tw.tween_property(ambiente, "volumetric_fog_density", 0.011, 5.0)
+	tw.tween_property(ambiente, "fog_density", 0.0038, 5.0)
+	tw.tween_property(ambiente, "volumetric_fog_density", 0.007, 5.0)
 	return c
 
 
@@ -186,6 +195,9 @@ func _criar_chefe() -> Chefe:
 #  Cenário procedural de cada trecho
 # -----------------------------------------------------------------------------
 func _gerar_trecho(raiz: Node3D, z0: float, z1: float, indice: int) -> void:
+	if _hd:
+		_gerar_trecho_hd(raiz, z0, z1, indice)
+		return
 	var r := rng_trecho(indice)
 	var dens := Game.densidade()
 	var escuridao := clampf((-z0 - 3000.0) / 900.0, 0.0, 1.0)
@@ -245,16 +257,16 @@ func _gerar_trecho(raiz: Node3D, z0: float, z1: float, indice: int) -> void:
 		anemonas.append(Transform3D(Basis.IDENTITY.scaled(Vector3(s, s * 1.8, s)), Vector3(x, terreno.altura(x, z) + s * 0.6, z)))
 	if not anemonas.is_empty():
 		multimesh(raiz, Modelos.esfera(12), _mat_anemona, anemonas)
-	# --- raios de luz vindos da superfície (somem no abismo)
-	if escuridao < 0.95:
+	# --- raios de luz vindos de cima: só onde o leito é mais raso
+	if escuridao < 0.95 and Terreno.perfil((z0 + z1) * 0.5) < 0.35:
 		for i in 2:
 			var q := MeshInstance3D.new()
 			var qm := QuadMesh.new()
-			qm.size = Vector2(r.randf_range(8.0, 16.0), 95.0)
+			qm.size = Vector2(r.randf_range(8.0, 16.0), 140.0)
 			q.mesh = qm
 			q.material_override = _mat_raio
 			q.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			q.position = Vector3(r.randf_range(-45.0, 45.0), SUPERFICIE - 46.0, r.randf_range(z1, z0))
+			q.position = Vector3(r.randf_range(-60.0, 60.0), SUPERFICIE - 50.0, r.randf_range(z1, z0))
 			q.rotation = Vector3(0, r.randf() * TAU, deg_to_rad(r.randf_range(-14.0, -6.0)))
 			raiz.add_child(q)
 	# --- naufrágio (marco visual) a cada ~450 m
@@ -288,23 +300,161 @@ func _gerar_trecho(raiz: Node3D, z0: float, z1: float, indice: int) -> void:
 		_pilar(raiz, r, 9.0, z0 - 38.0)
 
 
+## Leito esculpido: tudo em MultiMesh (uma chamada de desenho por peça).
+func _gerar_trecho_hd(raiz: Node3D, z0: float, z1: float, indice: int) -> void:
+	var r := rng_trecho(indice)
+	var dens := Game.densidade()
+	var escuridao := clampf((-z0 - 3000.0) / 900.0, 0.0, 1.0)
+	var zm := (z0 + z1) * 0.5
+	var fundo := Terreno.perfil(zm)  # 0 = leito mais raso, 1 = fossa
+	# --- florestas de algas gigantes (mais nos trechos rasos e junto aos paredões)
+	var algas: Array = []
+	for i in int(lerpf(46.0, 14.0, fundo) * dens):
+		var x := r.randf_range(-150.0, 150.0)
+		var z := r.randf_range(z1, z0)
+		var alta := r.randf_range(9.0, 26.0) * (1.35 if absf(x) > 45.0 else 0.9)
+		var b := Basis(Vector3.UP, r.randf() * TAU).scaled(Vector3.ONE * alta)
+		algas.append(Transform3D(b, Vector3(x, terreno.altura(x, z) - 0.3, z)))
+	ModelosMar.multimesh(raiz, ModelosMar.malha("alga"), _hd_alga, algas, [], false)
+	# --- recifes: corais em ramo, cérebro e leque, coloridos por instância
+	var corais := {}
+	var cores := {}
+	for i in int(22 * dens):
+		var cx := r.randf_range(-110.0, 110.0)
+		var cz := r.randf_range(z1, z0)
+		var chao := terreno.altura(cx, cz)
+		for k in r.randi_range(2, 5):
+			var peca: String = ModelosMar.CORAIS[r.randi() % ModelosMar.CORAIS.size()]
+			var sc := r.randf_range(1.2, 3.2)
+			var px := cx + r.randf_range(-4.0, 4.0)
+			var pz := cz + r.randf_range(-4.0, 4.0)
+			var b := Basis(Vector3.UP, r.randf() * TAU).scaled(Vector3.ONE * sc)
+			if not corais.has(peca):
+				corais[peca] = []
+				cores[peca] = []
+			(corais[peca] as Array).append(Transform3D(b, Vector3(px, terreno.altura(px, pz) - 0.15, pz)))
+			(cores[peca] as Array).append(ModelosMar.CORES_CORAL[r.randi() % ModelosMar.CORES_CORAL.size()])
+	for peca in corais:
+		ModelosMar.multimesh(raiz, ModelosMar.malha(peca), _hd_coral, corais[peca], cores[peca], false)
+	# --- rochas: matacões, lajes, blocos e colunas partidas
+	var rochas := {}
+	for i in int(14 * dens) + 3:
+		var lado := -1.0 if r.randf() < 0.5 else 1.0
+		var x := lado * r.randf_range(10.0, 140.0)
+		var z := r.randf_range(z1, z0)
+		var sc := r.randf_range(2.5, 11.0)
+		var v := r.randi() % 4
+		var b := Basis(Vector3.UP, r.randf() * TAU).rotated(Vector3(1, 0, 0), r.randf_range(-0.15, 0.15)).scaled(Vector3.ONE * sc)
+		if not rochas.has(v):
+			rochas[v] = []
+		(rochas[v] as Array).append(Transform3D(b, Vector3(x, terreno.altura(x, z) + 0.6 * sc - 0.8, z)))
+	for v in rochas:
+		ModelosMar.multimesh(raiz, ModelosMar.malha_rocha(v), _hd_rocha, rochas[v], [], Game.sombras_ativas())
+	# --- anêmonas bioluminescentes (mais nas fossas escuras)
+	var anemonas: Array = []
+	for i in int((6 + (escuridao + fundo) * 9) * dens):
+		var x := r.randf_range(-80.0, 80.0)
+		var z := r.randf_range(z1, z0)
+		var sc := r.randf_range(0.9, 2.4)
+		anemonas.append(Transform3D(Basis(Vector3.UP, r.randf() * TAU).scaled(Vector3.ONE * sc), Vector3(x, terreno.altura(x, z) - 0.1, z)))
+	ModelosMar.multimesh(raiz, ModelosMar.malha("anemona"), _hd_anemona, anemonas, [], false)
+	# --- raios de luz vindos de cima: só onde o leito é mais raso
+	if escuridao < 0.95 and fundo < 0.35:
+		for i in 2:
+			var q := MeshInstance3D.new()
+			var qm := QuadMesh.new()
+			qm.size = Vector2(r.randf_range(8.0, 16.0), 140.0)
+			q.mesh = qm
+			q.material_override = _mat_raio
+			q.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			q.position = Vector3(r.randf_range(-60.0, 60.0), SUPERFICIE - 50.0, r.randf_range(z1, z0))
+			q.rotation = Vector3(0, r.randf() * TAU, deg_to_rad(r.randf_range(-14.0, -6.0)))
+			raiz.add_child(q)
+	# --- naufrágio deitado no leito (marco visual) a cada ~450 m
+	if indice % 9 == 4:
+		var lado := -1.0 if indice % 2 == 0 else 1.0
+		var nav := ModelosMar.naufragio()
+		if nav:
+			var x := lado * r.randf_range(40.0, 60.0)
+			nav.position = Vector3(x, terreno.altura(x, zm) - 1.0, zm)
+			nav.rotation = Vector3(deg_to_rad(r.randf_range(-4, 4)), deg_to_rad(r.randf_range(-50, 50)), deg_to_rad(lado * r.randf_range(6, 16)))
+			raiz.add_child(nav)
+	# --- leviatã passando ao longe, nas fossas
+	if indice % 13 == 7:
+		_baleia_ao_longe(raiz, r, zm)
+	# --- obstáculos no caminho
+	if not trecho_livre_para_obstaculos(z0):
+		return
+	var sorteio := r.randf()
+	if sorteio < 0.22:
+		_pilar(raiz, r, r.randf_range(-13.0, 13.0), zm)
+	elif sorteio < 0.34:
+		_arco(raiz, r, zm)
+	elif sorteio < 0.46:
+		_coral_gigante(raiz, r, r.randf_range(-12.0, 12.0), zm)
+	elif sorteio < 0.52:
+		_pilar(raiz, r, -9.0, z0 - 12.0)
+		_pilar(raiz, r, 9.0, z0 - 38.0)
+
+
+## Um leviatã enorme nadando devagar bem abaixo e ao lado da rota.
+func _baleia_ao_longe(raiz: Node3D, r: RandomNumberGenerator, z: float) -> void:
+	var b := ModelosMar.baleia()
+	if b == null:
+		return
+	var lado := -1.0 if r.randf() < 0.5 else 1.0
+	var x := lado * r.randf_range(70.0, 110.0)
+	var y := lerpf(terreno.altura(x, z) + 25.0, altura_trilho - 18.0, 0.5)
+	b.position = Vector3(x, y, z)
+	b.rotation.y = deg_to_rad(r.randf_range(150.0, 210.0)) if r.randf() < 0.5 else deg_to_rad(r.randf_range(-30.0, 30.0))
+	b.scale = Vector3.ONE * r.randf_range(0.8, 1.15)
+	for mi in b.find_children("*", "MeshInstance3D", true, false):
+		(mi as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	raiz.add_child(b)
+	_baleias.append(b)
+
+
+func _physics_process(delta: float) -> void:
+	super(delta)
+	_t_mar += delta
+	for i in range(_baleias.size() - 1, -1, -1):
+		if not is_instance_valid(_baleias[i]):
+			_baleias.remove_at(i)
+			continue
+		var b: Node3D = _baleias[i]
+		ModelosMar.animar_baleia(b, _t_mar + i * 1.7, 0.35)
+		b.position += -b.global_transform.basis.z * 4.0 * delta
+
+
 ## Coluna de rocha do fundo até acima da área de voo.
 func _pilar(raiz: Node3D, r: RandomNumberGenerator, x: float, z: float) -> void:
 	var chao := terreno.altura(x, z)
 	var topo := altura_trilho + limite_y_max + r.randf_range(4.0, 20.0)
 	var alt := topo - chao
 	var raio := r.randf_range(2.6, 4.2)
+	if _hd:
+		# coluna esculpida (base y = 0, altura ~61, raio 6 -> 3), esticada até o topo
+		var p := ModelosMar.pilar(r.randi() % 2)
+		if p:
+			var vis := Node3D.new()
+			p.scale = Vector3(raio / 3.2, alt / 61.0, raio / 3.2)
+			p.rotation.y = r.randf() * TAU
+			vis.add_child(p)
+			criar_obstaculo(Vector3(x, chao, z), vis, [Obstaculo.cilindro(raio * 0.9, alt, Vector3(0, alt * 0.5, 0))], raiz)
+			return
 	var vis := Node3D.new()
 	var n := int(ceil(alt / (raio * 1.5)))
+	var pedras := {}
 	for i in n:
-		var s := raio * r.randf_range(1.0, 1.35)
-		var mi := MeshInstance3D.new()
-		mi.mesh = Modelos.malha_rocha(r.randi() % 4)
-		mi.material_override = _mat_rocha
-		mi.position = Vector3(r.randf_range(-0.5, 0.5), (i + 0.5) * alt / n, r.randf_range(-0.5, 0.5))
-		mi.rotation = Vector3(r.randf() * TAU, r.randf() * TAU, r.randf() * TAU)
-		mi.scale = Vector3(s, alt / n * 0.75, s)
-		vis.add_child(mi)
+		# mais grosso na base, afinando para o alto
+		var s := raio * r.randf_range(1.0, 1.35) * lerpf(1.35, 1.0, float(i) / maxf(1.0, n - 1.0))
+		var b := Basis.from_euler(Vector3(r.randf() * TAU, r.randf() * TAU, r.randf() * TAU)).scaled(Vector3(s, alt / n * 0.75, s))
+		var v := r.randi() % 4
+		if not pedras.has(v):
+			pedras[v] = []
+		(pedras[v] as Array).append(Transform3D(b, Vector3(r.randf_range(-0.5, 0.5), (i + 0.5) * alt / n, r.randf_range(-0.5, 0.5))))
+	for v in pedras:
+		multimesh(vis, Modelos.malha_rocha(v), _mat_rocha, pedras[v], [], true)
 	# algas penduradas no pilar
 	var algas: Array = []
 	for i in 6:
@@ -319,24 +469,70 @@ func _pilar(raiz: Node3D, r: RandomNumberGenerator, x: float, z: float) -> void:
 func _arco(raiz: Node3D, r: RandomNumberGenerator, z: float) -> void:
 	var y := altura_trilho + r.randf_range(-1.0, 4.0)
 	var vao := r.randf_range(13.0, 18.0)
+	if _hd:
+		var arco := ModelosMar.arco()
+		if arco:
+			# o vão (até ~30 m) cresce até a área de voo; passe por baixo do arco
+			var chao := minf(terreno.altura(-30.0, z), terreno.altura(30.0, z))
+			var sc := maxf(1.0, (y + 4.0 - chao) / 30.0)
+			var vis := Node3D.new()
+			arco.scale = Vector3.ONE * sc
+			vis.add_child(arco)
+			var cx := AABB()
+			var primeiro := true
+			for mi in arco.find_children("*", "MeshInstance3D", true, false):
+				var bb := (mi as MeshInstance3D).get_aabb()
+				cx = bb if primeiro else cx.merge(bb)
+				primeiro = false
+			var topo := cx.end.y * sc
+			var base_viga := 30.0 * sc
+			var esp := maxf(3.0, topo - base_viga)
+			criar_obstaculo(Vector3(0, chao, z), vis, [Obstaculo.caixa(Vector3(cx.size.x * sc * 0.9, esp * 0.85, maxf(4.0, cx.size.z * sc * 0.6)), Vector3(0, base_viga + esp * 0.5, 0))], raiz)
+			return
 	_pilar(raiz, r, -vao - 3.0, z)
 	_pilar(raiz, r, vao + 3.0, z)
 	var vis := Node3D.new()
+	var pedras := {}
 	for i in 7:
-		var mi := MeshInstance3D.new()
-		mi.mesh = Modelos.malha_rocha(r.randi() % 4)
-		mi.material_override = _mat_rocha
 		var t := float(i) / 6.0
-		mi.position = Vector3(lerpf(-vao - 2.0, vao + 2.0, t), sin(t * PI) * 2.5, 0)
-		mi.rotation = Vector3(r.randf() * TAU, r.randf() * TAU, 0)
-		mi.scale = Vector3(4.2, 3.0, 4.0)
-		vis.add_child(mi)
+		var b := Basis.from_euler(Vector3(r.randf() * TAU, r.randf() * TAU, 0)).scaled(Vector3(4.2, 3.0, 4.0))
+		var v := r.randi() % 4
+		if not pedras.has(v):
+			pedras[v] = []
+		(pedras[v] as Array).append(Transform3D(b, Vector3(lerpf(-vao - 2.0, vao + 2.0, t), sin(t * PI) * 2.5, 0)))
+	for v in pedras:
+		multimesh(vis, Modelos.malha_rocha(v), _mat_rocha, pedras[v], [], true)
 	criar_obstaculo(Vector3(0, y + 6.5, z), vis, [Obstaculo.caixa(Vector3(vao * 2.0 + 8.0, 5.0, 6.0), Vector3(0, 1.0, 0))], raiz)
 
 
 ## Coral gigante destrutível que cresce até a área de voo (vale pontos).
 func _coral_gigante(raiz: Node3D, r: RandomNumberGenerator, x: float, z: float) -> void:
 	var chao := terreno.altura(x, z)
+	if altura_trilho - chao > 50.0:
+		_pilar(raiz, r, x, z)
+		return
+	if _hd:
+		# tronco de rocha coberto de corais grandes no alto (destrutível)
+		var alt_hd := altura_trilho + r.randf_range(-2.0, 5.0) - chao
+		var vis_hd := Node3D.new()
+		var tronco := ModelosMar.pilar(r.randi() % 2)
+		if tronco:
+			tronco.scale = Vector3(0.55, alt_hd / 61.0, 0.55)
+			vis_hd.add_child(tronco)
+		var cor_c: Color = ModelosMar.CORES_CORAL[r.randi() % ModelosMar.CORES_CORAL.size()]
+		var por_peca := {}
+		for i in 9:
+			var peca: String = ModelosMar.CORAIS[r.randi() % ModelosMar.CORAIS.size()]
+			var d := Vector3(r.randf_range(-1, 1), 0, r.randf_range(-1, 1)).normalized() * r.randf_range(0.5, 2.5)
+			var sc := r.randf_range(2.2, 3.6)
+			if not por_peca.has(peca):
+				por_peca[peca] = []
+			(por_peca[peca] as Array).append(Transform3D(Basis(Vector3.UP, r.randf() * TAU).scaled(Vector3.ONE * sc), Vector3(d.x, alt_hd * r.randf_range(0.55, 0.95), d.z)))
+		for peca in por_peca:
+			ModelosMar.multimesh(vis_hd, ModelosMar.malha(peca), _hd_coral, por_peca[peca], [cor_c, cor_c * 0.85, cor_c * 1.1], false)
+		var o_hd := criar_obstaculo(Vector3(x, chao, z), vis_hd, [Obstaculo.cilindro(3.0, alt_hd, Vector3(0, alt_hd * 0.5, 0)), Obstaculo.esfera(5.5, Vector3(0, alt_hd * 0.8, 0))], raiz, 9.0, 18.0)
+		o_hd.pontos = 150
+		return
 	var alt := altura_trilho + r.randf_range(-2.0, 5.0) - chao
 	var cor: Color = CORES_CORAL[r.randi() % CORES_CORAL.size()]
 	var vis := Node3D.new()

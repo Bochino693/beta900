@@ -76,7 +76,7 @@ func coletar(j: NaveJogador) -> void:
 		"laser":
 			j.nivel_laser = mini(j.nivel_laser + 1, 3)
 		"bomba":
-			j.bombas = mini(j.bombas + 1, 9)
+			j.bombas = mini(j.bombas + 1, j.bombas_max)
 		"gravidade":
 			fase.ativar_estabilizador(12.0)
 		"anel":

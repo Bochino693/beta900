@@ -304,11 +304,30 @@ func _criar_portal(id: String) -> void:
 	portal.basis = Basis.looking_at(dir, Vector3.UP)
 	var cor_a := Color(0.2, 0.85, 1.0) if liberado else Color(0.4, 0.4, 0.45)
 	var cor_b := Color(0.55, 0.25, 1.0) if liberado else Color(0.25, 0.25, 0.3)
-	Modelos.parte(portal, Modelos.toro(0.05, 64), Modelos.mat(Color(0.5, 0.52, 0.56), 0.9, 0.3), Vector3.ZERO, Vector3(90, 0, 0), Vector3.ONE * 150.0)
-	for i in 8:
-		var a := TAU * i / 8.0
-		var cor := Color(0.3, 1.0, 0.6) if liberado else Color(1.0, 0.2, 0.15)
-		Modelos.parte(portal, Modelos.esfera(10), Modelos.brilho(cor, 5.0), Vector3(cos(a), sin(a), 0) * 75.0, Vector3.ZERO, Vector3.ONE * 5.0)
+	var cor_luz := Color(0.3, 1.0, 0.6) if liberado else Color(1.0, 0.2, 0.15)
+	# portal esculpido (blocos blindados chanfrados) quando o .glb o traz
+	var hd: Variant = Modelos.do_modulo("criar", "portal_rota")
+	if hd is Node3D:
+		var g := hd as Node3D
+		portal.add_child(g)
+		var cx := AABB()
+		var primeiro := true
+		for n in g.find_children("*", "MeshInstance3D", true, false):
+			var mi := n as MeshInstance3D
+			var b := (g.global_transform.affine_inverse() * mi.global_transform) * mi.get_aabb()
+			cx = b if primeiro else cx.merge(b)
+			primeiro = false
+			if mi.name.contains("luz"):
+				mi.material_override = Modelos.brilho(cor_luz, 4.0)
+		var lado := maxf(cx.size.x, cx.size.y)
+		if lado > 0.01:
+			g.scale = Vector3.ONE * (168.0 / lado)
+			g.position = -(cx.position + cx.size * 0.5) * g.scale.x
+	else:
+		Modelos.parte(portal, Modelos.toro(0.05, 64), Modelos.mat(Color(0.5, 0.52, 0.56), 0.9, 0.3), Vector3.ZERO, Vector3(90, 0, 0), Vector3.ONE * 150.0)
+		for i in 8:
+			var a := TAU * i / 8.0
+			Modelos.parte(portal, Modelos.esfera(10), Modelos.brilho(cor_luz, 5.0), Vector3(cos(a), sin(a), 0) * 75.0, Vector3.ZERO, Vector3.ONE * 5.0)
 	var disco := MeshInstance3D.new()
 	disco.mesh = Modelos.quad()
 	disco.material_override = Shaders.material("portal", {"cor_a": cor_a, "cor_b": cor_b, "energia": 1.6 if liberado else 0.5})

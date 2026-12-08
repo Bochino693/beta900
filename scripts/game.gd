@@ -120,9 +120,13 @@ func _unhandled_input(event: InputEvent) -> void:
 # -----------------------------------------------------------------------------
 func registrar_host(no: Node) -> void:
 	host = no
+	# testes: --modo_credito força o modo fichas nesta execução (não grava)
+	if args.has("modo_credito"):
+		config["modo_credito"] = true
+	if args.has("creditos"):
+		creditos = int(args["creditos"])
+	_atualizar_creditos()
 	if args.has("arcade"):
-		if args.has("creditos"):
-			creditos = int(args["creditos"])
 		if str(args["arcade"]) in ["", "true", "1"]:
 			novo_arcade()
 			ir_para_mapa_arcade("neridia")

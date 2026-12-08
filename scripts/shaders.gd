@@ -1316,6 +1316,9 @@ void fragment() {
 ## rebites procedurais no espaço do objeto (triplanar), tom levemente
 ## diferente em cada painel, ventre em outra cor, brilho de borda e
 ## emissão opcional nas linhas de painel (inimigos) ou na peça inteira.
+## paleta = true: várias tintas na mesma malha (uma chamada de desenho); o
+## alfa da cor do vértice escolhe a tinta i, lida de pal_cor/pal_ven/
+## pal_emi/pal_mat[i] (montadas por ModelosNaves._paleta).
 const CASCO := """
 shader_type spatial;
 render_mode specular_schlick_ggx;

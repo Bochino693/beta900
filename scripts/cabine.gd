@@ -22,34 +22,29 @@ var _manche: Node3D
 var _mat_alerta: StandardMaterial3D
 var _mats_contato: Dictionary = {}
 var _t := 0.0
+var _hd := false
 
 
 func _ready() -> void:
-	var metal := Modelos.mat(Color(0.16, 0.17, 0.2), 0.75, 0.45)
-	var metal_claro := Modelos.mat(Color(0.55, 0.58, 0.62), 0.8, 0.35)
-	var painel := Modelos.mat(Color(0.05, 0.055, 0.07), 0.3, 0.7)
 	var tela := Modelos.mat(Color(0.0, 0.02, 0.04), 0.0, 0.3, Color(0.03, 0.18, 0.3), 0.5)
-	var laranja := Modelos.mat(Color(1.0, 0.42, 0.08), 0.3, 0.4, Color(1.0, 0.3, 0.05), 0.4)
-	# moldura do vidro (colunas e arco superior)
-	for lado in [-1.0, 1.0]:
-		_viga(Vector3(0.62 * lado, -0.28, -0.78), Vector3(0.34 * lado, 0.42, -0.98), 0.045, metal_claro)
-		_viga(Vector3(0.34 * lado, 0.42, -0.98), Vector3(0.36 * lado, 0.55, 0.2), 0.04, metal_claro)
-		_viga(Vector3(0.62 * lado, -0.28, -0.78), Vector3(0.82 * lado, -0.12, 0.25), 0.05, metal)
-		_viga(Vector3(0.82 * lado, -0.12, 0.25), Vector3(0.36 * lado, 0.55, 0.2), 0.04, metal)
-	_viga(Vector3(-0.34, 0.42, -0.98), Vector3(0.34, 0.42, -0.98), 0.035, metal_claro)
-	_viga(Vector3(0.0, 0.5, -0.6), Vector3(0.0, 0.6, 0.25), 0.03, metal)
-	# painel principal e consoles laterais
-	Modelos.parte(self, Modelos.cubo(), painel, Vector3(0, -0.47, -0.78), Vector3(-18, 0, 0), Vector3(1.45, 0.32, 0.5))
-	Modelos.parte(self, Modelos.cubo(), laranja, Vector3(0, -0.31, -0.62), Vector3(-18, 0, 0), Vector3(1.42, 0.012, 0.02))
-	for lado in [-1.0, 1.0]:
-		Modelos.parte(self, Modelos.cubo(), painel, Vector3(0.78 * lado, -0.45, -0.25), Vector3(0, 0, 12 * lado), Vector3(0.3, 0.22, 0.9))
-		for i in 4:
-			var cor := Color(0.2, 1.0, 0.5) if (i + int(lado > 0.0)) % 2 == 0 else Color(1.0, 0.6, 0.1)
-			Modelos.parte(self, Modelos.cubo(), Modelos.brilho(cor, 2.5), Vector3(0.74 * lado, -0.33, -0.55 + i * 0.12), Vector3.ZERO, Vector3(0.035, 0.012, 0.035))
-	# telas (pivôs sem escala: os filhos usam metros)
-	var t_esq := _tela(Vector3(-0.4, -0.34, -0.7), Vector3(-30, 10, 0), Vector2(0.34, 0.2), tela)
-	var t_dir := _tela(Vector3(0.4, -0.34, -0.7), Vector3(-30, -10, 0), Vector2(0.34, 0.2), tela)
-	var t_cen := _tela(Vector3(0.0, -0.33, -0.74), Vector3(-30, 0, 0), Vector2(0.26, 0.22), tela)
+	var t_esq: Node3D
+	var t_dir: Node3D
+	var t_cen: Node3D
+	# cabine esculpida (naves.glb): painel, consoles, moldura e manche em alta definição
+	var hd: Variant = Modelos.do_modulo("criar", "cabine_interior")
+	if hd is Node3D:
+		var cab := hd as Node3D
+		add_child(cab)
+		_hd = true
+		t_esq = _tela_hd(cab.get_meta("tela_esq"), Vector2(0.34, 0.2), tela)
+		t_dir = _tela_hd(cab.get_meta("tela_dir"), Vector2(0.34, 0.2), tela)
+		t_cen = _tela_hd(cab.get_meta("tela_cen"), Vector2(0.26, 0.22), tela)
+		_manche = cab.get_meta("manche")
+	else:
+		_estrutura_reserva()
+		t_esq = _tela(Vector3(-0.4, -0.34, -0.7), Vector3(-30, 10, 0), Vector2(0.34, 0.2), tela)
+		t_dir = _tela(Vector3(0.4, -0.34, -0.7), Vector3(-30, -10, 0), Vector2(0.34, 0.2), tela)
+		t_cen = _tela(Vector3(0.0, -0.33, -0.74), Vector3(-30, 0, 0), Vector2(0.26, 0.22), tela)
 	_texto(t_esq, "ESCUDO", Vector3(-0.07, 0.065, 0.004), 28, Color(0.4, 0.9, 1.0))
 	_barra_escudo = _barra(t_esq, Vector3(0, 0.035, 0.004), Color(0.3, 0.9, 1.0))
 	_texto(t_esq, "TURBO", Vector3(-0.075, -0.015, 0.004), 28, Color(1.0, 0.8, 0.3))
@@ -78,7 +73,17 @@ func _ready() -> void:
 	_mat_alerta = StandardMaterial3D.new()
 	_mat_alerta.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	_mat_alerta.albedo_color = Color(0.1, 0.02, 0.02)
-	Modelos.parte(self, Modelos.cubo(), _mat_alerta, Vector3(0, -0.245, -0.66), Vector3(-18, 0, 0), Vector3(0.5, 0.012, 0.03))
+	if _hd:
+		# na cabine esculpida o alerta acende a moldura em volta do radar
+		var borda := MeshInstance3D.new()
+		var qb := QuadMesh.new()
+		qb.size = Vector2(0.295, 0.255)
+		borda.mesh = qb
+		borda.material_override = _mat_alerta
+		borda.position = Vector3(0, 0, 0.0008)
+		t_cen.add_child(borda)
+	else:
+		Modelos.parte(self, Modelos.cubo(), _mat_alerta, Vector3(0, -0.245, -0.66), Vector3(-18, 0, 0), Vector3(0.5, 0.012, 0.03))
 	_txt_alerta = Label3D.new()
 	_txt_alerta.font_size = 48
 	_txt_alerta.pixel_size = 0.0007
@@ -87,13 +92,6 @@ func _ready() -> void:
 	_txt_alerta.shaded = false
 	_txt_alerta.position = Vector3(0, 0.1, -0.95)
 	add_child(_txt_alerta)
-	# manche
-	_manche = Node3D.new()
-	_manche.position = Vector3(0, -0.62, -0.38)
-	add_child(_manche)
-	Modelos.parte(_manche, Modelos.cilindro(0.6, 10), metal, Vector3(0, 0.09, 0), Vector3.ZERO, Vector3(0.05, 0.18, 0.05))
-	Modelos.parte(_manche, Modelos.cubo(), metal_claro, Vector3(0, 0.2, 0), Vector3.ZERO, Vector3(0.14, 0.05, 0.05))
-	Modelos.parte(_manche, Modelos.esfera(8), Modelos.brilho(Color(1.0, 0.2, 0.1), 3.0), Vector3(0.05, 0.235, 0), Vector3.ZERO, Vector3.ONE * 0.02)
 	# mira holográfica projetada no vidro
 	var mira := MeshInstance3D.new()
 	var q := QuadMesh.new()
@@ -103,6 +101,47 @@ func _ready() -> void:
 	mira.position = Vector3(0, 0.0, -0.9)
 	add_child(mira)
 	Modelos.desligar_sombras(self)
+
+
+## Reserva sem o .glb: moldura, painel, consoles e manche montados com peças simples.
+func _estrutura_reserva() -> void:
+	var metal := Modelos.mat(Color(0.16, 0.17, 0.2), 0.75, 0.45)
+	var metal_claro := Modelos.mat(Color(0.55, 0.58, 0.62), 0.8, 0.35)
+	var painel := Modelos.mat(Color(0.05, 0.055, 0.07), 0.3, 0.7)
+	var laranja := Modelos.mat(Color(1.0, 0.42, 0.08), 0.3, 0.4, Color(1.0, 0.3, 0.05), 0.4)
+	for lado in [-1.0, 1.0]:
+		_viga(Vector3(0.62 * lado, -0.28, -0.78), Vector3(0.34 * lado, 0.42, -0.98), 0.045, metal_claro)
+		_viga(Vector3(0.34 * lado, 0.42, -0.98), Vector3(0.36 * lado, 0.55, 0.2), 0.04, metal_claro)
+		_viga(Vector3(0.62 * lado, -0.28, -0.78), Vector3(0.82 * lado, -0.12, 0.25), 0.05, metal)
+		_viga(Vector3(0.82 * lado, -0.12, 0.25), Vector3(0.36 * lado, 0.55, 0.2), 0.04, metal)
+	_viga(Vector3(-0.34, 0.42, -0.98), Vector3(0.34, 0.42, -0.98), 0.035, metal_claro)
+	_viga(Vector3(0.0, 0.5, -0.6), Vector3(0.0, 0.6, 0.25), 0.03, metal)
+	Modelos.parte(self, Modelos.cubo(), painel, Vector3(0, -0.47, -0.78), Vector3(-18, 0, 0), Vector3(1.45, 0.32, 0.5))
+	Modelos.parte(self, Modelos.cubo(), laranja, Vector3(0, -0.31, -0.62), Vector3(-18, 0, 0), Vector3(1.42, 0.012, 0.02))
+	for lado in [-1.0, 1.0]:
+		Modelos.parte(self, Modelos.cubo(), painel, Vector3(0.78 * lado, -0.45, -0.25), Vector3(0, 0, 12 * lado), Vector3(0.3, 0.22, 0.9))
+		for i in 4:
+			var cor := Color(0.2, 1.0, 0.5) if (i + int(lado > 0.0)) % 2 == 0 else Color(1.0, 0.6, 0.1)
+			Modelos.parte(self, Modelos.cubo(), Modelos.brilho(cor, 2.5), Vector3(0.74 * lado, -0.33, -0.55 + i * 0.12), Vector3.ZERO, Vector3(0.035, 0.012, 0.035))
+	_manche = Node3D.new()
+	_manche.position = Vector3(0, -0.62, -0.38)
+	add_child(_manche)
+	Modelos.parte(_manche, Modelos.cilindro(0.6, 10), metal, Vector3(0, 0.09, 0), Vector3.ZERO, Vector3(0.05, 0.18, 0.05))
+	Modelos.parte(_manche, Modelos.cubo(), metal_claro, Vector3(0, 0.2, 0), Vector3.ZERO, Vector3(0.14, 0.05, 0.05))
+	Modelos.parte(_manche, Modelos.esfera(8), Modelos.brilho(Color(1.0, 0.2, 0.1), 3.0), Vector3(0.05, 0.235, 0), Vector3.ZERO, Vector3.ONE * 0.02)
+
+
+## Tela da cabine esculpida: o pivô já está no plano da tela (+Z para o piloto);
+## aqui só entra o vidro escuro de fundo, logo à frente da moldura.
+func _tela_hd(pivo: Node3D, tam: Vector2, m: Material) -> Node3D:
+	var vidro := MeshInstance3D.new()
+	var q := QuadMesh.new()
+	q.size = tam
+	vidro.mesh = q
+	vidro.material_override = m
+	vidro.position = Vector3(0, 0, 0.0015)
+	pivo.add_child(vidro)
+	return pivo
 
 
 func _viga(a: Vector3, b: Vector3, espessura: float, m: Material) -> void:
@@ -119,7 +158,7 @@ func _tela(pos: Vector3, rot: Vector3, tam: Vector2, m: Material) -> Node3D:
 
 func _barra(pai: Node3D, pos: Vector3, cor: Color) -> MeshInstance3D:
 	Modelos.parte(pai, Modelos.cubo(), Modelos.mat(Color(0.02, 0.03, 0.04), 0.0, 0.5), pos, Vector3.ZERO, Vector3(0.27, 0.022, 0.002))
-	var b := Modelos.parte(pai, Modelos.cubo(), Modelos.brilho(cor, 3.0), pos + Vector3(0, 0, 0.002), Vector3.ZERO, Vector3(0.26, 0.016, 0.002))
+	var b := Modelos.parte(pai, Modelos.cubo(), Modelos.brilho(cor, 1.6), pos + Vector3(0, 0, 0.002), Vector3.ZERO, Vector3(0.26, 0.012, 0.002))
 	b.set_meta("x0", pos.x - 0.13)
 	return b
 

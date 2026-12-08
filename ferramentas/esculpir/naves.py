@@ -25,7 +25,7 @@ import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import sdf  # noqa: E402
-from sdf import (Modelo, rot_euler, SUBTRAIR, INTERSECTAR, TEMP_INICIO,  # noqa: E402
+from sdf import (Modelo, rot_euler, UNIR, SUBTRAIR, INTERSECTAR, TEMP_INICIO,  # noqa: E402
                  TEMP_INTERSECTAR, TEMP_SUBTRAIR, TEMP_UNIR, PLANO, CONE_R)
 
 RAPIDO = "--rapido" in sys.argv
@@ -65,8 +65,31 @@ def base(x, y):
 # =============================================================================
 #  Escultor de superfície dura
 # =============================================================================
+NITIDEZ = 0.3   # fator dos arredondamentos e uniões suaves: superfície dura de quinas vivas
+
+
 class Duro(Modelo):
-    """Modelo com atalhos de superfície dura."""
+    """Modelo com atalhos de superfície dura. Arredondamentos (arred) e
+    uniões/cortes suaves (k) são reduzidos por NITIDEZ: quinas vivas, com
+    bisel só onde há chanfro plano de verdade."""
+
+    def caixa(self, campo, c, meia, arred=0.0, k=0.0, rot=None, op=UNIR):
+        return super().caixa(campo, c, meia, arred * NITIDEZ, k * NITIDEZ, rot, op)
+
+    def cilindro(self, campo, c, meia_altura, r, arred=0.0, k=0.0, rot=None, op=UNIR):
+        return super().cilindro(campo, c, meia_altura, r, arred * NITIDEZ, k * NITIDEZ, rot, op)
+
+    def plano(self, campo, normal, ponto, k=0.0, op=INTERSECTAR):
+        return super().plano(campo, normal, ponto, k * NITIDEZ, op)
+
+    def gravar(self, campo, k=0.0):
+        return super().gravar(campo, k * NITIDEZ)
+
+    def esfera(self, campo, c, r, k=0.0, op=UNIR):
+        return super().esfera(campo, c, r, k * NITIDEZ, op)
+
+    def cone(self, campo, a, b, r1, r2, k=0.0, op=UNIR):
+        return super().cone(campo, a, b, r1, r2, k * NITIDEZ, op)
 
     def prisma(self, campo, pts, y0, y1, k=0.0, kb=0.03, rot=None, c=(0, 0, 0), cortes=(), op_gravar=True):
         """Prisma de polígono CONVEXO (pts no plano XZ local) entre y0 e y1,
@@ -476,9 +499,36 @@ def _final(v, f, n, c):
     return mm
 
 
+# Orçamento de triângulos por modelo (o jogo tem de rodar liso em PCs comuns):
+# inimigos comuns <= 15k, chefes <= 250k. Os alvos de redução das peças são
+# escalados para caber (as cópias espelhadas contam em dobro).
+ORCAMENTO = {"nave": 90000, "caca": 14000, "drone": 14000, "mina": 13000, "robo": 15000, "sentinela": 14000,
+             "torreta": 14000, "soldadinho": 13000, "cristal": 12000, "teg_caca": 14800, "armada_caca": 15000,
+             "alvo": 12000, "alvo_blindado": 15000, "portal": 24000, "soldador": 200000,
+             "teg_fragata": 40000, "armada_cruzador": 40000, "estacao": 140000}
+# peças repetidas no jogo (o orçamento conta o modelo montado)
+INSTANCIAS = {"portal": {"segmento": 8, "propulsor": 4},
+              "estacao": {"raio": 4, "anel": 8, "anel_dan": 3, "painel": 4}}
+
+
+def _aplicar_orcamento(nome, pecas):
+    orc = ORCAMENTO.get(nome)
+    if not orc:
+        return
+    rep = INSTANCIAS.get(nome, {})
+    soma = sum(sum(pc.alvos.values()) * (2 if pc.espelho else 1) * rep.get(pc.nome, 1) for pc in pecas)
+    if soma <= orc:
+        return
+    f = orc / soma
+    for pc in pecas:
+        pc.alvos = {c: max(int(n * f), min(n, 40)) for c, n in pc.alvos.items()}
+    print("  orçamento %d tri: alvos x%.2f" % (orc, f))
+
+
 def construir(nome, pecas):
     import trimesh
     t0 = time.time()
+    _aplicar_orcamento(nome, pecas)
     occ, sombra = modelo_oclusao([pc for pc in pecas if not pc.isolada])
     saida = {}
     for pc in pecas:
@@ -1033,79 +1083,85 @@ def caca_asa():
 # =============================================================================
 #  DRONE — núcleo blindado com olho vermelho e anel-rotor de três braços
 # =============================================================================
+def _anel_n(m, campo, c, n, r_ext, r_int, meia, ch=0.0, rot=None, fase=0.0):
+    """Anel facetado: prisma de n lados com furo cilíndrico (no lugar de toro)."""
+    m.prisma_n(campo, c, n, r_ext, meia, ch=ch, rot=rot, fase=fase, op_gravar=False)
+    m.entrar(c, rot)
+    m.cilindro(campo, (0, 0, 0), meia + 0.1, r_int, op=TEMP_SUBTRAIR)
+    m.sair()
+    m.gravar(campo)
+
+
 def drone_corpo():
     m = Duro(["casco", "escuro", "metal", "luz"])
     C, E, M = "casco", "escuro", "metal"
     eixo = rot_euler(x=90)
-    m.esfera(C, (0, 0, 0), 0.72)
-    # gomos de blindagem: sulcos de latitude e meridianos
-    for y in (-0.42, 0.42):
-        m.toro(C, (0, y, 0), math.sqrt(0.72 ** 2 - y * y), 0.022, op=SUBTRAIR)
-    for i in range(4):
-        a = math.radians(i * 45 + 22.5)
-        m.caixa(C, (0, 0, 0), (0.8, 0.8, 0.012), rot=rot_euler(y=math.degrees(a)) @ rot_euler(x=90), op=SUBTRAIR)
-    # cinta do rolamento do rotor (plano XY)
-    m.cilindro(E, (0, 0, 0), 0.11, 0.745, arred=0.03, rot=eixo)
-    m.toro(M, (0, 0, -0.12), 0.73, 0.018, rot=eixo)
-    m.toro(M, (0, 0, 0.12), 0.73, 0.018, rot=eixo)
-    # olho: soquete, íris em anéis, lente vermelha e "sobrancelha" blindada
-    m.cilindro(C, (0, 0, -0.68), 0.16, 0.4, rot=eixo, op=SUBTRAIR)
-    m.cilindro(E, (0, 0, -0.62), 0.12, 0.38, arred=0.03, rot=eixo)
-    m.cilindro(E, (0, 0, -0.74), 0.06, 0.3, rot=eixo, op=SUBTRAIR)
-    m.toro(M, (0, 0, -0.7), 0.31, 0.022, rot=eixo)
+    f8 = math.pi / 8
+    # casco octogonal facetado (eixo Z), tampas em ponta de diamante
+    m.prisma_n(C, (0, 0, 0), 8, 0.66, 0.62, ch=0.26, rot=eixo, fase=f8)
     for i in range(8):
         a = 2 * math.pi * i / 8
         d = np.array([math.cos(a), math.sin(a), 0])
-        m.regua(E, np.array([0, 0, -0.69]) + d * 0.22, np.array([0, 0, -0.69]) + d * 0.3, (0, 0, -1), 0.05, 0.03, arred=0.008)
-    m.esfera("luz", (0, 0, -0.5), 0.26)
-    m.caixa(C, (0, 0.38, -0.6), (0.36, 0.06, 0.12), arred=0.04, rot=rot_euler(x=-30))
+        m.sulco(C, d * 0.68 + np.array([0, 0, -0.42]), d * 0.68 + np.array([0, 0, 0.42]), d, 0.018, 0.02)
+        m.parafusos(M, [d * 0.665 + np.array([0, 0, z]) for z in (-0.3, 0.3)], r=0.016, h=0.01, normal=tuple(d))
+    # cinta do rolamento do rotor
+    _anel_n(m, E, (0, 0, 0), 16, 0.76, 0.5, 0.11, ch=0.02, rot=eixo)
+    for z in (-0.13, 0.13):
+        _anel_n(m, M, (0, 0, z), 16, 0.745, 0.5, 0.018, rot=eixo)
+    # olho: soquete, íris em lâminas, lente vermelha e sobrancelha blindada
+    m.cilindro(C, (0, 0, -0.68), 0.16, 0.4, rot=eixo, op=SUBTRAIR)
+    _anel_n(m, E, (0, 0, -0.6), 8, 0.42, 0.29, 0.12, ch=0.03, rot=eixo, fase=f8)
+    _anel_n(m, M, (0, 0, -0.71), 8, 0.33, 0.27, 0.02, rot=eixo, fase=f8)
+    for i in range(8):
+        a = 2 * math.pi * i / 8
+        d = np.array([math.cos(a), math.sin(a), 0])
+        m.regua(E, np.array([0, 0, -0.62]) + d * 0.18, np.array([0, 0, -0.62]) + d * 0.29, (0, 0, -1), 0.06, 0.025,
+                arred=0.004)
+    m.prisma_n("luz", (0, 0, -0.56), 6, 0.2, 0.06, ch=0.03, rot=eixo)
+    m.bloco(C, (0, 0.44, -0.58), (0.36, 0.06, 0.13), ch=0.03, rot=rot_euler(x=-30))
     # traseira: grelha e antena
-    m.cilindro(E, (0, 0, 0.66), 0.08, 0.3, arred=0.03, rot=eixo)
+    m.prisma_n(E, (0, 0, 0.66), 8, 0.3, 0.08, ch=0.02, rot=eixo, fase=f8)
     m.grelha(E, (0, 0, 0.75), (1, 0, 0), (0, 1, 0), 5, 0.09, 0.4, 0.035, 0.03)
-    m.cone(M, (0.2, 0.55, 0.3), (0.32, 1.0, 0.55), 0.025, 0.012)
-    m.esfera("luz", (0.32, 1.0, 0.55), 0.035)
+    m.haste(M, (0.2, 0.55, 0.3), (0.32, 1.0, 0.55), 0.018)
+    m.octaedro("luz", (0.32, 1.02, 0.55), 0.04)
     return Peca("corpo", m, (-0.95, -0.95, -0.95), (0.95, 1.1, 0.95), 0.008,
-                {"casco": 9000, "escuro": 4500, "metal": 1500, "luz": 800}, suav=1, angulo=35, h_conv=0.015)
+                {"casco": 7000, "escuro": 4500, "metal": 1800, "luz": 200}, suav=0, angulo=32, h_conv=0.015)
 
 
 def drone_rotor():
     m = Duro(["casco", "escuro", "metal", "luz_motor"])
     C, E, M = "casco", "escuro", "metal"
     eixo = rot_euler(x=90)
-    # aro externo segmentado
-    m.cilindro(C, (0, 0, 0), 0.1, 1.44, arred=0.03, rot=eixo, op=TEMP_INICIO)
-    m.cilindro(C, (0, 0, 0), 0.2, 1.27, rot=eixo, op=TEMP_SUBTRAIR)
+    # aro externo segmentado (24 faces) com janelas
+    m.prisma_n(C, (0, 0, 0), 24, 1.44, 0.1, ch=0.03, rot=eixo, op_gravar=False)
+    m.entrar((0, 0, 0), eixo)
+    m.cilindro(C, (0, 0, 0), 0.2, 1.27, op=TEMP_SUBTRAIR)
+    m.sair()
     for i in range(6):
         a = 2 * math.pi * (i + 0.5) / 6
         d = np.array([math.cos(a), math.sin(a), 0])
         m.caixa(C, d * 1.35, (0.15, 0.018, 0.2), rot=base(d, (0, 0, 1)) @ rot_euler(x=90), op=TEMP_SUBTRAIR)
     m.gravar(C)
-    m.toro(E, (0, 0, 0), 1.355, 0.05, rot=eixo)
-    # colar central (gira com o rotor)
-    m.cilindro(E, (0, 0, 0), 0.07, 0.84, arred=0.02, rot=eixo, op=TEMP_INICIO)
-    m.cilindro(E, (0, 0, 0), 0.2, 0.76, rot=eixo, op=TEMP_SUBTRAIR)
-    m.gravar(E)
+    _anel_n(m, E, (0, 0, 0), 24, 1.4, 1.31, 0.05, rot=eixo)
+    _anel_n(m, E, (0, 0, 0), 16, 0.84, 0.76, 0.07, ch=0.015, rot=eixo)
     # três braços com bocal aceso na ponta
     for i in range(3):
         a = 2 * math.pi * i / 3 + math.pi / 2
         d = np.array([math.cos(a), math.sin(a), 0])
         t = np.array([-d[1], d[0], 0])
         R = base(d, (0, 0, 1))
-        m.caixa(C, d * 1.05, (0.3, 0.07, 0.075), arred=0.025, rot=R, op=TEMP_INICIO)
-        m.plano(C, unit(t + np.array([0, 0, -1.4])), d * 1.05 + t * 0.03, k=0.02, op=TEMP_INTERSECTAR)
-        m.gravar(C, 0.02)
+        m.bloco(C, d * 1.05, (0.3, 0.07, 0.075), ch=0.025, rot=R, cortes=[(unit(t + np.array([0, 0, -1.4])), t * 0.03)])
         m.sulco(C, d * 0.85 + np.array([0, 0, -0.08]), d * 1.25 + np.array([0, 0, -0.08]), (0, 0, -1), 0.018, 0.02)
         p = d * 1.5
-        m.cilindro(E, p, 0.13, 0.15, arred=0.04, rot=eixo)
+        m.prisma_n(E, p, 8, 0.15, 0.13, ch=0.03, rot=eixo, fase=math.pi / 8)
         m.cilindro(E, p + np.array([0, 0, -0.14]), 0.04, 0.1, rot=eixo, op=SUBTRAIR)
         m.cilindro(E, p + np.array([0, 0, 0.14]), 0.04, 0.1, rot=eixo, op=SUBTRAIR)
-        m.toro(M, p, 0.15, 0.016, rot=eixo)
-        m.esfera("luz_motor", p, 0.11)
-        # aleta
+        _anel_n(m, M, p, 8, 0.17, 0.14, 0.02, rot=eixo, fase=math.pi / 8)
+        m.prisma_n("luz_motor", p, 8, 0.1, 0.11, rot=eixo, fase=math.pi / 8)
         m.prisma(E, [(0.0, -0.06), (0.22, 0.02), (0.22, 0.1), (0.0, 0.1)], -0.016, 0.016,
-                 rot=base(d, t), c=p + d * 0.12, kb=0.01)
+                 rot=base(d, t), c=p + d * 0.12, kb=0.006)
     return Peca("rotor", m, (-1.8, -1.8, -0.3), (1.8, 1.8, 0.3), 0.008,
-                {"casco": 7000, "escuro": 4000, "metal": 800, "luz_motor": 600}, suav=1, angulo=35, h_conv=0.015)
+                {"casco": 6000, "escuro": 4000, "metal": 1000, "luz_motor": 300}, suav=0, angulo=32, h_conv=0.015)
 
 
 # =============================================================================
@@ -1113,49 +1169,60 @@ def drone_rotor():
 #  contato com ponta acesa; lâmpada frontal que pisca
 # =============================================================================
 def mina_corpo():
+    """Mina: poliedro de placas (cubo de quinas e vértices truncados) com
+    espinhos-detonador em losango, cinta e lâmpada que pisca na frente."""
     m = Duro(["casco", "escuro", "metal", "luz", "luz_pisca"])
     C, E, M = "casco", "escuro", "metal"
-    m.esfera(C, (0, 0, 0), 1.0)
-    for y in (-0.62, 0.62):
-        m.toro(C, (0, y, 0), math.sqrt(1 - y * y), 0.026, op=SUBTRAIR)
-    for i in range(6):
-        m.caixa(C, (0, 0, 0), (1.1, 1.1, 0.014), rot=rot_euler(y=i * 30 + 15), op=SUBTRAIR)
-    # parafusos nos gomos
-    for i in range(12):
-        a = math.radians(i * 30)
-        for y in (-0.45, 0.45):
-            r = math.sqrt(1 - y * y)
-            d = np.array([math.cos(a) * r, y, math.sin(a) * r])
-            m.esfera(M, d * 1.0, 0.03)
-    # cinta equatorial
-    m.cilindro(E, (0, 0, 0), 0.11, 1.08, arred=0.03, op=TEMP_INICIO)
-    m.cilindro(E, (0, 0, 0), 0.2, 0.95, op=TEMP_SUBTRAIR)
-    m.gravar(E)
-    m.toro(M, (0, 0.1, 0), 1.06, 0.02)
-    m.toro(M, (0, -0.1, 0), 1.06, 0.02)
+    cantos = []
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            for sz in (-1, 1):
+                cantos.append((unit((sx, sy, sz)), unit((sx, sy, sz)) * 1.22))
+    m.bloco(C, (0, 0, 0), (0.95, 0.95, 0.95), ch=0.42, cortes=cantos)
+    # sulcos nas arestas das placas e rebites
+    for e in range(3):
+        for sa in (-1, 1):
+            n = np.zeros(3)
+            n[e] = 1.0
+            for sb in (-1, 1):
+                u = np.zeros(3)
+                u[(e + 1) % 3] = sa
+                w = np.zeros(3)
+                w[(e + 2) % 3] = sb
+                m.sulco(C, n * 0.0 + u * 0.95 + w * 0.5, u * 0.95 - w * 0.5 + w * 0.0, unit(u), 0.02, 0.02)
+    for d in [np.array(v, float) for v in [(1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1)]]:
+        u = np.cross(d, (0.1, 0.2, 0.97))
+        u = unit(u)
+        w = np.cross(d, u)
+        m.parafusos(M, [d * 0.955 + u * a + w * b for a in (-0.38, 0.38) for b in (-0.38, 0.38)], r=0.03, h=0.012,
+                    normal=tuple(d))
+    # cinta equatorial (16 faces)
+    _anel_n(m, E, (0, 0, 0), 16, 1.1, 0.9, 0.11, ch=0.03)
+    for y in (-0.12, 0.12):
+        _anel_n(m, M, (0, y, 0), 16, 1.08, 0.9, 0.015)
     dirs = [np.array(v, float) for v in [(0, 1, 0), (0, -1, 0), (1, 0, 0), (-1, 0, 0), (0, 0, 1)]]
     for sx in (-1, 1):
         for sy in (-1, 1):
             for sz in (-1, 1):
                 dirs.append(unit((sx, sy, sz)))
     for d in dirs:
-        R = base(np.cross(d, (0.3, 0.2, 0.9)) if abs(d[2]) < 0.9 else np.cross(d, (1, 0, 0)), d)
-        m.cilindro(E, d * 1.02, 0.07, 0.17, arred=0.03, rot=R)
-        m.toro(M, d * 1.09, 0.15, 0.02, rot=R)
-        m.cone(C, d * 1.08, d * 1.42, 0.115, 0.05)
-        m.cilindro(M, d * 1.43, 0.03, 0.055, arred=0.01, rot=R)
-        m.esfera("luz", d * 1.48, 0.06)
+        R = sdf.base_y(d, (0.3, 0.2, 0.9) if abs(d[2]) < 0.9 else (1, 0, 0))
+        b0 = 0.93 if max(abs(d)) > 0.99 else 1.2
+        m.prisma_n(E, d * (b0 + 0.04), 6, 0.17, 0.07, ch=0.03, rot=R)
+        _anel_n(m, M, d * (b0 + 0.12), 6, 0.15, 0.1, 0.02, rot=R)
+        u = np.cross(d, (0.3, 0.2, 0.9) if abs(d[2]) < 0.9 else (1, 0, 0))
+        m.lamina(C, d * (b0 + 0.08), d * (b0 + 0.46), 0.12, 0.12, u)
+        m.octaedro("luz", d * (b0 + 0.5), 0.055)
     # lâmpada frontal (pisca) com grade
-    d = np.array([0, 0, -1.0])
     eixo = rot_euler(x=90)
-    m.cilindro(E, d * 1.0, 0.1, 0.27, arred=0.04, rot=eixo)
-    m.cilindro(E, d * 1.08, 0.04, 0.2, rot=eixo, op=SUBTRAIR)
-    m.esfera("luz_pisca", d * 0.97, 0.19)
+    m.prisma_n(E, (0, 0, -0.98), 8, 0.27, 0.1, ch=0.03, rot=eixo, fase=math.pi / 8)
+    m.cilindro(E, (0, 0, -1.08), 0.04, 0.2, rot=eixo, op=SUBTRAIR)
+    m.prisma_n("luz_pisca", (0, 0, -1.0), 8, 0.19, 0.07, ch=0.03, rot=eixo, fase=math.pi / 8)
     for s in (-1, 1):
-        m.caixa(M, (0.08 * s, 0, -1.1), (0.012, 0.2, 0.015), arred=0.006)
-    m.caixa(M, (0, 0, -1.1), (0.2, 0.012, 0.015), arred=0.006)
-    return Peca("corpo", m, (-1.6, -1.6, -1.6), (1.6, 1.6, 1.6), 0.0105,
-                {"casco": 9000, "escuro": 7000, "metal": 4000, "luz": 1500, "luz_pisca": 400}, suav=1, angulo=35,
+        m.caixa(M, (0.08 * s, 0, -1.1), (0.012, 0.2, 0.015))
+    m.caixa(M, (0, 0, -1.1), (0.2, 0.012, 0.015))
+    return Peca("corpo", m, (-1.7, -1.7, -1.7), (1.7, 1.7, 1.7), 0.0105,
+                {"casco": 8000, "escuro": 6000, "metal": 3500, "luz": 400, "luz_pisca": 150}, suav=0, angulo=32,
                 h_conv=0.02)
 
 
@@ -1196,7 +1263,7 @@ def robo_quadril():
     for s in (-1, 1):
         m.tubo(M, [(s * 0.55, y0 + 0.3, 0.55), (s * 0.85, y0 + 0.1, 0.65), (s * 1.0, y0 - 0.25, 0.4)], [0.04, 0.04, 0.04], k=0.0)
     return Peca("quadril", m, (-1.45, y0 - 0.7, -1.0), (1.45, y0 + 1.0, 1.0), 0.012,
-                {"casco": 3500, "escuro": 3500, "metal": 2200, "acento": 200}, suav=1, angulo=34, h_conv=0.025)
+                {"casco": 2200, "escuro": 2500, "metal": 1500, "acento": 200}, suav=1, angulo=34, h_conv=0.025)
 
 
 def robo_coxa():
@@ -1227,7 +1294,7 @@ def robo_coxa():
     m.cone(E, (0, -0.25, 0.42), (0, -1.15, 0.36), 0.09, 0.09)
     m.cone(M, (0, -1.1, 0.36), (0, -1.85, 0.18), 0.05, 0.05)
     return Peca("coxa_d", m, (-0.65, -2.6, -1.0), (0.65, 0.55, 0.75), 0.011,
-                {"casco": 3600, "escuro": 2200, "metal": 1100, "acento": 300}, origem=ROBO_COXA, espelho="coxa_e",
+                {"casco": 2400, "escuro": 1500, "metal": 800, "acento": 200}, origem=ROBO_COXA, espelho="coxa_e",
                 suav=1, angulo=34, h_conv=0.025)
 
 
@@ -1267,7 +1334,7 @@ def robo_canela():
     m.gravar(C)
     m.caixa(C, (0, -1.82, 0.0), (0.4, 0.08, 0.42), arred=0.04)
     return Peca("canela_d", m, (-0.6, -2.2, -1.1), (0.6, 0.5, 1.05), 0.011,
-                {"casco": 4200, "escuro": 2600, "metal": 600, "acento": 200}, origem=ROBO_JOELHO, espelho="canela_e",
+                {"casco": 3000, "escuro": 1800, "metal": 500, "acento": 200}, origem=ROBO_JOELHO, espelho="canela_e",
                 suav=1, angulo=34, h_conv=0.025)
 
 
@@ -1322,7 +1389,7 @@ def robo_torso():
     m.cilindro(E, (0.65, 1.95, -0.2), 0.08, 0.16, arred=0.03)
     m.esfera("luz", (0.65, 2.05, -0.25), 0.06)
     return Peca("torso", m, (-2.5, -0.35, -3.15), (2.5, 3.65, 1.6), 0.0135,
-                {"casco": 11000, "escuro": 5500, "metal": 1800, "acento": 500, "luz": 400, "luz_pisca": 150},
+                {"casco": 7000, "escuro": 3500, "metal": 1300, "acento": 400, "luz": 300, "luz_pisca": 150},
                 origem=ROBO_TORSO, suav=1, angulo=34, h_conv=0.025)
 
 
@@ -1333,56 +1400,56 @@ def sentinela_corpo():
     m = Duro(["casco", "escuro", "metal", "luz", "luz_motor"])
     C, E, M = "casco", "escuro", "metal"
     eixo = rot_euler(x=90)
-    # corpo ovoide facetado
-    m.elipsoide(C, (0, 0, 0), (1.1, 0.7, 1.3), op=TEMP_INICIO)
-    m.plano(C, (0, 1, 0), (0, 0.55, 0), k=0.08, op=TEMP_INTERSECTAR)
-    m.plano(C, (0, -1, 0), (0, -0.55, 0), k=0.08, op=TEMP_INTERSECTAR)
+    f8 = math.pi / 8
+    # casco facetado em losango (sem formas infladas)
+    cortes = []
     for s in (-1, 1):
-        m.plano(C, unit((s, 0.9, 0)), (s * 0.85, 0.35, 0), k=0.06, op=TEMP_INTERSECTAR)
-        m.plano(C, unit((s, -0.9, 0)), (s * 0.85, -0.35, 0), k=0.06, op=TEMP_INTERSECTAR)
-    m.gravar(C)
-    # cinta escura equatorial (anel de varredura)
-    m.cilindro(E, (0, 0, -0.1), 0.1, 1.06, arred=0.03, op=TEMP_INICIO)
-    m.cilindro(E, (0, 0, -0.1), 0.2, 0.9, op=TEMP_SUBTRAIR)
-    m.gravar(E)
+        cortes += [(unit((s, 0.9, 0)), (s * 0.85, 0.35, 0)), (unit((s, -0.9, 0)), (s * 0.85, -0.35, 0)),
+                   (unit((s, 0, -0.55)), (s * 0.9, 0, -0.6)), (unit((s, 0, 0.6)), (s * 0.9, 0, 0.7))]
+    cortes += [(unit((0, 1, -0.8)), (0, 0.45, -0.9)), (unit((0, -1, -0.8)), (0, -0.45, -0.9)),
+               (unit((0, 1, 0.6)), (0, 0.45, 1.0))]
+    m.bloco(C, (0, 0, 0), (1.1, 0.56, 1.3), ch=0.12, cortes=cortes)
+    # placas dorsais em relevo e sulcos
+    m.bloco(C, (0, 0.6, 0.2), (0.5, 0.05, 0.55), ch=0.04)
+    m.parafusos(M, [(x, 0.655, z) for x in (-0.42, 0.42) for z in (-0.25, 0.2, 0.65)], r=0.018, h=0.01)
     m.sulco(C, (-1.2, 0.3, 0.3), (1.2, 0.3, 0.3), (0, 1, 0), 0.02, 0.03)
-    m.sulco(C, (0, 0.6, -0.9), (0, 0.6, 1.2), (0, 1, 0), 0.02, 0.03)
+    m.grelha(E, (0, 0.62, 0.95), (1, 0, 0), (0, 0, 1), 4, 0.07, 0.5, 0.025, 0.03)
+    # cinta escura equatorial
+    _anel_n(m, E, (0, 0, -0.1), 16, 1.0, 0.85, 0.09, ch=0.02)
     # olho: soquete escuro, anéis e diafragma, lente verde
     m.cilindro(C, (0, 0.05, -1.2), 0.3, 0.46, rot=eixo, op=SUBTRAIR)
-    m.cilindro(E, (0, 0.05, -1.0), 0.22, 0.47, arred=0.05, rot=eixo)
-    m.cilindro(E, (0, 0.05, -1.2), 0.1, 0.38, rot=eixo, op=SUBTRAIR)
-    m.toro(M, (0, 0.05, -1.17), 0.4, 0.03, rot=eixo)
-    m.toro(M, (0, 0.05, -1.08), 0.3, 0.02, rot=eixo)
+    _anel_n(m, E, (0, 0.05, -1.0), 8, 0.48, 0.36, 0.22, ch=0.04, rot=eixo, fase=f8)
+    _anel_n(m, M, (0, 0.05, -1.18), 8, 0.42, 0.36, 0.025, rot=eixo, fase=f8)
     for i in range(7):
         a = 2 * math.pi * i / 7
         d = np.array([math.cos(a), math.sin(a), 0])
-        m.regua(E, np.array([0, 0.05, -1.1]) + d * 0.24, np.array([0, 0.05, -1.1]) + d * 0.34, (0, 0, -1), 0.12, 0.03,
-                arred=0.008)
-    m.esfera("luz", (0, 0.05, -0.92), 0.24)
-    # sobrancelha blindada
-    m.caixa(C, (0, 0.52, -0.95), (0.55, 0.07, 0.25), arred=0.04, rot=rot_euler(x=-18))
-    # antenas dorsais
+        m.regua(E, np.array([0, 0.05, -1.05]) + d * 0.22, np.array([0, 0.05, -1.05]) + d * 0.34, (0, 0, -1), 0.12, 0.03,
+                arred=0.004)
+    m.prisma_n("luz", (0, 0.05, -0.98), 6, 0.22, 0.06, ch=0.03, rot=eixo)
+    m.bloco(C, (0, 0.52, -0.95), (0.55, 0.07, 0.25), ch=0.04, rot=rot_euler(x=-18))
+    # antena dorsal
     m.prisma(C, [(-0.05, 0.1), (0.42, 0.6), (0.42, 0.78), (-0.05, 0.85)], -0.025, 0.025,
-             rot=rot_euler(z=90), c=(0, 0.55, 0), kb=0.015, k=0.02)
+             rot=rot_euler(z=90), c=(0, 0.55, 0), kb=0.008)
     ini = m.tamanho()
     # asas-lâmina e propulsores nas pontas
     m.entrar((0.85, -0.05, 0.2), rot_euler(z=20))
-    m.prisma(C, [(0.0, -0.35), (1.25, 0.05), (1.25, 0.45), (0.0, 0.55)], -0.07, 0.08, kb=0.025,
+    m.prisma(C, [(0.0, -0.35), (1.25, 0.05), (1.25, 0.45), (0.0, 0.55)], -0.07, 0.08, kb=0.01,
              cortes=[(unit((0.06, 1, 0)), (0, 0.08, 0)), (unit((0.06, -1, 0)), (0, -0.07, 0))])
-    m.prisma(E, [(0.15, -0.15), (0.95, 0.1), (0.95, 0.4), (0.15, 0.45)], 0.0, 0.11, kb=0.015,
+    m.prisma(E, [(0.15, -0.15), (0.95, 0.1), (0.95, 0.4), (0.15, 0.45)], 0.0, 0.11, kb=0.008,
              cortes=[(unit((0.06, 1, 0)), (0, 0.1, 0))])
+    m.grelha(E, (0.55, 0.11, 0.15), (0, 0, 1), (1, 0, 0), 4, 0.1, 0.35, 0.025, 0.02)
     m.sair()
     px, py, pz = 2.2, -0.3, 0.3
-    m.cilindro(C, (px, py + 0.05, pz), 0.42, 0.25, arred=0.08)
-    m.cilindro(E, (px, py - 0.4, pz), 0.12, 0.2, arred=0.04)
+    m.prisma_n(C, (px, py + 0.05, pz), 8, 0.25, 0.42, ch=0.06, fase=f8)
+    m.prisma_n(E, (px, py - 0.4, pz), 8, 0.2, 0.12, ch=0.03, fase=f8)
     m.cilindro(E, (px, py - 0.5, pz), 0.08, 0.14, op=SUBTRAIR)
-    m.cilindro("luz_motor", (px, py - 0.43, pz), 0.02, 0.15)
-    m.toro(M, (px, py - 0.25, pz), 0.255, 0.025)
-    m.grelha(C, (px + 0.22, py + 0.1, pz), (0, 0, 1), (0, 1, 0), 3, 0.1, 0.25, 0.026, 0.04)
-    m.esfera("luz", (px, py + 0.47, pz - 0.05), 0.05)
+    m.prisma_n("luz_motor", (px, py - 0.43, pz), 8, 0.14, 0.02, fase=f8)
+    _anel_n(m, M, (px, py - 0.25, pz), 8, 0.28, 0.2, 0.025, fase=f8)
+    m.grelha(C, (px + 0.25, py + 0.1, pz), (0, 0, 1), (0, 1, 0), 3, 0.1, 0.25, 0.026, 0.04)
+    m.octaedro("luz", (px, py + 0.5, pz - 0.05), 0.05)
     m.espelhar(ini)
     return Peca("corpo", m, (-2.6, -0.95, -1.45), (2.6, 1.2, 1.45), 0.0105,
-                {"casco": 11000, "escuro": 5500, "metal": 1600, "luz": 700, "luz_motor": 200}, suav=1, angulo=34,
+                {"casco": 9000, "escuro": 5500, "metal": 1600, "luz": 300, "luz_motor": 120}, suav=0, angulo=32,
                 h_conv=0.02)
 
 
@@ -1484,56 +1551,64 @@ def torreta_cabeca():
 #  SOLDADINHO — robô operário voador com maçarico
 # =============================================================================
 def soldadinho_corpo():
+    """Operário voador da Legião: cabine facetada amarela, faixa de perigo
+    embutida, viseira, propulsores hexagonais, braço-maçarico e garra."""
     m = Duro(["casco", "escuro", "metal", "acento", "luz", "luz_motor"])
-    C, E, M, A = "casco", "escuro", "metal", "acento"
+    C, E, M = "casco", "escuro", "metal"
     eixo = rot_euler(x=90)
-    m.elipsoide(C, (0, 0, 0), (0.85, 0.75, 0.95), op=TEMP_INICIO)
-    m.plano(C, (0, 1, 0), (0, 0.6, 0), k=0.08, op=TEMP_INTERSECTAR)
-    m.plano(C, (0, 0, -1), (0, 0, -0.78), k=0.08, op=TEMP_INTERSECTAR)
-    m.plano(C, (0, -1, 0), (0, -0.62, 0), k=0.08, op=TEMP_INTERSECTAR)
-    m.gravar(C)
-    m.sulco(C, (-1, 0.2, 0.25), (1, 0.2, 0.25), (0, 1, 0), 0.02, 0.03)
-    m.sulco(C, (-1, -0.3, -0.2), (1, -0.3, -0.2), (0, -1, 0), 0.02, 0.03)
-    # faixas de perigo no topo (pretas sobre o amarelo)
-    for i in range(5):
-        m.caixa(E, (-0.32 + i * 0.16, 0.6, 0.15), (0.045, 0.03, 0.32), rot=rot_euler(y=30))
+    m.bloco(C, (0, 0, 0), (0.82, 0.62, 0.9), ch=0.16,
+            cortes=[(unit((0, 1, -0.7)), (0, 0.42, -0.62)), (unit((0, -1, -0.6)), (0, -0.4, -0.7)),
+                    (unit((0, 1, 0.5)), (0, 0.5, 0.75))])
+    # faixa de perigo EMBUTIDA no teto (rebaixo escuro com barras amarelas)
+    m.caixa(C, (0, 0.62, 0.12), (0.5, 0.035, 0.3), op=SUBTRAIR)
+    m.caixa(E, (0, 0.595, 0.12), (0.5, 0.012, 0.3))
+    for i in range(-3, 4):
+        m.caixa(C, (i * 0.16, 0.6, 0.12), (0.045, 0.02, 0.4), rot=rot_euler(y=30), op=TEMP_INICIO)
+        m.caixa(C, (0, 0.6, 0.12), (0.49, 0.05, 0.29), op=TEMP_INTERSECTAR)
+        m.gravar(C)
+    m.sulco(C, (-1, 0.2, 0.35), (1, 0.2, 0.35), (0, 1, 0), 0.02, 0.025)
+    m.sulco(C, (-1, -0.3, -0.2), (1, -0.3, -0.2), (0, -1, 0), 0.02, 0.025)
+    m.parafusos(M, [(x, 0.625, z) for x in (-0.68, 0.68) for z in (-0.3, 0.2, 0.6)], r=0.016, h=0.008)
     # viseira escura com fenda ciano
-    m.caixa(E, (0, 0.2, -0.74), (0.55, 0.22, 0.2), arred=0.08)
-    m.caixa(E, (0, 0.2, -0.95), (0.42, 0.065, 0.06), arred=0.02, op=SUBTRAIR)
-    m.caixa("luz", (0, 0.2, -0.91), (0.4, 0.05, 0.04), arred=0.02)
-    m.caixa(M, (0, 0.43, -0.82), (0.45, 0.025, 0.1), arred=0.01)
-    # farol giratório no topo
-    m.cilindro(E, (0.3, 0.64, 0.35), 0.05, 0.1, arred=0.02)
-    m.esfera("luz_motor", (0.3, 0.72, 0.35), 0.07)
+    m.bloco(E, (0, 0.18, -0.78), (0.55, 0.2, 0.14), ch=0.05, rot=rot_euler(x=-12))
+    m.caixa(E, (0, 0.18, -0.93), (0.42, 0.06, 0.06), op=SUBTRAIR)
+    m.caixa("luz", (0, 0.18, -0.9), (0.4, 0.045, 0.03))
+    m.bloco(M, (0, 0.43, -0.84), (0.45, 0.025, 0.1), ch=0.01)
+    # farol no topo
+    m.prisma_n(E, (0.3, 0.66, 0.4), 6, 0.1, 0.05, ch=0.02)
+    m.octaedro("luz_motor", (0.3, 0.75, 0.4), 0.07)
     ini = m.tamanho()
-    # propulsores laterais
-    m.cilindro(E, (1.0, -0.2, 0.4), 0.42, 0.24, arred=0.08, rot=eixo)
-    m.cilindro(C, (0.88, -0.2, 0.25), 0.22, 0.2, arred=0.05, rot=rot_euler(z=90))
-    m.toro(M, (1.0, -0.2, 0.7), 0.24, 0.03, rot=eixo)
+    # propulsores laterais hexagonais
+    m.prisma_n(E, (1.0, -0.2, 0.4), 6, 0.23, 0.42, ch=0.06, rot=eixo)
+    m.bloco(C, (0.86, -0.2, 0.25), (0.08, 0.18, 0.22), ch=0.04)
+    _anel_n(m, M, (1.0, -0.2, 0.7), 6, 0.26, 0.17, 0.03, rot=eixo)
     m.cilindro(E, (1.0, -0.2, 0.86), 0.05, 0.16, rot=eixo, op=SUBTRAIR)
-    m.cilindro("luz_motor", (1.0, -0.2, 0.8), 0.02, 0.17, rot=eixo)
+    m.prisma_n("luz_motor", (1.0, -0.2, 0.8), 6, 0.15, 0.02, rot=eixo)
     m.grelha(E, (1.0, 0.04, 0.3), (0, 0, 1), (1, 0, 0), 3, 0.06, 0.4, 0.025, 0.03)
     m.espelhar(ini)
-    # braço do maçarico (direito)
+    # braço do maçarico (direito): juntas octogonais, vigas e bico escalonado
     ombro = np.array([0.45, -0.55, -0.45])
     cotovelo = np.array([0.58, -0.85, -0.85])
     bico = np.array([0.62, -0.98, -1.25])
-    m.esfera(E, ombro, 0.16)
-    m.cone(M, ombro, cotovelo, 0.08, 0.07)
-    m.esfera(E, cotovelo, 0.1)
-    m.cone(E, cotovelo, bico, 0.085, 0.06)
-    m.cone(M, bico, bico + unit((0.2, -0.4, -1)) * 0.12, 0.05, 0.035)
-    m.toro(M, cotovelo + (bico - cotovelo) * 0.5, 0.085, 0.016, rot=base(np.cross(bico - cotovelo, (1, 0, 0)), bico - cotovelo))
+    ex = rot_euler(z=90)
+    m.prisma_n(E, ombro, 8, 0.15, 0.1, ch=0.03, rot=ex, fase=math.pi / 8)
+    m.viga(M, ombro, cotovelo, 0.12, 0.1, ch=0.025)
+    m.prisma_n(E, cotovelo, 8, 0.1, 0.09, ch=0.025, rot=ex, fase=math.pi / 8)
+    m.viga(E, cotovelo, bico, 0.13, 0.12, ch=0.03)
+    db = unit(bico - cotovelo)
+    m.prisma_n(M, bico + db * 0.05, 8, 0.06, 0.05, ch=0.015, rot=sdf.base_y(db), fase=math.pi / 8)
+    m.prisma_n(E, bico + db * 0.11, 8, 0.04, 0.03, ch=0.01, rot=sdf.base_y(db), fase=math.pi / 8)
+    m.cabo(E, [(0.3, -0.5, 0.0), (0.55, -0.75, -0.4), cotovelo + (0.06, 0.06, 0)], 0.025)
     # garra (esquerdo)
     o2 = np.array([-0.45, -0.55, -0.4])
     c2 = np.array([-0.55, -0.82, -0.72])
-    m.esfera(E, o2, 0.14)
-    m.cone(M, o2, c2, 0.07, 0.06)
-    m.esfera(E, c2, 0.09)
+    m.prisma_n(E, o2, 8, 0.13, 0.09, ch=0.03, rot=ex, fase=math.pi / 8)
+    m.viga(M, o2, c2, 0.11, 0.09, ch=0.02)
+    m.prisma_n(E, c2, 8, 0.09, 0.08, ch=0.02, rot=ex, fase=math.pi / 8)
     for s in (-1, 1):
-        m.cone(M, c2, c2 + np.array([0.08 * s, -0.08, -0.22]), 0.035, 0.02)
+        m.lamina(M, c2, c2 + np.array([0.08 * s, -0.08, -0.24]), 0.04, 0.03, (1, 0, 0))
     return Peca("corpo", m, (-1.35, -1.2, -1.45), (1.35, 0.9, 1.15), 0.0085,
-                {"casco": 8000, "escuro": 6000, "metal": 2000, "luz": 300, "luz_motor": 400}, suav=1, angulo=34,
+                {"casco": 7000, "escuro": 6000, "metal": 2500, "luz": 150, "luz_motor": 200}, suav=0, angulo=32,
                 h_conv=0.018)
 
 
@@ -1885,9 +1960,13 @@ def teg_fragata():
 ARMADA_BOCAL_Z = 2.35
 
 
-def _asa_lamina(m, campo, pts, y0, y1, zc, inclina=0.35, kb=0.004, c=(0, 0, 0), rot=None, extra=()):
+def _asa_lamina(m, campo, pts, y0, y1, zc, inclina=None, kb=0.004, c=(0, 0, 0), rot=None, extra=()):
     """Asa-lâmina facetada: prisma convexo com dorso em cumeeira (duas águas)
-    ao longo do eixo X local em z = zc: arestas vivas como vidro vulcânico."""
+    ao longo do eixo X local em z = zc: arestas vivas como vidro vulcânico.
+    inclina=None: as águas afinam até um fio nos bordos (ataque e fuga)."""
+    if inclina is None:
+        dz = max(abs(p[1] - zc) for p in pts)
+        inclina = (y1 - y0) * 0.5 / dz * 0.88
     cortes = [(unit((0, 1, inclina)), (0, y1, zc)), (unit((0, 1, -inclina)), (0, y1, zc)),
               (unit((0, -1, inclina)), (0, y0, zc)), (unit((0, -1, -inclina)), (0, y0, zc))] + list(extra)
     m.prisma(campo, pts, y0 - 0.2, y1 + 0.2, kb=kb, c=c, rot=rot, cortes=cortes)
@@ -1936,8 +2015,8 @@ def armada_caca_asa():
     m = Duro(["casco", "ouro", "luz"])
     C, O, L = "casco", "ouro", "luz"
     _asa_lamina(m, C, [(0.25, 0.3), (1.55, -0.55), (1.8, 0.35), (0.25, 1.5)], -0.06, 0.07, 0.4)
-    _asa_lamina(m, C, [(1.45, -0.5), (2.55, -2.35), (2.3, -0.45), (1.75, 0.38)], -0.05, 0.06, -0.6, inclina=0.3)
-    _asa_lamina(m, C, [(0.85, 1.05), (2.25, 2.25), (2.0, 2.38), (0.6, 1.55)], -0.04, 0.05, 1.6, inclina=0.3)
+    _asa_lamina(m, C, [(1.45, -0.5), (2.55, -2.35), (2.3, -0.45), (1.75, 0.38)], -0.05, 0.06, -0.6)
+    _asa_lamina(m, C, [(0.85, 1.05), (2.25, 2.25), (2.0, 2.38), (0.6, 1.55)], -0.04, 0.05, 1.6)
     m.lamina(C, (1.75, -0.03, -0.2), (2.62, -0.03, -2.5), 0.1, 0.06, (1, 0, 0.3))
     m.lamina(C, (1.5, 0.0, 0.5), (2.45, 0.0, 1.2), 0.08, 0.05, (0, 0, 1))
     # ouro no bordo de ataque (filete em relevo) e garras
@@ -2458,7 +2537,7 @@ def soldador_tronco():
         m.bloco(C, (s * 4.6, -7.6, -2.6), (0.7, 0.8, 1.0), ch=0.2, rot=rot_euler(z=-10 * s))
         m.bloco(Y, (s * 4.6, -6.85, -2.6), (0.72, 0.08, 1.02), ch=0.04, rot=rot_euler(z=-10 * s))
     return Peca("tronco", m, (-7.7, -8.4, -5.8), (7.7, 8.3, 6.4), 0.055,
-                {"casco": 26000, "escuro": 22000, "amarelo": 5000, "metal": 7000, "brasa": 1500},
+                {"casco": 17000, "escuro": 13000, "amarelo": 3500, "metal": 4500, "brasa": 1200},
                 suav=0, angulo=30, h_conv=0.12)
 
 
@@ -2485,7 +2564,7 @@ def soldador_ombreira():
     # mancal do ombro
     m.bloco(E, (7.4, 1.5, -0.5), (0.6, 1.5, 1.5), ch=0.3)
     return Peca("ombreira_d", m, (5.4, -0.6, -4.2), (11.6, 6.6, 4.2), 0.045,
-                {"casco": 9000, "escuro": 5000, "amarelo": 2500, "metal": 2000}, espelho="ombreira_e",
+                {"casco": 6000, "escuro": 3000, "amarelo": 1800, "metal": 1500}, espelho="ombreira_e",
                 suav=0, angulo=30, h_conv=0.1)
 
 
@@ -2506,7 +2585,7 @@ def soldador_propulsor():
     m.prisma_n(E, (x, -9.6, z), 6, 0.3, 0.12, ch=0.05)
     m.grelha(E, (x + 1.2, -8.5, z), (0, 0, 1), (0, 1, 0), 3, 0.35, 1.0, 0.1, 0.06)
     return Peca("propulsor_d", m, (x - 1.6, -11.0, z - 1.6), (x + 1.6, -7.3, z + 1.6), 0.035,
-                {"escuro": 6000, "metal": 4500, "brasa": 300}, espelho="propulsor_e", suav=0, angulo=30, h_conv=0.08)
+                {"escuro": 4000, "metal": 3000, "brasa": 200}, espelho="propulsor_e", suav=0, angulo=30, h_conv=0.08)
 
 
 def soldador_cabeca():
@@ -2549,7 +2628,7 @@ def soldador_cabeca():
     m.octaedro("luz_joia", (0, 2.75, -2.15), 0.34, rot=rot_euler(x=90))
     m.bloco(O, (0, 2.75, -2.0), (0.5, 0.5, 0.1), ch=0.12, rot=rot_euler(z=45))
     return Peca("cabeca", m, (-3.9, -2.4, -3.5), (3.9, 5.8, 3.6), 0.032,
-                {"casco": 16000, "escuro": 9000, "metal": 3000, "ouro": 8000, "luz_joia": 100},
+                {"casco": 11000, "escuro": 6500, "metal": 2500, "ouro": 5000, "luz_joia": 100},
                 origem=SOLD_CABECA, suav=0, angulo=30, h_conv=0.08)
 
 
@@ -2596,7 +2675,7 @@ def soldador_chamine():
     m.parafusos(M, [(math.cos(a) * 1.2, -1.82, math.sin(a) * 1.2) for a in np.linspace(0, 2 * math.pi, 12, endpoint=False)],
                 r=0.06, h=0.04)
     return Peca("chamine_d", m, (-1.5, -2.3, -1.5), (1.5, 2.4, 1.5), 0.025,
-                {"casco": 3000, "escuro": 5000, "amarelo": 1500, "metal": 3500, "brasa": 400},
+                {"casco": 2000, "escuro": 3000, "amarelo": 1000, "metal": 2500, "brasa": 300},
                 origem=SOLD_CHAMINE, espelho="chamine_e", suav=0, angulo=30, h_conv=0.06)
 
 
@@ -2627,7 +2706,7 @@ def soldador_ombro():
         m.pistao(E, M, a, b, 0.26)
     m.cabo(M, [(-0.6, -0.8, 1.0), (-0.3, -3.5, 0.9), (0.7, -6.0, -1.2)], 0.14)
     return Peca("ombro_d", m, (-1.9, -7.4, -3.4), (2.6, 1.7, 1.8), 0.035,
-                {"casco": 7000, "escuro": 4500, "amarelo": 800, "metal": 4000},
+                {"casco": 4500, "escuro": 3000, "amarelo": 600, "metal": 2500},
                 origem=SOLD_OMBRO, espelho="ombro_e", suav=0, angulo=30, h_conv=0.08)
 
 
@@ -2661,7 +2740,7 @@ def soldador_cotovelo():
                    mac + np.array([s * 0.5, 0.6, 1.4])], 0.13)
     m.pistao(E, M, (0, -1.0, 0.6), mid + Rb @ np.array([0, 0.5, -1.25]), 0.24)
     return Peca("cotovelo_d", m, (-2.3, -2.6, -7.3), (2.3, 1.6, 1.5), 0.035,
-                {"casco": 6000, "escuro": 5000, "amarelo": 1200, "metal": 5000},
+                {"casco": 4000, "escuro": 3000, "amarelo": 1000, "metal": 3000},
                 origem=SOLD_COTOVELO, espelho="cotovelo_e", suav=0, angulo=30, h_conv=0.08)
 
 
@@ -2688,8 +2767,360 @@ def soldador_macarico():
         m.regua(E, d * 0.62 + np.array([0, 0, -0.65]), d * 0.4 + np.array([0, 0, -1.65]), d, 0.1, 0.12, arred=0.01)
     m.bloco(C, (0, 0.85, 0.5), (0.35, 0.2, 0.6), ch=0.08)
     return Peca("macarico_d", m, (-1.2, -1.2, -2.2), (1.2, 1.3, 1.4), 0.022,
-                {"casco": 1500, "escuro": 4500, "metal": 6000, "amarelo": 800, "luz_azul": 150},
+                {"casco": 1200, "escuro": 2800, "metal": 3500, "amarelo": 600, "luz_azul": 120},
                 origem=SOLD_MACARICO, espelho="macarico_e", suav=0, angulo=30, h_conv=0.05)
+
+
+# =============================================================================
+#  CABINE DA X-1 (interior, vista em primeira pessoa). Metros; origem nos
+#  olhos do piloto, olhando para -Z. Telas nos pivôs CAB_TELAS (a Cabine põe
+#  barras, textos e o radar como filhos); manche no pivô CAB_MANCHE.
+# =============================================================================
+CAB_TELAS = {"tela_esq": ((-0.4, -0.34, -0.7), (-30, 10, 0), (0.34, 0.2)),
+             "tela_dir": ((0.4, -0.34, -0.7), (-30, -10, 0), (0.34, 0.2)),
+             "tela_cen": ((0.0, -0.33, -0.74), (-30, 0, 0), (0.26, 0.22))}
+CAB_MANCHE = (0.0, -0.62, -0.38)
+CAB_CAMPOS = ["estrutura", "painel", "acento", "metal", "tela", "borracha", "cinto", "luz_verde", "luz_ambar",
+              "luz_vermelha", "luz_azul"]
+
+
+def cabine_moldura():
+    """Moldura do vidro (colunas chanfradas, arcos, longarina), dutos e cabos
+    no teto e a antepara atrás do piloto."""
+    m = Duro(CAB_CAMPOS)
+    S, P, A, M = "estrutura", "painel", "acento", "metal"
+    for s in (-1, 1):
+        cols = [((0.62 * s, -0.28, -0.78), (0.34 * s, 0.42, -0.98), 0.05, 0.075),
+                ((0.34 * s, 0.42, -0.98), (0.36 * s, 0.55, 0.2), 0.045, 0.065),
+                ((0.62 * s, -0.28, -0.78), (0.82 * s, -0.12, 0.25), 0.055, 0.08),
+                ((0.82 * s, -0.12, 0.25), (0.36 * s, 0.55, 0.2), 0.05, 0.075)]
+        for (a, b, w, h) in cols:
+            a, b = np.array(a), np.array(b)
+            nrm = unit(np.cross(b - a, (0, 0, 1)) if abs(unit(b - a)[2]) < 0.9 else np.cross(b - a, (1, 0, 0)))
+            m.viga(S, a, b, w, h, normal=tuple(nrm), ch=0.012)
+            for t in np.linspace(0.12, 0.88, 6):
+                p = a + (b - a) * t
+                m.prisma_n(M, p - np.array([0, 0, 0]) + unit(np.cross(unit(b - a), nrm)) * 0.0, 6, 0.008, 0.042,
+                           rot=sdf.base_y(np.cross(unit(b - a), nrm)))
+        # gussets nos cantos
+        m.bloco(S, (0.6 * s, -0.27, -0.76), (0.05, 0.05, 0.05), ch=0.012)
+        m.bloco(S, (0.35 * s, 0.42, -0.97), (0.045, 0.04, 0.045), ch=0.01)
+        m.bloco(S, (0.8 * s, -0.12, 0.24), (0.05, 0.05, 0.05), ch=0.012)
+        # cabo ao longo da soleira
+        m.cabo("borracha", [(0.63 * s, -0.33, -0.7), (0.74 * s, -0.24, -0.2), (0.81 * s, -0.18, 0.2)], 0.012)
+        for t in (0.25, 0.5, 0.75):
+            p = np.array([0.63 * s, -0.33, -0.7]) * (1 - t) + np.array([0.81 * s, -0.18, 0.2]) * t
+            m.bloco(M, p + np.array([0, 0.0, 0]), (0.018, 0.02, 0.012), ch=0.004)
+    m.viga(S, (-0.34, 0.42, -0.98), (0.34, 0.42, -0.98), 0.04, 0.06, normal=(0, 0.3, 1), ch=0.01)
+    # longarina do teto com dutos, cabos e presilhas
+    a, b = np.array([0.0, 0.5, -0.6]), np.array([0.0, 0.6, 0.25])
+    m.viga(S, a, b, 0.09, 0.045, normal=(0, 1, -0.1), ch=0.01)
+    d = unit(b - a)
+    for s in (-1, 1):
+        m.haste(M, a + np.array([0.05 * s, -0.035, 0]), b + np.array([0.05 * s, -0.035, 0]), 0.011)
+    m.prisma_n(P, (a + b) * 0.5 + np.array([0, -0.05, 0]), 6, 0.018, np.linalg.norm(b - a) * 0.5, rot=sdf.base_y(d))
+    for t in np.linspace(0.08, 0.92, 7):
+        p = a + (b - a) * t
+        m.bloco(M, p + np.array([0, -0.04, 0]), (0.07, 0.012, 0.01), ch=0.003, rot=base((1, 0, 0), (0, 1, -0.1)))
+    m.bloco(P, a + (b - a) * 0.15 + np.array([0, -0.06, 0]), (0.06, 0.02, 0.04), ch=0.008)
+    m.caixa("luz_ambar", a + (b - a) * 0.15 + np.array([0, -0.081, 0]), (0.04, 0.003, 0.02))
+    # antepara traseira (atrás da cabeça), com grelha e dutos
+    m.bloco(P, (0, 0.05, 0.32), (0.62, 0.48, 0.03), ch=0.01)
+    m.grelha(P, (0, 0.2, 0.29), (1, 0, 0), (0, 1, 0), 6, 0.025, 0.3, 0.008, 0.012)
+    for s in (-1, 1):
+        m.haste(M, (0.5 * s, -0.4, 0.27), (0.5 * s, 0.45, 0.27), 0.022)
+        m.haste("borracha", (0.42 * s, -0.4, 0.28), (0.42 * s, 0.45, 0.28), 0.014)
+    return Peca("moldura", m, (-0.95, -0.5, -1.1), (0.95, 0.68, 0.4), 0.005,
+                {"estrutura": 9000, "painel": 4000, "metal": 4500, "borracha": 1500, "luz_ambar": 60},
+                suav=0, angulo=30, h_conv=0.006)
+
+
+def _tela_frame(nome):
+    pos, rot, tam = CAB_TELAS[nome]
+    return np.array(pos, float), rot_euler(*rot), tam
+
+
+def cabine_painel():
+    """Painel principal: carcaça facetada, viseira anti-reflexo, três telas
+    em molduras com parafusos e teclas, faixa de alerta e grelhas."""
+    m = Duro(CAB_CAMPOS)
+    S, P, A, M, T = "estrutura", "painel", "acento", "metal", "tela"
+    pc, Rc, _ = _tela_frame("tela_cen")
+    # carcaça no referencial da tela central (face traseira = plano das telas)
+    m.entrar(pc, Rc)
+    m.bloco(P, (0, -0.04, -0.13), (0.72, 0.17, 0.13), ch=0.02,
+            cortes=[(unit((1, 0, -0.45)), (0.72, 0, -0.02)), (unit((-1, 0, -0.45)), (-0.72, 0, -0.02))])
+    m.bloco(P, (0, -0.24, -0.02), (0.6, 0.05, 0.1), ch=0.015)
+    # viseira anti-reflexo
+    m.bloco(P, (0, 0.135, -0.05), (0.64, 0.014, 0.1), ch=0.006, rot=rot_euler(x=-12))
+    m.bloco(A, (0, 0.122, 0.052), (0.62, 0.006, 0.006))
+    # grelhas e fileira de botões na borda inferior
+    m.grelha(P, (0, -0.2, 0.0), (1, 0, 0), (0, 1, 0), 3, 0.018, 0.36, 0.006, 0.01)
+    for i in range(10):
+        x = -0.58 + i * 0.129
+        if abs(x) < 0.2:
+            continue
+        m.caixa(P, (x, -0.175, 0.002), (0.018, 0.012, 0.004))
+        m.caixa(["luz_verde", "luz_ambar", "luz_azul", "luz_vermelha"][i % 4], (x, -0.175, 0.006), (0.012, 0.007, 0.002))
+    m.sair()
+    # telas: molduras salientes com rebaixo, parafusos e teclas laterais
+    for nome in CAB_TELAS:
+        p, R, (sx, sy) = _tela_frame(nome)
+        m.entrar(p, R)
+        m.bloco(P, (0, 0, -0.022), (sx * 0.5 + 0.024, sy * 0.5 + 0.022, 0.02), ch=0.006)
+        m.caixa(P, (0, 0, 0.0), (sx * 0.5 + 0.002, sy * 0.5 + 0.002, 0.008), op=SUBTRAIR)
+        m.caixa(T, (0, 0, -0.008), (sx * 0.5, sy * 0.5, 0.002))
+        m.parafusos(M, [(x, y, -0.002) for x in (-sx * 0.5 - 0.014, sx * 0.5 + 0.014) for y in (-sy * 0.5 - 0.012, sy * 0.5 + 0.012)],
+                    r=0.004, h=0.002, normal=(0, 0, 1))
+        for j in range(4):
+            y = -sy * 0.3 + j * sy * 0.2
+            m.caixa(M, (sx * 0.5 + 0.014 if nome != "tela_esq" else -sx * 0.5 - 0.014, y, -0.001), (0.007, 0.01, 0.003))
+        m.caixa(A, (0, sy * 0.5 + 0.017, -0.002), (sx * 0.3, 0.002, 0.002))
+        m.sair()
+    # coluna inferior (entre os joelhos) com chaves
+    m.bloco(P, (0, -0.68, -0.72), (0.2, 0.18, 0.12), ch=0.02, cortes=[(unit((0, 0.4, 1)), (0, -0.6, -0.62))])
+    for i, x in enumerate((-0.12, -0.04, 0.04, 0.12)):
+        m.haste(M, (x, -0.62, -0.61), (x, -0.6, -0.58), 0.005)
+        m.caixa(P, (x, -0.625, -0.62), (0.014, 0.01, 0.008))
+    m.grelha(P, (0, -0.76, -0.6), (1, 0, 0), (0, 1, 0), 4, 0.02, 0.28, 0.006, 0.01)
+    return Peca("painel", m, (-0.8, -0.88, -1.02), (0.8, -0.12, -0.45), 0.0035,
+                {"painel": 16000, "acento": 300, "metal": 2500, "tela": 300, "luz_verde": 120, "luz_ambar": 120,
+                 "luz_azul": 120, "luz_vermelha": 120}, suav=0, angulo=30, h_conv=0.004)
+
+
+def cabine_console():
+    """Console lateral direito (espelhado): teclado, chaves de alavanca,
+    botões acesos, manete (só no esquerdo seria igual) e grelhas."""
+    m = Duro(CAB_CAMPOS)
+    P, A, M = "painel", "acento", "metal"
+    m.entrar((0.78, -0.45, -0.25), rot_euler(z=12))
+    m.bloco(P, (0, 0, 0), (0.15, 0.11, 0.45), ch=0.02, cortes=[(unit((0, 0.6, -1)), (0, 0.08, -0.42))])
+    m.bloco(A, (-0.152, 0.07, 0.0), (0.004, 0.012, 0.43))
+    # teclado 4x6
+    for i in range(6):
+        for j in range(4):
+            m.caixa(P, (-0.06 + j * 0.035, 0.114, -0.3 + i * 0.035), (0.013, 0.006, 0.013))
+            m.caixa(M, (-0.06 + j * 0.035, 0.121, -0.3 + i * 0.035), (0.011, 0.002, 0.011))
+    # chaves de alavanca com guardas
+    for i in range(5):
+        z = -0.02 + i * 0.05
+        m.caixa(P, (-0.05, 0.113, z), (0.014, 0.004, 0.014))
+        m.haste(M, (-0.05, 0.115, z), (-0.05, 0.145, z - 0.012), 0.004)
+        m.caixa(["luz_verde", "luz_ambar", "luz_vermelha", "luz_azul", "luz_verde"][i], (0.03, 0.115, z), (0.01, 0.004, 0.012))
+    m.bloco(P, (0.0, 0.12, 0.1), (0.075, 0.008, 0.008), ch=0.002)
+    m.bloco(P, (0.0, 0.12, -0.04), (0.075, 0.008, 0.008), ch=0.002)
+    # botões giratórios octogonais
+    for z in (0.3, 0.37):
+        m.prisma_n(M, (-0.03, 0.12, z), 8, 0.014, 0.01, ch=0.003, fase=math.pi / 8)
+        m.prisma_n(P, (0.04, 0.12, z), 8, 0.012, 0.012, ch=0.003, fase=math.pi / 8)
+    m.grelha(P, (-0.15, -0.03, 0.1), (0, 0, 1), (0, 1, 0), 5, 0.025, 0.4, 0.008, 0.012)
+    m.sair()
+    return Peca("console_d", m, (0.55, -0.7, -0.76), (1.0, -0.25, 0.25), 0.003,
+                {"painel": 9000, "acento": 150, "metal": 3500, "luz_verde": 80, "luz_ambar": 50, "luz_vermelha": 40,
+                 "luz_azul": 40}, espelho="console_e", suav=0, angulo=30, h_conv=0.004)
+
+
+def cabine_assento():
+    """Borda do assento e cintos (vistos embaixo, ao olhar para baixo)."""
+    m = Duro(CAB_CAMPOS)
+    P, M, B, Ci = "painel", "metal", "borracha", "cinto"
+    for s in (-1, 1):
+        m.bloco(B, (0.24 * s, -0.74, -0.05), (0.06, 0.07, 0.24), ch=0.02, rot=rot_euler(z=-8 * s))
+        m.bloco(P, (0.31 * s, -0.8, -0.05), (0.02, 0.09, 0.27), ch=0.006)
+        # cinto abdominal até a fivela
+        m.viga(Ci, (0.27 * s, -0.69, 0.05), (0.05 * s, -0.66, -0.18), 0.045, 0.006, normal=(0, 1, 0.2))
+        m.viga(Ci, (0.2 * s, -0.52, 0.18), (0.04 * s, -0.63, -0.17), 0.045, 0.006, normal=(0, 0.3, -1))
+    m.bloco(B, (0, -0.8, -0.2), (0.22, 0.05, 0.08), ch=0.02)
+    m.prisma_n(M, (0, -0.64, -0.19), 8, 0.035, 0.012, ch=0.004, rot=rot_euler(x=70), fase=math.pi / 8)
+    m.prisma_n("luz_vermelha", (0, -0.632, -0.192), 8, 0.012, 0.006, rot=rot_euler(x=70), fase=math.pi / 8)
+    return Peca("assento", m, (-0.4, -0.92, -0.35), (0.4, -0.45, 0.3), 0.004,
+                {"painel": 1500, "metal": 600, "borracha": 3000, "cinto": 1500, "luz_vermelha": 40},
+                suav=0, angulo=30, h_conv=0.005)
+
+
+def cabine_manche():
+    """Manche (no pivô): coifa sanfonada, haste octogonal e empunhadura
+    facetada com gatilho, chapéu e botão vermelho."""
+    m = Duro(CAB_CAMPOS)
+    P, M, B, A = "painel", "metal", "borracha", "acento"
+    f8 = math.pi / 8
+    m.prisma_n(P, (0, -0.02, 0), 8, 0.07, 0.02, ch=0.006, fase=f8)
+    for i in range(5):
+        m.prisma_n(B, (0, 0.01 + i * 0.016, 0), 8, 0.05 - i * 0.006, 0.007, ch=0.003, fase=f8)
+    m.prisma_n(M, (0, 0.1, 0), 8, 0.013, 0.06, ch=0.003, fase=f8)
+    m.prisma_n(M, (0, 0.16, 0), 8, 0.02, 0.008, ch=0.003, fase=f8)
+    # empunhadura facetada
+    m.bloco(B, (0, 0.215, 0.005), (0.026, 0.05, 0.03), ch=0.009,
+            cortes=[(unit((0, 0.3, -1)), (0, 0.22, -0.025)), (unit((0, 0.2, 1)), (0, 0.22, 0.03))])
+    for y in (0.185, 0.205, 0.225):
+        m.caixa(B, (0, y, -0.03), (0.03, 0.004, 0.008), op=SUBTRAIR)
+    m.bloco(P, (0, 0.27, 0.0), (0.028, 0.014, 0.034), ch=0.006)
+    m.bloco(A, (0.0, 0.272, 0.0), (0.03, 0.004, 0.036), ch=0.002)
+    # gatilho, chapéu e botão
+    m.bloco(M, (0, 0.225, -0.038), (0.008, 0.016, 0.006), ch=0.002, rot=rot_euler(x=15))
+    m.prisma_n(M, (-0.012, 0.287, -0.01), 6, 0.006, 0.006, ch=0.002)
+    m.prisma_n("luz_vermelha", (0.012, 0.288, 0.006), 8, 0.007, 0.005, ch=0.002, fase=f8)
+    return Peca("manche", m, (-0.09, -0.05, -0.09), (0.09, 0.31, 0.09), 0.0018,
+                {"painel": 1800, "metal": 1500, "borracha": 2500, "acento": 200, "luz_vermelha": 40},
+                origem=CAB_MANCHE, suav=0, angulo=30, h_conv=0.003)
+
+
+# =============================================================================
+#  MODO ARCADE — alvos e portais (superfície dura, sem toros nem esferas)
+# =============================================================================
+def _alvo_corpo(r, prof, campos_extra=()):
+    """Núcleo hexagonal blindado (eixo Z, frente = -Z) com aro em faixas de
+    perigo, três aletas varridas e bocal traseiro."""
+    m = Duro(["casco", "acento", "escuro", "metal", "luz_motor"] + list(campos_extra))
+    C, A, E, M = "casco", "acento", "escuro", "metal"
+    eixo = rot_euler(x=90)
+    m.prisma_n(C, (0, 0, 0), 6, r, prof, ch=r * 0.16, rot=eixo, fase=math.pi / 6)
+    # frente: rebaixo do emissor e moldura escura
+    m.cilindro(C, (0, 0, -prof), 0.12, r * 0.8, rot=eixo, op=SUBTRAIR)
+    _anel_n(m, E, (0, 0, -prof + 0.06), 24, r * 0.82, r * 0.78, 0.07, rot=eixo)
+    m.prisma_n(E, (0, 0, -prof + 0.1), 24, r * 0.79, 0.03, rot=eixo)
+    # faixas de perigo laranja no aro (fendas secas na tinta)
+    for i in range(6):
+        a = math.pi / 6 + 2 * math.pi * i / 6
+        d = np.array([math.cos(a), math.sin(a), 0])
+        t = np.array([-d[1], d[0], 0])
+        R = np.stack([t, d, (0, 0, 1)], axis=1)
+        m.caixa(C, d * r, (r * 0.62, 0.025, prof * 0.62), rot=R, op=SUBTRAIR)
+        m.caixa(A, d * (r - 0.02), (r * 0.6, 0.02, prof * 0.6), rot=R, op=TEMP_INICIO)
+        for j in range(-3, 4):
+            m.caixa(A, d * r + t * j * r * 0.2, (r * 0.05, 0.08, prof * 2), rot=R @ rot_euler(y=35), op=TEMP_SUBTRAIR)
+        m.gravar(A)
+        m.parafusos(M, [d * r * 0.95 + t * s * r * 0.45 + np.array([0, 0, -prof - 0.005]) for s in (-1, 1)],
+                    r=r * 0.035, h=0.012, normal=(0, 0, -1))
+    # aletas varridas (3, a 120°)
+    for i in range(3):
+        a = math.pi / 2 + 2 * math.pi * i / 3
+        d = np.array([math.cos(a), math.sin(a), 0])
+        t = np.array([-d[1], d[0], 0])
+        R = np.stack([d, t, np.cross(d, t)], axis=1)
+        m.prisma(C, [(r * 0.7, -prof * 0.6), (r * 1.6, prof * 0.9), (r * 1.6, prof * 1.5), (r * 0.7, prof * 1.1)],
+                 -0.05, 0.05, rot=R, kb=0.012,
+                 cortes=[(unit((0, 1, -0.35)), (0, 0.05, -prof * 0.6)), (unit((0, -1, -0.35)), (0, -0.05, -prof * 0.6))])
+        m.prisma(A, [(r * 1.38, prof * 0.55), (r * 1.62, prof * 0.88), (r * 1.62, prof * 1.52), (r * 1.38, prof * 1.36)],
+                 -0.058, 0.058, rot=R, kb=0.01)
+    # traseira: bocal e grelha
+    m.prisma_n(E, (0, 0, prof + 0.12), 6, r * 0.45, 0.14, ch=0.04, rot=eixo, fase=math.pi / 6)
+    m.cilindro(E, (0, 0, prof + 0.26), 0.08, r * 0.3, rot=eixo, op=SUBTRAIR)
+    m.prisma_n("luz_motor", (0, 0, prof + 0.2), 6, r * 0.3, 0.02, rot=eixo, fase=math.pi / 6)
+    m.grelha(E, (0, 0, prof + 0.005), (1, 0, 0), (0, 1, 0), 4, r * 0.12, r * 0.9, 0.025, 0.02)
+    return m
+
+
+def _alvo_emissor(r, prof):
+    """Mira do alvo: três anéis concêntricos chanfrados (malhas separadas)."""
+    m = Duro(["anel_1", "anel_2", "anel_3"])
+    eixo = rot_euler(x=90)
+    z = -prof + 0.04
+    _anel_n(m, "anel_1", (0, 0, z), 24, r * 0.74, r * 0.56, 0.05, ch=0.025, rot=eixo)
+    _anel_n(m, "anel_2", (0, 0, z), 24, r * 0.46, r * 0.3, 0.05, ch=0.025, rot=eixo)
+    m.prisma_n("anel_3", (0, 0, z), 24, r * 0.2, 0.05, ch=0.025, rot=eixo)
+    return m
+
+
+def alvo_corpo():
+    m = _alvo_corpo(0.95, 0.35)
+    return Peca("corpo", m, (-1.8, -1.8, -0.7), (1.8, 1.8, 1.0), 0.01,
+                {"casco": 7000, "acento": 3000, "escuro": 2500, "metal": 800, "luz_motor": 60},
+                suav=0, angulo=30, h_conv=0.02)
+
+
+def alvo_emissor():
+    return Peca("emissor", _alvo_emissor(0.95, 0.35), (-0.8, -0.8, -0.45), (0.8, 0.8, -0.15), 0.008,
+                {"anel_1": 800, "anel_2": 600, "anel_3": 300}, suav=0, angulo=30, h_conv=0.01)
+
+
+def alvo_blindado_corpo():
+    m = _alvo_corpo(1.25, 0.48)
+    return Peca("corpo", m, (-2.3, -2.3, -0.85), (2.3, 2.3, 1.2), 0.012,
+                {"casco": 7000, "acento": 3000, "escuro": 2500, "metal": 800, "luz_motor": 60},
+                suav=0, angulo=30, h_conv=0.02)
+
+
+def alvo_blindado_emissor():
+    return Peca("emissor", _alvo_emissor(0.62, 0.48), (-0.6, -0.6, -0.62), (0.6, 0.6, -0.3), 0.007,
+                {"anel_1": 700, "anel_2": 500, "anel_3": 250}, suav=0, angulo=30, h_conv=0.01)
+
+
+def alvo_blindado_placas():
+    """Seis placas de blindagem aparafusadas sobre a face (uma malha cada)."""
+    campos = ["placa_%d" % (i + 1) for i in range(6)]
+    m = Duro(campos)
+    r, prof = 1.25, 0.48
+    for i in range(6):
+        a = 2 * math.pi * i / 6
+        d = np.array([math.cos(a), math.sin(a), 0])
+        t = np.array([-d[1], d[0], 0])
+        # trapézio entre o raio 0,42 e a borda, com chanfros
+        c = d * r * 0.7 + np.array([0, 0, -prof - 0.045])
+        w0, w1 = r * 0.42 * math.tan(math.pi / 6), r * 1.02 * math.tan(math.pi / 6)
+        pts = [(-w0 + 0.03, -r * 0.28), (w0 - 0.03, -r * 0.28), (w1 - 0.04, r * 0.3), (-w1 + 0.04, r * 0.3)]
+        m.prisma(campos[i], pts, -0.04, 0.04, rot=np.stack([-t, np.array([0, 0, -1.0]), d], axis=1), c=c, kb=0.015)
+        for (u, v) in ((-0.55, -0.2), (0.55, -0.2), (-0.7, 0.22), (0.7, 0.22)):
+            p = c + t * u * w1 * 0.8 + d * v * r + np.array([0, 0, -0.045])
+            m.prisma_n(campos[i], p, 6, 0.028, 0.015, ch=0.006, rot=rot_euler(x=90))
+        m.sulco(campos[i], c - t * w1 + np.array([0, 0, -0.04]), c + t * w1 + np.array([0, 0, -0.04]), (0, 0, -1), 0.02, 0.015)
+    return Peca("placas", m, (-1.5, -1.5, -0.7), (1.5, 1.5, -0.35), 0.008,
+                {c: 900 for c in campos}, suav=0, angulo=30, h_conv=0.012)
+
+
+PORTAL_R = 4.5      # apótema interno do octógono (abertura ~9 m)
+
+
+def portal_segmento():
+    """Bloco blindado do portal octogonal (centrado em +X; o Godot gira 8
+    cópias em Z). Faixa de luz embutida na face interna (slot "luz")."""
+    m = Duro(["casco", "escuro", "acento", "metal", "luz"])
+    C, E, A, M = "casco", "escuro", "acento", "metal"
+    R0, R1, H = PORTAL_R, PORTAL_R + 1.0, 0.6
+    a = math.radians(22.5)
+    meio = (R0 + R1) * 0.5
+    L = R0 * math.tan(a) - 0.12      # folga entre blocos
+    cortes = [(unit((-math.sin(a), math.cos(a), 0)), (0, 0, 0)), (unit((-math.sin(a), -math.cos(a), 0)), (0, 0, 0))]
+    m.bloco(C, (meio, 0, 0), (0.5, R1 * math.tan(a), H), ch=0.14, op_gravar=False)
+    for (n, q) in cortes:
+        m.plano(C, n, q, op=TEMP_INTERSECTAR)
+    m.gravar(C)
+    # fresta entre blocos vizinhos (segmentos separados)
+    for s in (-1, 1):
+        n = np.array([-math.sin(a), s * math.cos(a), 0])
+        m.caixa(C, (0, 0, 0), (R1 + 1, 0.06, H + 1), rot=base(np.cross((0, 0, 1), n), n), op=SUBTRAIR)
+    # faixa de luz embutida na face interna
+    m.caixa(C, (R0, 0, 0), (0.08, L * 0.9, 0.16), op=SUBTRAIR)
+    m.caixa(E, (R0 + 0.06, 0, 0), (0.04, L * 0.92, 0.2))
+    m.bloco("luz", (R0 + 0.03, 0, 0), (0.03, L * 0.86, 0.11), ch=0.015)
+    # faixas laranja nas faces frontal e traseira, grelhas e rebites
+    for sz in (-1, 1):
+        m.bloco(A, (meio + 0.25, 0, sz * H), (0.12, L * 0.7, 0.02), ch=0.01)
+        m.grelha(E, (meio - 0.15, 0, sz * H), (0, 1, 0), (1, 0, 0), 4, 0.1, L * 1.0, 0.03, 0.04)
+        m.parafusos(M, [(meio + x, y, sz * (H + 0.003)) for x in (-0.38, 0.38) for y in (-L * 0.85, L * 0.85)],
+                    r=0.04, h=0.02, normal=(0, 0, sz))
+    # face externa: placa em relevo e conduíte
+    m.bloco(E, (R1, 0, 0), (0.04, L * 0.8, H * 0.7), ch=0.02)
+    m.haste(M, (R1 + 0.05, -L * 0.8, H * 0.45), (R1 + 0.05, L * 0.8, H * 0.45), 0.035)
+    return Peca("segmento", m, (R0 - 0.3, -2.4, -0.8), (R1 + 0.3, 2.4, 0.8), 0.014,
+                {"casco": 5000, "escuro": 2500, "acento": 600, "metal": 1200, "luz": 300}, suav=0, angulo=30,
+                h_conv=0.02)
+
+
+def portal_propulsor():
+    """Casulo de propulsor de manobra (vai em 4 dos 8 blocos, na face externa)."""
+    m = Duro(["casco", "escuro", "metal", "luz_motor"])
+    C, E, M = "casco", "escuro", "metal"
+    R1 = PORTAL_R + 1.0
+    eixo = rot_euler(x=90)
+    m.bloco(E, (R1 + 0.15, 0, 0), (0.15, 0.3, 0.3), ch=0.05)
+    m.prisma_n(C, (R1 + 0.5, 0, 0.05), 8, 0.26, 0.5, ch=0.08, rot=eixo, fase=math.pi / 8)
+    m.prisma_n(M, (R1 + 0.5, 0, 0.6), 8, 0.22, 0.08, ch=0.02, rot=eixo, fase=math.pi / 8)
+    m.cilindro(M, (R1 + 0.5, 0, 0.7), 0.1, 0.16, rot=eixo, op=SUBTRAIR)
+    m.prisma_n("luz_motor", (R1 + 0.5, 0, 0.6), 8, 0.15, 0.02, rot=eixo, fase=math.pi / 8)
+    m.grelha(E, (R1 + 0.76, 0, 0.0), (0, 0, 1), (0, 1, 0), 3, 0.1, 0.5, 0.03, 0.03)
+    return Peca("propulsor", m, (R1 - 0.1, -0.5, -0.6), (R1 + 0.95, 0.5, 0.9), 0.012,
+                {"casco": 1500, "escuro": 1000, "metal": 600, "luz_motor": 60}, suav=0, angulo=30, h_conv=0.02)
 
 
 PECAS = {
@@ -2708,6 +3139,10 @@ PECAS = {
     "armada_cruzador": lambda: [armada_cruzador()],
     "estacao": lambda: [estacao_nucleo(), estacao_raio(), estacao_anel(), estacao_anel(True), estacao_painel(),
                         estacao_painel(True)],
+    "cabine": lambda: [cabine_moldura(), cabine_painel(), cabine_console(), cabine_assento(), cabine_manche()],
+    "alvo": lambda: [alvo_corpo(), alvo_emissor()],
+    "alvo_blindado": lambda: [alvo_blindado_corpo(), alvo_blindado_emissor(), alvo_blindado_placas()],
+    "portal": lambda: [portal_segmento(), portal_propulsor()],
     "soldador": lambda: [soldador_tronco(), soldador_ombreira(), soldador_propulsor(), soldador_cabeca(),
                          soldador_visor(), soldador_chamine(), soldador_ombro(), soldador_cotovelo(),
                          soldador_macarico()],
@@ -2715,6 +3150,77 @@ PECAS = {
 
 
 # =============================================================================
+#  Fusão por paleta: cada pivô vira UMA malha (uma chamada de desenho). Os
+#  campos opacos de um modelo formam a paleta dele, na ordem de aparição; o
+#  índice da tinta vai no alfa da cor do vértice (alfa = 255 - 16 * índice) e
+#  o nó se chama "<modelo>_<pivô>__pal-<campo0>-<campo1>-...", para o jogo
+#  montar o material de paleta (shader "casco", paleta = true) com os
+#  materiais de cada campo. Transparentes e peças que o jogo anima ou troca à
+#  parte continuam em nós "<modelo>_<pivô>__<campo>".
+# =============================================================================
+SEPARADOS = {"vidro"}
+SEPARADOS_MODELO = {
+    "cristal": {"cristal", "lasca"},
+    "alvo": {"anel_1", "anel_2", "anel_3"},
+    "alvo_blindado": {"anel_1", "anel_2", "anel_3"} | {"placa_%d" % i for i in range(1, 7)},
+    "portal": {"luz"},
+    "teg_fragata": {"luz_branca"},
+}
+POR_LADO = {"luz_nav"}          # cor diferente em cada lado: vira luz_nav_d / luz_nav_e
+# peças presas ao mesmo pivô (nenhuma é animada à parte) viram uma malha só
+FUSAO = {
+    "nave": {"corpo": ["corpo", "asa_d", "asa_e", "bocal_d", "bocal_e", "deriva_d", "deriva_e"]},
+    "caca": {"corpo": ["corpo", "asa_d", "asa_e"]},
+    "teg_caca": {"corpo": ["corpo", "asa_d", "asa_e"]},
+    "armada_caca": {"corpo": ["corpo", "asa_d", "asa_e"]},
+    "soldador": {"tronco": ["tronco", "ombreira_d", "ombreira_e", "propulsor_d", "propulsor_e", "cabeca"]},
+    "cabine": {"cockpit": ["moldura", "painel", "console_d", "console_e", "assento"]},
+}
+
+
+def _paletizar(nome, malhas):
+    sep = SEPARADOS | SEPARADOS_MODELO.get(nome, set())
+    grupos = FUSAO.get(nome, {})
+    destino = {p: g for g, lista in grupos.items() for p in lista}
+    origens = {}
+    if grupos:
+        for pc in PECAS[nome]():
+            origens[pc.nome] = pc.origem
+            if pc.espelho:
+                origens[pc.espelho] = pc.origem * np.array([-1, 1, 1.0])
+    pal = []
+    blocos = {}
+    out = {}
+    for no, mm in malhas.items():
+        peca, campo = no[len(nome) + 1:].split("__")
+        if campo in sep:
+            out[no] = mm
+            continue
+        if campo in POR_LADO and peca[-2:] in ("_d", "_e"):
+            campo += peca[-2:]
+        g = destino.get(peca, peca)
+        desloc = (origens[peca] - origens.get(g, np.zeros(3))) if g != peca else np.zeros(3)
+        if campo not in pal:
+            pal.append(campo)
+        blocos.setdefault(g, []).append((mm, campo, desloc))
+    assert len(pal) <= 16, (nome, pal)
+    sufixo = "pal-" + "-".join(pal)
+    for g, itens in blocos.items():
+        vs, fs, ns, cs = [], [], [], []
+        base = 0
+        for mm, campo, desloc in itens:
+            v = np.asarray(mm.vertices, float) + desloc
+            c = np.asarray(mm.visual.vertex_colors, np.uint8).copy()
+            c[:, 3] = 255 - 16 * pal.index(campo)
+            vs.append(v)
+            fs.append(np.asarray(mm.faces) + base)
+            ns.append(np.asarray(mm.vertex_normals, float))
+            cs.append(c)
+            base += len(v)
+        out["%s_%s__%s" % (nome, g, sufixo)] = _final(np.vstack(vs), np.vstack(fs), np.vstack(ns), np.vstack(cs))
+    return out
+
+
 def _salvar_cache(nome, malhas):
     os.makedirs(CACHE, exist_ok=True)
     d = {}
@@ -2752,12 +3258,15 @@ def main():
         if so and nome not in so:
             antigas = _ler_cache(nome)
             if antigas is not None:
-                todas.update(antigas)
+                todas.update(_paletizar(nome, antigas))
                 continue
         print(nome)
         malhas = construir(nome, fn())
         _salvar_cache(nome, malhas)
-        todas.update(malhas)
+        todas.update(_paletizar(nome, malhas))
+    for no in todas:
+        if "__pal-" in no:
+            print("    %s: %d tri" % (no.split("__")[0] + "__pal", len(todas[no].faces)))
     sdf.exportar(todas, saida)
     tot = sum(len(x.faces) for x in todas.values())
     print("TOTAL %d triângulos em %d malhas, %.0fs -> %s" % (tot, len(todas), time.time() - t0, saida))

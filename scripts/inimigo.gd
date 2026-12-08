@@ -19,6 +19,7 @@ var tipo := "peixe"
 var comportamento := ""
 var params: Dictionary = {}
 var hp := 3.0
+var hp_max := 3.0
 var pontos := 100
 var raio := 1.8
 var intervalo_tiro := 0.0
@@ -44,6 +45,7 @@ static var _mat_flash: StandardMaterial3D
 func _ready() -> void:
 	var d: Dictionary = GameData.INIMIGOS[tipo]
 	hp = float(d["hp"])
+	hp_max = hp
 	pontos = int(d["pontos"])
 	raio = float(d["raio"])
 	intervalo_tiro = float(d["tiro"])
@@ -281,6 +283,40 @@ func receber_dano(qtd: float, _ponto: Vector3 = Vector3.ZERO) -> void:
 		morrer(true)
 	else:
 		Game.sfx.tocar("impacto", -10.0, 0.2)
+		_arrancar_placas()
+
+
+## Alvo blindado: cada acerto arranca placas da blindagem (meta "placas" do
+## modelo esculpido), até sobrar só o núcleo exposto para o golpe final.
+func _arrancar_placas() -> void:
+	if visual == null or not visual.has_meta("placas"):
+		return
+	var placas: Array = visual.get_meta("placas")
+	if not visual.has_meta("placas_total"):
+		visual.set_meta("placas_total", placas.size())
+	var total := int(visual.get_meta("placas_total"))
+	var restantes := int(floor(total * clampf(hp / maxf(hp_max, 0.001), 0.0, 1.0)))
+	var c0 := global_position + centro
+	while placas.size() > restantes:
+		var p := placas.pop_back() as MeshInstance3D
+		if p == null or not is_instance_valid(p) or p.mesh == null:
+			continue
+		_malhas.erase(p)
+		p.material_overlay = null
+		var gt := p.global_transform
+		var meio := gt * p.mesh.get_aabb().get_center()
+		var dir := meio - c0
+		dir = dir.normalized() if dir.length() > 0.05 else Vector3.UP
+		p.get_parent().remove_child(p)
+		fase.add_child(p)
+		p.global_transform = gt
+		var giro := Vector3(randf_range(-7.0, 7.0), randf_range(-7.0, 7.0), randf_range(-7.0, 7.0))
+		var tw := p.create_tween().set_parallel()
+		tw.tween_property(p, "global_position", gt.origin + dir * 11.0 + Vector3(0, 2.5, 0), 1.0).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
+		tw.tween_property(p, "rotation", p.rotation + giro, 1.0)
+		tw.tween_property(p, "scale", p.scale * 0.15, 0.6).set_delay(0.4)
+		tw.chain().tween_callback(p.queue_free)
+		Efeitos.faisca(fase, meio, Color(1.0, 0.55, 0.2))
 
 
 func morrer(pelo_jogador: bool) -> void:

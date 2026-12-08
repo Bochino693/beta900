@@ -13,7 +13,7 @@ extends RefCounted
 ##    ModelosPovos.busto("vega")                       -> busto animável
 ##    ModelosPovos.busto("piloto_homem_capacete")      -> com capacete de voo
 ##    ModelosPovos.corpo("piloto_mulher")              -> corpo inteiro em pé
-##    ModelosPovos.prisao("oceano")                    -> ainda null (fica a cápsula de Modelos)
+##    ModelosPovos.prisao("oceano")                    -> bolha/jaula/cápsula com o povo dentro
 ##    ModelosPovos.capacete()                          -> capacete avulso (adereço)
 ##  O papel ("protagonista" / "ala") só muda a cor da faixa do traje:
 ##  vazio = automático (pelo gênero escolhido em Game.piloto()).
@@ -660,7 +660,265 @@ void fragment() {
 # =============================================================================
 #  PRISÕES (bolha / gaiola / cápsula) com os povos dentro
 # =============================================================================
-## Prisões esculpidas dos povos: ainda não exportadas. Devolver null faz
-## Modelos.capsula(tema) usar a prisão procedural de sempre.
-static func prisao(_tema: String) -> Node3D:
-	return null
+## Peças em modelos3d/personagens_povos.glb (personagens_povos.py):
+##   "<povo>-<pose>_corpo__<material>"  ocupantes, pés em y = 0, de frente para -Z
+##   "prisao-<tema>_<peça>__<material>" estruturas, em metros, centradas na prisão
+## Cada prisão completa fica em ~30 mil triângulos (3 ocupantes de 5–6,5 mil +
+## estrutura + vidro + corrente), sem sombras. Origem no centro (colisor 2.8).
+const GLB_POVOS := "personagens_povos.glb"
+
+## Temas tratados aqui. Os outros ficam com quem já os trata: "cristal"
+## (modelos_cristalis.gd), "vulcao" (modelos_ignea.gd) e o resto com a
+## cápsula procedural de Modelos.capsula.
+## ocupantes: [pose, x, z, rumo em Y (graus; 180 = de frente para o jogador)].
+## O da pose "mao" fica encostado na parede (vidro/grades) com a mão nela.
+const PRISOES := {
+	"oceano": {"povo": "nerideo", "piso": -1.62,
+		"ocupantes": [["mao", 0.05, 1.55, 182.0], ["agachado", 1.12, -0.2, 214.0], ["em_pe", -1.0, -0.38, 158.0]]},
+	"selva": {"povo": "verdano", "piso": -2.33,
+		"ocupantes": [["mao", 0.05, 1.5, 182.0], ["agachado", 1.15, -0.25, 214.0], ["em_pe", -1.08, -0.4, 158.0]]},
+	"cidade": {"povo": "operario", "piso": -2.15,
+		"ocupantes": [["mao", 0.05, 1.45, 182.0], ["agachado", 1.12, -0.25, 214.0], ["em_pe", -1.05, -0.4, 158.0]]},
+}
+## Escala dos presos: um pouco maiores que o natural, para lerem bem de longe.
+const ESC_PRESO := 1.3
+
+
+static func prisao(tema: String) -> Node3D:
+	if not PRISOES.has(tema):
+		return null
+	var idx := _indice_povos()
+	var cfg: Dictionary = PRISOES[tema]
+	if not idx.has(str(cfg["povo"]) + "-em_pe"):
+		return null
+	var m := _mats_povos()
+	var r := Node3D.new()
+	r.name = "Prisao_" + tema
+	var corpo := r
+	match tema:
+		"oceano":
+			# bolha de vidro ancorada: piso, cintas, corrente até a âncora
+			_parte(r, _malha("bolha"), Modelos.vidro(Color(0.5, 0.85, 1.0), 0.15), Vector3.ZERO)
+			_parte(r, _malha("cinta"), m["aro"], Vector3.ZERO, Vector3.ZERO, Vector3.ONE * 2.52)
+			_parte(r, _malha("cinta"), m["aro"], Vector3.ZERO, Vector3(90, 45, 0), Vector3.ONE * 2.52)
+			_parte(r, _malha("cinta"), m["aro"], Vector3.ZERO, Vector3(90, -45, 0), Vector3.ONE * 2.52)
+			_parte(r, _malha("piso"), m["aro"], Vector3(0, float(cfg["piso"]) - 0.06, 0), Vector3.ZERO, Vector3(1.9, 0.12, 1.9))
+			_parte(r, _malha("piso"), m["aro"], Vector3(0, -2.5, 0), Vector3.ZERO, Vector3(0.42, 0.3, 0.42))
+			_corrente(r, Vector3(0, -2.62, 0), Vector3(0, -8.95, 0), m["corrente"])
+			_por(r, idx, "prisao-oceano_ancora", m, Vector3(0, -11.0, 0), 35.0)
+		"selva":
+			# jaula pendurada no gancho; balança de leve em torno do ponto de apoio
+			_corrente(r, Vector3(0.14, 4.34, 0), Vector3(0.14, 23.0, 0), m["corrente"])
+			var apoio := Modelos.pivo(r, Vector3(0.14, 4.34, 0))
+			corpo = Modelos.pivo(apoio, -apoio.position)
+			_por(corpo, idx, "prisao-selva_jaula", m)
+			var tw := apoio.create_tween().set_loops().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+			tw.tween_property(apoio, "rotation:z", deg_to_rad(2.2), 1.7).from(deg_to_rad(-2.2))
+			tw.tween_property(apoio, "rotation:z", deg_to_rad(-2.2), 1.7)
+		"cidade":
+			# cápsula de contenção de Ferrum: tubo de vidro entre as tampas, cabo para cima
+			_por(r, idx, "prisao-cidade_capsula", m)
+			_parte(r, _malha("tubo"), Modelos.vidro(Color(0.45, 0.95, 0.75), 0.12), Vector3.ZERO)
+			_parte(r, _malha("cabo"), m["cabo_grosso"], Vector3(0, 14.0, 0), Vector3.ZERO, Vector3(1.0, 20.2, 1.0))
+			for y in [5.2, 9.0, 13.5]:
+				_parte(r, _malha("piso"), m["cabo_grosso"], Vector3(0, y, 0), Vector3.ZERO, Vector3(0.36, 0.22, 0.36))
+	# os presos
+	var povo := str(cfg["povo"])
+	var suf: String = {"nerideo": "_n", "verdano": "_v"}.get(povo, "")
+	for o in cfg["ocupantes"]:
+		var n := _por(corpo, idx, povo + "-" + str(o[0]), m, Vector3(o[1], cfg["piso"], o[2]), o[3], suf)
+		n.scale = Vector3.ONE * ESC_PRESO
+		n.name = "preso_" + str(o[0])
+	# farol de socorro girando (o mesmo sinal das prisões antigas)
+	var alt_farol := {"oceano": 2.85, "selva": 2.95, "cidade": 4.2}
+	var giro := Modelos.pivo(corpo, Vector3(0, alt_farol[tema], 0))
+	var farol := Modelos.brilho(Color(0.3, 1.0, 0.5), 6.0)
+	_parte(giro, Modelos.esfera(10), farol, Vector3(0.45, 0, 0), Vector3.ZERO, Vector3.ONE * 0.4)
+	_parte(giro, Modelos.esfera(10), farol, Vector3(-0.45, 0, 0), Vector3.ZERO, Vector3.ONE * 0.26)
+	var tg := giro.create_tween().set_loops()
+	tg.tween_property(giro, "rotation:y", TAU, 1.2).from(0.0)
+	return r
+
+
+## Índice das peças do .glb: "nerideo-em_pe" -> [[malha, xf, material], ...]
+static func _indice_povos() -> Dictionary:
+	var k := "idx|" + GLB_POVOS
+	if _pecas_cache.has(k):
+		return _pecas_cache[k]
+	var idx := {}
+	for p in _pecas(GLB_POVOS):
+		var nome: String = p["nome"]
+		var chave := nome.get_slice("__", 0).trim_suffix("_corpo")
+		if not idx.has(chave):
+			idx[chave] = []
+		idx[chave].append([p["malha"], p["xf"], nome.get_slice("__", 1)])
+	_pecas_cache[k] = idx
+	return idx
+
+
+## Instancia um grupo de peças (sem sombra) num nó próprio.
+static func _por(pai: Node3D, idx: Dictionary, chave: String, m: Dictionary, pos := Vector3.ZERO, rumo := 0.0, suf := "") -> Node3D:
+	var n := Node3D.new()
+	n.position = pos
+	n.rotation_degrees.y = rumo
+	pai.add_child(n)
+	for item in idx.get(chave, []):
+		var mi := MeshInstance3D.new()
+		mi.mesh = item[0]
+		mi.transform = item[1]
+		mi.material_override = m.get(str(item[2]) + suf, m.get(item[2], m["ferro"]))
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		n.add_child(mi)
+	return n
+
+
+static func _parte(pai: Node3D, malha: Mesh, mat: Material, pos: Vector3, rot := Vector3.ZERO, esc := Vector3.ONE) -> MeshInstance3D:
+	var mi := Modelos.parte(pai, malha, mat, pos, rot, esc)
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return mi
+
+
+## Malhas simples das prisões (criadas uma vez e compartilhadas).
+static func _malha(nome: String) -> Mesh:
+	var k := "malha|" + nome
+	if _mats.has(k):
+		return _mats[k]
+	var mm: Mesh
+	match nome:
+		"bolha":
+			var e := SphereMesh.new()
+			e.radius = 2.5
+			e.height = 5.0
+			e.radial_segments = 28
+			e.rings = 14
+			mm = e
+		"cinta":
+			var t := TorusMesh.new()
+			t.inner_radius = 0.975
+			t.outer_radius = 1.0
+			t.rings = 40
+			t.ring_segments = 4
+			mm = t
+		"piso":
+			var c := CylinderMesh.new()
+			c.top_radius = 1.0
+			c.bottom_radius = 1.0
+			c.height = 1.0
+			c.radial_segments = 24
+			c.rings = 1
+			mm = c
+		"tubo":
+			var c := CylinderMesh.new()
+			c.top_radius = 2.12
+			c.bottom_radius = 2.12
+			c.height = 4.34
+			c.radial_segments = 28
+			c.rings = 1
+			c.cap_top = false
+			c.cap_bottom = false
+			mm = c
+		"cabo":
+			var c := CylinderMesh.new()
+			c.top_radius = 0.13
+			c.bottom_radius = 0.13
+			c.height = 1.0
+			c.radial_segments = 8
+			c.rings = 1
+			c.cap_top = false
+			c.cap_bottom = false
+			mm = c
+		"elo":
+			# elo de corrente facetado (seção quadrada), alongado no MultiMesh
+			var t := TorusMesh.new()
+			t.inner_radius = 0.13
+			t.outer_radius = 0.2
+			t.rings = 8
+			t.ring_segments = 4
+			mm = t
+	_mats[k] = mm
+	return mm
+
+
+## Corrente vertical de elos alternados num só MultiMesh.
+static func _corrente(pai: Node3D, de: Vector3, ate: Vector3, mat: Material) -> MultiMeshInstance3D:
+	var passo := 0.42
+	var n := maxi(1, int(de.distance_to(ate) / passo))
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.mesh = _malha("elo")
+	mm.instance_count = n
+	var deitado := Basis(Vector3.RIGHT, PI * 0.5) * Basis.from_scale(Vector3(1.0, 1.0, 1.6))
+	for i in n:
+		var b := Basis(Vector3.UP, PI * 0.5 * (i % 2)) * deitado
+		mm.set_instance_transform(i, Transform3D(b, de.lerp(ate, (i + 0.5) / float(n))))
+	var mi := MultiMeshInstance3D.new()
+	mi.multimesh = mm
+	mi.material_override = mat
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	pai.add_child(mi)
+	return mi
+
+
+## Materiais dos povos e das prisões (um shader leve, compartilhado).
+static func _mats_povos() -> Dictionary:
+	if _mats.has("povos"):
+		return _mats["povos"]
+	var d := {}
+	# Nerídios: pele azul-esverdeada, barbatanas translúcidas no tom do mar, marcas bioluminescentes
+	d["pele_n"] = _povo(Color(0.16, 0.36, 0.46), 0.4, 0.0, 0.2)
+	d["olho_n"] = _povo(Color(0.02, 0.05, 0.07), 0.08, 0.0, 0.0, 0.6)
+	d["barbatana"] = _povo(Color(0.1, 0.45, 0.55), 0.3, 0.0, 0.4, 0.2)
+	d["marca"] = _povo(Color(0.35, 1.0, 0.95), 0.4, 0.0, 0.0, 3.0)
+	d["roupa_n"] = _povo(Color(0.06, 0.2, 0.1), 0.75, 0.0, 0.3)
+	# Verdanos: pele oliva, casca, folhas, fibras trançadas
+	d["pele_v"] = _povo(Color(0.25, 0.36, 0.15), 0.6, 0.0, 0.2)
+	d["olho_v"] = _povo(Color(0.75, 0.6, 0.15), 0.15, 0.0, 0.0, 1.2)
+	d["folha"] = _povo(Color(0.16, 0.38, 0.1), 0.55, 0.0, 0.5)
+	d["roupa_v"] = _povo(Color(0.42, 0.32, 0.18), 0.85, 0.0, 0.4)
+	d["detalhe"] = _povo(Color(0.26, 0.17, 0.1), 0.9, 0.0, 0.7)
+	# Operários de Ferrum: chapas gastas, metal, juntas e visor aceso
+	d["placa"] = _povo(Color(0.62, 0.42, 0.08), 0.5, 0.2, 0.7)
+	d["metal"] = _povo(Color(0.3, 0.31, 0.33), 0.35, 0.85, 0.5)
+	d["junta"] = _povo(Color(0.08, 0.08, 0.09), 0.5, 0.4, 0.3)
+	d["cabo"] = _povo(Color(0.04, 0.04, 0.045), 0.6, 0.0, 0.2)
+	d["visor"] = _povo(Color(1.0, 0.55, 0.15), 0.2, 0.0, 0.0, 3.5)
+	d["faixa"] = _povo(Color(0.95, 0.6, 0.08), 0.45, 0.0, 0.4, 0.25)
+	# estruturas
+	d["ferro"] = _povo(Color(0.2, 0.18, 0.16), 0.55, 0.7, 0.9)
+	d["corrente"] = _povo(Color(0.16, 0.15, 0.14), 0.5, 0.75, 0.0)
+	d["aro"] = _povo(Color(0.12, 0.13, 0.15), 0.4, 0.8, 0.0)
+	d["casco"] = _povo(Color(0.3, 0.31, 0.33), 0.45, 0.4, 0.7)
+	d["escuro"] = _povo(Color(0.07, 0.07, 0.08), 0.5, 0.5, 0.5)
+	d["luz"] = _povo(Color(1.0, 0.15, 0.08), 0.3, 0.0, 0.0, 4.0)
+	d["cabo_grosso"] = _povo(Color(0.06, 0.06, 0.065), 0.55, 0.3, 0.0)
+	_mats["povos"] = d
+	return d
+
+
+static func _povo(cor: Color, rug: float, metal: float, desgaste: float, emissao := 0.0) -> ShaderMaterial:
+	return _sm("povo", SH_POVO, {"albedo": cor, "rugosidade": rug, "metal": metal, "desgaste": desgaste, "emissao": emissao})
+
+
+## Shader leve dos povos/prisões: albedo × oclusão (COLOR.r), bordas vivas
+## mais claras pela convexidade (COLOR.g) e emissão opcional.
+const SH_POVO := """
+shader_type spatial;
+uniform vec4 albedo : source_color = vec4(0.5, 0.5, 0.5, 1.0);
+uniform float rugosidade = 0.5;
+uniform float metal = 0.0;
+uniform float desgaste = 0.2;
+uniform float emissao = 0.0;
+varying vec4 cor;
+void vertex() {
+	cor = COLOR;
+}
+void fragment() {
+	vec3 c = albedo.rgb * (1.0 + desgaste * smoothstep(0.55, 0.85, cor.g) * 0.6);
+	ALBEDO = c;
+	METALLIC = metal;
+	ROUGHNESS = rugosidade;
+	AO = mix(1.0, cor.r, 0.85);
+	AO_LIGHT_AFFECT = 0.35;
+	EMISSION = c * emissao;
+}
+"""

@@ -1046,6 +1046,8 @@ func _montar_fenda(r: Node3D) -> Callable:
 		var n := _modelo("armada_cruzador" if grande else "armada_caca", "sentinela" if grande else "caca")
 		r.add_child(n)
 		var esc := 9.0 if grande else 2.6
+		if grande and n.has_meta("escala"):
+			esc = 0.55  # o cruzador esculpido já tem ~560 m: só um ajuste
 		n.scale = Vector3.ONE * esc
 		_brilho_motor(n, 2.0)
 		var ini := fenda.position + Vector3(rng.randf_range(-60, 60), rng.randf_range(-500, 500), rng.randf_range(-20, 20))
@@ -1114,7 +1116,8 @@ func _montar_ataque(r: Node3D) -> Callable:
 	for i in 3:
 		var n := _modelo("armada_cruzador", "sentinela")
 		r.add_child(n)
-		n.scale = Vector3.ONE * 14.0
+		# o esculpido já vem em ~560 m; só a reserva procedural precisa crescer
+		n.scale = Vector3.ONE * (0.75 if n.has_meta("escala") else 14.0)
 		n.position = Vector3(-700 + i * 520, 180 - i * 60, -1300 - i * 200)
 		n.look_at(Vector3.ZERO, Vector3.UP)
 		cruzadores.append(n)

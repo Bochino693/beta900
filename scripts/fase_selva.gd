@@ -15,6 +15,12 @@ extends FaseBase
 ##  treliçadas de mineração e bandos de aves. A floresta inteira é MultiMesh
 ##  em três níveis de detalhe (visibility_range); só as árvores do caminho
 ##  projetam sombra.
+##
+##  Fauna alienígena (FaunaSelva + ModelosFauna, modelos3d/fauna_selva.glb):
+##  manadas pastando nas margens, saltadores, predadores, planadores e o
+##  colosso na beira do cânion. Recebem tiros, mas não ferem a nave nem contam
+##  como inimigos. Sem o .glb da fauna a fase roda igual, só sem os bichos.
+##  --sem_fauna desliga a fauna (para comparar desempenho).
 ## =============================================================================
 
 const NIVEL_RIO := -5.0
@@ -31,6 +37,9 @@ const BANDA_PERTO := 62.0    # |x| abaixo disso = grupo "perto"
 var _mat_rocha_velha: ShaderMaterial
 var _mat_metal: StandardMaterial3D
 var _hd := false
+## Vida selvagem (null sem o .glb da fauna).
+var fauna: FaunaSelva = null
+var _mat_relva: Material = null
 
 
 func _tipos_para_aquecer() -> Array:
@@ -47,33 +56,33 @@ func _configurar_ambiente() -> void:
 	_hd = ModelosSelva.tem_glb() and not Game.args.has("selva_antiga")
 	var ceu := Sky.new()
 	ceu.sky_material = Shaders.material("ceu_dia", {
-		"cor_zenite": Color(0.18, 0.42, 0.78), "cor_horizonte": Color(0.78, 0.88, 0.8),
-		"cor_chao": Color(0.12, 0.2, 0.1), "cor_nuvem": Color(1.0, 0.97, 0.9), "cobertura": 0.55,
+		"cor_zenite": Color(0.13, 0.47, 0.92), "cor_horizonte": Color(0.66, 0.88, 0.96),
+		"cor_chao": Color(0.14, 0.24, 0.1), "cor_nuvem": Color(1.0, 0.98, 0.93), "cobertura": 0.42,
 	})
 	ceu.radiance_size = Sky.RADIANCE_SIZE_128
 	ambiente.background_mode = Environment.BG_SKY
 	ambiente.sky = ceu
 	ambiente.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	ambiente.ambient_light_energy = 0.85
+	ambiente.ambient_light_energy = 0.95
 	ambiente.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	ambiente.fog_enabled = true
-	ambiente.fog_light_color = Color(0.52, 0.66, 0.6)
-	ambiente.fog_density = 0.0019  # neblina mais leve: o detalhe das árvores aparece
+	ambiente.fog_light_color = Color(0.6, 0.78, 0.82)
+	ambiente.fog_density = 0.0014  # neblina leve e azulada: ainda dá profundidade
 	ambiente.fog_aerial_perspective = 0.35
 	ambiente.fog_sky_affect = 0.2
-	ambiente.volumetric_fog_density = 0.0045
+	ambiente.volumetric_fog_density = 0.0028
 	ambiente.volumetric_fog_albedo = Color(0.9, 0.95, 0.85)
-	ambiente.volumetric_fog_anisotropy = 0.7
+	ambiente.volumetric_fog_anisotropy = 0.6
 	ambiente.volumetric_fog_length = 160.0
 	ambiente.set_meta("quer_volumetrica", true)
 	ambiente.set_meta("quer_ssr", true)
 	ambiente.adjustment_enabled = true
-	ambiente.adjustment_saturation = 1.15
+	ambiente.adjustment_saturation = 1.22
 	ambiente.adjustment_contrast = 1.05
-	sol.light_color = Color(1.0, 0.93, 0.8)
-	sol.light_energy = 1.7
+	sol.light_color = Color(1.0, 0.9, 0.72)     # sol quente de manhã
+	sol.light_energy = 1.85
 	sol.rotation_degrees = Vector3(-38, 205, 0)
-	sol.light_volumetric_fog_energy = 2.2
+	sol.light_volumetric_fog_energy = 1.7  # raios de sol sem deixar a tela leitosa
 	# chão: vale do rio entre paredões cobertos de floresta
 	terreno = Terreno.new()
 	terreno.configurar(
@@ -96,6 +105,21 @@ func _configurar_ambiente() -> void:
 	var polen := Efeitos.ambiente_particulas(Color(1.0, 0.95, 0.6, 0.7), 500, Vector3(40, 20, 70), 0.16, Vector3(0.2, -0.05, 0))
 	polen.position = Vector3(0, 0, -50)
 	trilho.add_child(polen)
+	# pétalas coloridas e sementes-pluma flutuando (poucas e leves)
+	var petalas := Efeitos.ambiente_particulas(Color(1.0, 0.5, 0.72, 0.9), int(140 * Game.densidade()) + 40,
+		Vector3(44, 16, 70), 0.26, Vector3(0.35, -0.18, 0.05), false)
+	petalas.position = Vector3(0, -2, -45)
+	trilho.add_child(petalas)
+	var plumas := Efeitos.ambiente_particulas(Color(0.75, 1.0, 0.95, 0.75), int(90 * Game.densidade()) + 20,
+		Vector3(50, 22, 80), 0.12, Vector3(0.1, 0.06, 0.0))
+	plumas.position = Vector3(0, 4, -55)
+	trilho.add_child(plumas)
+	# fauna alienígena (só com o .glb esculpido; sem ele a fase roda igual)
+	if FaunaSelva.disponivel() and not Game.args.has("sem_fauna"):
+		fauna = FaunaSelva.new()
+		fauna.name = "Fauna"
+		fauna.fase = self
+		add_child(fauna)
 	# reserva (sem o .glb esculpido): rochas antigas
 	_mat_rocha_velha = Shaders.material("rocha", {"cor_a": Color(0.42, 0.38, 0.32), "cor_b": Color(0.18, 0.16, 0.13), "musgo": 0.9, "cor_musgo": Color(0.16, 0.34, 0.07), "escala": 0.35})
 	_mat_metal = Modelos.mat(Color(0.5, 0.48, 0.42), 0.9, 0.35)
@@ -170,6 +194,13 @@ func _criar_chefe() -> Chefe:
 	return c
 
 
+## A bomba também assusta (e fere) os bichos por perto.
+func explodir_bomba(pos: Vector3) -> void:
+	super(pos)
+	if fauna != null:
+		fauna.explosao(pos)
+
+
 # -----------------------------------------------------------------------------
 #  MultiMesh com níveis de detalhe
 # -----------------------------------------------------------------------------
@@ -225,6 +256,8 @@ func _floresta(raiz: Node3D, v: int, transforms: Array, limites: Array) -> void:
 #  Cenário procedural
 # -----------------------------------------------------------------------------
 func _gerar_trecho(raiz: Node3D, z0: float, z1: float, indice: int) -> void:
+	if fauna != null:
+		fauna.gerar_trecho(indice, z0, z1)
 	if not _hd:
 		_gerar_trecho_antigo(raiz, z0, z1, indice)
 		return
@@ -250,6 +283,8 @@ func _gerar_trecho(raiz: Node3D, z0: float, z1: float, indice: int) -> void:
 		var s := r.randf_range(0.36, 0.8)
 		var b := Basis(Vector3.UP, r.randf() * TAU) * Basis.from_scale(Vector3(s * r.randf_range(0.92, 1.08), s, s * r.randf_range(0.92, 1.08)))
 		var tf := Transform3D(b, Vector3(x, chao - 0.6 * s, z))
+		if fauna != null and fauna.sem_arvore(x, z):
+			continue     # caminho do colosso (os sorteios já foram feitos: o resto não muda)
 		if absf(x - terreno.centro_canion(z)) < BANDA_PERTO:
 			(perto[v] as Array).append(tf)
 		else:
@@ -261,6 +296,8 @@ func _gerar_trecho(raiz: Node3D, z0: float, z1: float, indice: int) -> void:
 		_floresta(raiz, v, longe[v], [0.0, LOD_ENCOSTA * f_lod])
 	# --- sub-bosque: samambaias, capim e flores
 	_sub_bosque(raiz, r, z0, z1, dens)
+	# --- relva viva e flores na beira do rio (gerador próprio: não muda o resto)
+	_relva_rio(raiz, rng_trecho(indice + 50000), z0, z1, dens)
 	# --- pedras partidas à beira do rio e afloramentos nas encostas
 	_pedras(raiz, r, z0, z1, dens, indice)
 	# --- bando de aves voando no alto (fauna de fundo)
@@ -320,6 +357,50 @@ func _sub_bosque(raiz: Node3D, r: RandomNumberGenerator, z0: float, z1: float, d
 		(cores[v] as Array).append(CORES_FLOR[r.randi() % CORES_FLOR.size()])
 	for v in 3:
 		_mm(raiz, "flor%d__planta" % v, ModelosSelva.material("flor"), flores[v], 0.0, 190.0, false, cores[v])
+
+
+## Faixa de relva verde-viva e canteiros de flores nas margens do rio
+## (MultiMesh barato, sem sombra, some a 140/160 m).
+func _relva_rio(raiz: Node3D, r: RandomNumberGenerator, z0: float, z1: float, dens: float) -> void:
+	if _mat_relva == null:
+		var base := ModelosSelva.material("capim")
+		_mat_relva = base.duplicate() if base != null else null
+		if _mat_relva is ShaderMaterial:
+			(_mat_relva as ShaderMaterial).set_shader_parameter("cor_base", Color(0.08, 0.3, 0.05))
+			(_mat_relva as ShaderMaterial).set_shader_parameter("cor_ponta", Color(0.5, 0.86, 0.22))
+	var relva := [[], []]
+	for i in int(64 * dens) + 8:
+		var z := r.randf_range(z1, z0)
+		var lado := -1.0 if r.randf() < 0.5 else 1.0
+		var x := terreno.centro_canion(z) + lado * r.randf_range(10.5, 40.0)
+		var chao := terreno.altura(x, z)
+		if chao < NIVEL_RIO + 0.25:
+			continue
+		var s := r.randf_range(1.1, 2.1)
+		var b := Basis(Vector3.UP, r.randf() * TAU).scaled(Vector3(s, s * r.randf_range(0.9, 1.4), s))
+		(relva[r.randi() % 2] as Array).append(Transform3D(b, Vector3(x, chao - 0.12, z)))
+	for v in 2:
+		_mm(raiz, "capim%d__folha" % v, _mat_relva, relva[v], 0.0, 140.0)
+	var flores := [[], [], []]
+	var cores := [[], [], []]
+	for i in int(20 * dens) + 4:
+		# canteiros: 3 a 5 flores juntas da mesma cor
+		var z := r.randf_range(z1, z0)
+		var lado := -1.0 if r.randf() < 0.5 else 1.0
+		var x := terreno.centro_canion(z) + lado * r.randf_range(11.0, 34.0)
+		var cor: Color = CORES_FLOR[r.randi() % CORES_FLOR.size()]
+		var v := r.randi() % 3
+		for k in r.randi_range(3, 5):
+			var px := x + r.randf_range(-1.8, 1.8)
+			var pz := z + r.randf_range(-1.8, 1.8)
+			var chao := terreno.altura(px, pz)
+			if chao < NIVEL_RIO + 0.3:
+				continue
+			var s := r.randf_range(0.9, 1.7)
+			(flores[v] as Array).append(Transform3D(Basis(Vector3.UP, r.randf() * TAU).scaled(Vector3.ONE * s), Vector3(px, chao - 0.05, pz)))
+			(cores[v] as Array).append(cor)
+	for v in 3:
+		_mm(raiz, "flor%d__planta" % v, ModelosSelva.material("flor"), flores[v], 0.0, 160.0, false, cores[v])
 
 
 ## Pedras partidas com estratos à beira do rio; afloramentos rochosos

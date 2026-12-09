@@ -497,6 +497,8 @@ func _rotulo(id: String, centro: Vector3, raio: float, nome: String, info: Strin
 		"id": id, "centro": centro, "raio": raio, "nome": nome, "info": info, "cor": cor,
 		"curto": curto, "alcance": alcance, "secundario": secundario,
 		"estado": -1, "lado": 0, "alfa": 0.0,
+		# astros com disco (sol e planetas) escondem o que está atrás deles
+		"disco": id == "artemis" or GameData.PLANETAS.has(id),
 	}
 	_rotulos.append(r)
 	if _camada_nomes:
@@ -537,10 +539,10 @@ func _montar_rotulo(r: Dictionary) -> void:
 	caixa.add_theme_constant_override("separation", -3)
 	caixa.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	caixa.visible = false
-	var ln := UI.rotulo(str(r["nome"]), 17, cor, 4)
+	var ln := UI.rotulo(str(r["nome"]), 19, cor, 4)
 	ln.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	caixa.add_child(ln)
-	var li := UI.rotulo(str(r["info"]), 13, Color(cor.lerp(Color.WHITE, 0.4), 0.82), 3)
+	var li := UI.rotulo(str(r["info"]), 14, Color(cor.lerp(Color.WHITE, 0.4), 0.82), 3)
 	li.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	caixa.add_child(li)
 	_camada_nomes.add_child(caixa)
@@ -607,23 +609,33 @@ func _atualizar_rotulos() -> void:
 	var cam := camera.global_position
 	var foco := tela.y / (2.0 * tan(deg_to_rad(camera.fov) * 0.5))
 	var alvo_id := str(_alvos[_i_alvo]["id"]) if not _alvos.is_empty() else ""
-	# candidatos: o que deveria aparecer e está à frente da câmera
-	var lista: Array = []
+	# discos dos astros na tela (escondem o que está atrás e não levam nomes por cima)
+	var discos: Array = []
 	for r in _rotulos:
+		r["_pos"] = false
+		r["_frente"] = false
 		if not r.has("caixa"):
 			continue
 		var centro: Vector3 = r["centro"]
-		var d := cam.distance_to(centro)
-		var e_alvo := str(r["id"]) != "" and str(r["id"]) == alvo_id
-		var est := 0 if camera.is_position_behind(centro) else _estado_rotulo(r, e_alvo, d)
-		r["_pos"] = false
-		if est == 0:
+		if camera.is_position_behind(centro):
 			continue
-		var c2 := camera.unproject_position(centro)
-		var r_px := minf(float(r["raio"]) / maxf(d, 1.0) * foco, tela.y)
-		r["_c2"] = c2
-		r["_rpx"] = r_px
+		var d := cam.distance_to(centro)
+		r["_frente"] = true
+		r["_c2"] = camera.unproject_position(centro)
+		r["_rpx"] = minf(float(r["raio"]) / maxf(d, 1.0) * foco, tela.y)
 		r["_d"] = d
+		if r["disco"] and float(r["_rpx"]) > 3.0:
+			discos.append(r)
+	# candidatos: o que deveria aparecer, está à frente e não está encoberto
+	var lista: Array = []
+	for r in _rotulos:
+		if not r["_frente"]:
+			continue
+		var d: float = r["_d"]
+		var e_alvo := str(r["id"]) != "" and str(r["id"]) == alvo_id
+		var est := _estado_rotulo(r, e_alvo, d)
+		if est == 0 or _encoberto(r, discos):
+			continue
 		r["_est"] = est
 		r["_alvo"] = e_alvo
 		lista.append(r)
@@ -637,11 +649,11 @@ func _atualizar_rotulos() -> void:
 	var ocupados: Array[Rect2] = []
 	for r in lista:
 		var est: int = r["_est"]
-		var ret := _posicionar_rotulo(r, est, area, ocupados)
+		var ret := _posicionar_rotulo(r, est, area, ocupados, discos)
 		if ret.size.x <= 0.0 and est == 2 and not r["_alvo"]:
 			# não coube completo: tenta só o nome
 			est = 1
-			ret = _posicionar_rotulo(r, est, area, ocupados)
+			ret = _posicionar_rotulo(r, est, area, ocupados, discos)
 		if ret.size.x <= 0.0:
 			continue
 		ocupados.append(ret.grow(FOLGA_NOMES))
@@ -681,7 +693,7 @@ func _atualizar_rotulos() -> void:
 
 ## Procura um lugar livre para a etiqueta em volta do astro (acima, nos lados,
 ## embaixo e empilhada acima). Devolve um Rect2 vazio se não couber.
-func _posicionar_rotulo(r: Dictionary, est: int, area: Rect2, ocupados: Array[Rect2]) -> Rect2:
+func _posicionar_rotulo(r: Dictionary, est: int, area: Rect2, ocupados: Array[Rect2], discos: Array) -> Rect2:
 	var tam: Vector2 = r["tam_completo"] if est == 2 else r["tam_curto"]
 	var c2: Vector2 = r["_c2"]
 	var r_px: float = r["_rpx"]
@@ -717,6 +729,12 @@ func _posicionar_rotulo(r: Dictionary, est: int, area: Rect2, ocupados: Array[Re
 				livre = false
 				break
 		if livre:
+			# nem por cima do disco de outro astro
+			for o in discos:
+				if not is_same(o, r) and _rect_no_disco(ret, o["_c2"], float(o["_rpx"])):
+					livre = false
+					break
+		if livre:
 			r["lado"] = i
 			return ret
 	if r["_alvo"]:
@@ -727,6 +745,23 @@ func _posicionar_rotulo(r: Dictionary, est: int, area: Rect2, ocupados: Array[Re
 		r["lado"] = 0
 		return Rect2(p, tam)
 	return Rect2()
+
+
+## O astro está atrás do disco de outro mais perto da câmera?
+func _encoberto(r: Dictionary, discos: Array) -> bool:
+	var c2: Vector2 = r["_c2"]
+	var d: float = r["_d"]
+	for o in discos:
+		if not is_same(o, r) and float(o["_d"]) < d and c2.distance_to(o["_c2"]) < float(o["_rpx"]) * 0.95:
+			return true
+	return false
+
+
+static func _rect_no_disco(ret: Rect2, c: Vector2, raio: float) -> bool:
+	if raio < 14.0:
+		return false  # astro pequeno na tela: o nome pode encostar
+	var q := c.clamp(ret.position, ret.end)
+	return q.distance_to(c) < raio * 0.92
 
 
 func _mudar_forma_rotulo(r: Dictionary, est: int) -> void:
@@ -749,7 +784,7 @@ func _criar_nave() -> void:
 	cabine.position = olhos_cabine
 	nave.add_child(cabine)
 	# a cabine é a câmera principal; a escolha vale também para as fases
-	_modo_cabine = str(Game.config.get("camera_nave", "cabine")) != "externa"
+	_modo_cabine = str(Game.args.get("camera", Game.config.get("camera_nave", "cabine"))) != "externa"
 	cabine.visible = _modo_cabine
 	modelo.visible = not _modo_cabine
 	camera = Camera3D.new()

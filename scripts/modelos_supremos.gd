@@ -28,6 +28,7 @@ const COR_FEIXE := Color(1.0, 0.66, 0.25)
 const ARAUTO_OMBRO := Vector3(5.9, 5.6, 0.6)
 const ARAUTO_ROSTO := Vector3(0.0, 9.0, -1.9)
 const ARAUTO_NUCLEO := Vector3(0.0, 9.0, -1.2)
+const ARAUTO_ESCUDO := Vector3(0.0, 9.0, -1.75)
 const TRONO_C := Vector3(0.0, 2.4, 1.5)
 const TRONO_L := Vector3(7.8, 1.2, 3.0)
 const TRONO_COROA := Vector3(0.0, 12.5, -0.5)
@@ -233,6 +234,37 @@ void fragment() {
 }
 """
 
+## Campo de energia FACETADO (escudo do Arauto, gaiola da Coroa, cela, berço):
+## a malha vem com coordenadas baricêntricas na cor do vértice, então cada
+## faceta acende só nas arestas (rede de cristal), com enchimento fraco,
+## borda fresnel, varredura subindo e tremor. "intensidade" é animável.
+const SHADER_CAMPO_FACETADO := """
+shader_type spatial;
+render_mode unshaded, blend_add, depth_draw_never, cull_disabled, shadows_disabled, fog_disabled;
+uniform vec3 cor : source_color = vec3(1.0, 0.4, 0.15);
+uniform float intensidade = 1.0;
+uniform float aresta_px = 1.4;
+uniform float enchimento = 0.05;
+uniform float vel = 1.6;
+varying vec3 bary;
+varying vec3 p_obj;
+void vertex() {
+	bary = COLOR.rgb;
+	p_obj = VERTEX;
+}
+void fragment() {
+	vec3 d = fwidth(bary);
+	vec3 a = smoothstep(vec3(0.0), d * aresta_px, bary);
+	float aresta = 1.0 - min(min(a.x, a.y), a.z);
+	float fres = pow(1.0 - abs(dot(NORMAL, VIEW)), 2.0) * 0.5;
+	float varre = pow(abs(sin(p_obj.y * 0.8 + p_obj.x * 0.25 - TIME * vel)), 12.0);
+	float tremor = 0.88 + 0.12 * sin(TIME * 21.0 + p_obj.y * 3.0);
+	float faceta = fract(sin(dot(floor(p_obj * 1.7), vec3(12.9898, 78.233, 37.719))) * 43758.5453);
+	ALBEDO = cor * (enchimento * (0.6 + faceta * 0.8) + aresta * (0.5 + varre * 1.1) + fres * 0.35 + varre * 0.06)
+			* intensidade * tremor;
+}
+"""
+
 ## Feixe de energia (cilindro ao longo de Y; UV.y ao longo do feixe).
 const SHADER_FEIXE := """
 shader_type spatial;
@@ -286,11 +318,13 @@ void fragment() {
 	float pulso = pow(fract(p.y * 0.008 + TIME * 0.5), 10.0);
 	float centro = (1.0 - smoothstep(0.15, 0.3 + aa, ax)) * step(0.5, fract(p.y / 14.0));
 	float aro = (1.0 - smoothstep(0.0, 1.4 + aa * 2.0, abs(ax - meia_abismo))) * step(pm.z, inicio_abismo + 4.0);
-	vec3 emis = cor_rubi * linha * (1.2 + pulso * 5.0) + cor_ambar * centro * 0.8 + cor_ambar * aro * 3.0;
-	ALBEDO = mix(base, cor_ouro, ouro);
-	METALLIC = mix(0.35, 1.0, ouro);
-	ROUGHNESS = mix(0.16 + var * 0.18, 0.28, ouro);
-	EMISSION = emis + cor_ouro * ouro * 0.04;
+	// grade mais sutil: juntas finas de ouro escurecido, só as faixas de 48 m brilham de leve
+	ouro = clamp(junta * 0.22 + faixa * 0.55, 0.0, 1.0);
+	vec3 emis = cor_rubi * linha * (0.6 + pulso * 2.2) + cor_ambar * centro * 0.45 + cor_ambar * aro * 2.2;
+	ALBEDO = mix(base, cor_ouro * 0.55, ouro);
+	METALLIC = mix(0.4, 1.0, ouro);
+	ROUGHNESS = mix(0.14 + var * 0.2, 0.3, ouro);
+	EMISSION = emis + cor_ouro * faixa * 0.012;
 }
 """
 
@@ -308,6 +342,8 @@ static func shader(nome: String) -> Shader:
 			s.code = SHADER_VEU
 		"campo":
 			s.code = SHADER_CAMPO
+		"campo_facetado":
+			s.code = SHADER_CAMPO_FACETADO
 		"feixe":
 			s.code = SHADER_FEIXE
 		_:
@@ -348,30 +384,38 @@ static func malha_feixe() -> CylinderMesh:
 # =============================================================================
 #  MATERIAIS
 # =============================================================================
-static func _casco(escala_painel: float, cor: Color = Color(0.055, 0.05, 0.06), emissao: float = 0.4) -> ShaderMaterial:
-	return Modelos.shader_mat("casco", {"cor": cor, "cor_ventre": cor.darkened(0.25),
-			"cor_metal": Color(0.45, 0.38, 0.3), "metal": 0.82, "rugos": 0.22, "desgaste": 0.3, "sujeira": 0.1,
-			"paineis": 0.45, "escala_painel": escala_painel, "variacao": 0.03, "cor_emissao": RUBI,
-			"emissao": emissao, "pulso": 1.2, "cor_borda": Color(1.0, 0.55, 0.3), "borda": 0.1})
+## Ônix polido. As linhas de painel NÃO brilham (emissao = 0): a forma vem da
+## escultura (chanfros, vãos, camadas); a luz fica só nos acentos ("luz").
+static func _casco(escala_painel: float, cor: Color = Color(0.055, 0.05, 0.06), emissao: float = 0.0,
+		paineis: float = 0.14, metal: float = 0.8, rugos: float = 0.24, desgaste: float = 0.32) -> ShaderMaterial:
+	return Modelos.shader_mat("casco", {"cor": cor, "cor_ventre": cor.darkened(0.3),
+			"cor_metal": Color(0.55, 0.46, 0.34), "metal": metal, "rugos": rugos, "desgaste": desgaste, "sujeira": 0.4,
+			"paineis": paineis, "escala_painel": escala_painel, "variacao": 0.06, "cor_emissao": RUBI,
+			"emissao": emissao, "pulso": 0.0, "cor_borda": Color(1.0, 0.55, 0.3), "borda": 0.05})
 
 
 ## Materiais por campo. grupo: "nave" (inimigos), "chefe", "cid" (cidade).
 static func mats(grupo: String = "nave") -> Dictionary:
 	if _mats.has(grupo):
 		return _mats[grupo]
-	var painel := {"nave": 2.4, "chefe": 0.9, "cid": 2.0}.get(grupo, 2.0) as float
+	var painel := {"nave": 2.4, "chefe": 0.9, "cid": 0.5}.get(grupo, 2.0) as float
 	var d := {
-		"casco": _casco(painel, Color(0.05, 0.045, 0.055), 0.12 if grupo == "cid" else 0.4),
-		"ouro": Modelos.shader_mat("metal_nobre", {"cor": OURO, "emissao": 0.3, "patina_qtd": 0.0, "rugos": 0.2}),
-		"luz": Modelos.brilho(RUBI, 4.0),
-		"luz_motor": Modelos.brilho(AMBAR, 5.0),
-		"luz_ambar": Modelos.brilho(AMBAR, 3.5),
-		"nucleo": Modelos.brilho(Color(1.0, 0.32, 0.14), 5.0),
+		"casco": _casco(painel, Color(0.06, 0.054, 0.064)),
+		"escuro": _casco(painel, Color(0.016, 0.014, 0.018), 0.0, 0.0, 0.55, 0.5, 0.0),
+		"aco": _casco(painel * 2.0, Color(0.2, 0.19, 0.2), 0.0, 0.0, 0.92, 0.34, 0.5),
+		"ouro": Modelos.shader_mat("metal_nobre", {"cor": OURO, "emissao": 0.07, "patina_qtd": 0.0, "rugos": 0.2}),
+		"garganta": _brilho(AMBAR, 3.0),
+		"luz": _brilho(RUBI, 2.2 if grupo == "chefe" else 3.4),
+		"luz_motor": _brilho(AMBAR, 5.0),
+		"luz_ambar": _brilho(AMBAR, 3.5),
+		"nucleo": _brilho(Color(1.0, 0.32, 0.14), 5.0),
 		"acento": Modelos.mat(Color(0.45, 0.02, 0.03), 0.3, 0.12, RUBI, 0.9),
-		"campo": material_shader("campo", {"cor": RUBI, "intensidade": 0.9}),
+		"laca": _casco(painel, Color(0.2, 0.012, 0.02), 0.0, 0.0, 0.45, 0.2, 0.12),
+		"janela": _brilho(Color(1.0, 0.6, 0.28), 1.0),
+		"campo": material_shader("campo_facetado", {"cor": RUBI, "intensidade": 0.9}),
 	}
 	if grupo == "cid":
-		d["luz"] = Modelos.brilho(RUBI, 2.6)
+		d["luz"] = _brilho(RUBI, 2.6)
 	_mats[grupo] = d
 	return d
 
@@ -418,7 +462,7 @@ static func encaixar(pai: Node3D, prefixo: String, m: Dictionary) -> Dictionary:
 		mi.mesh = hd[nome]
 		mi.material_override = m.get(campo, m.get("casco"))
 		mi.name = s
-		if campo.begins_with("luz") or campo == "nucleo" or campo == "campo":
+		if campo.begins_with("luz") or campo == "nucleo" or campo == "campo" or campo == "garganta":
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		pai.add_child(mi)
 		criados[campo] = mi
@@ -433,10 +477,50 @@ static func pivo(pai: Node3D, nome: String, pos: Vector3 = Vector3.ZERO) -> Node
 	return n
 
 
-## Halo aditivo (leitura de longe).
+## Halo aditivo (leitura de longe): um cartaz voltado para a câmera com
+## brilho radial que se apaga na borda (nada de bola). A escala do nó é o
+## diâmetro, como antes (quem anima .scale continua funcionando).
+static var _halo_malha: QuadMesh = null
+static var _halo_tex: GradientTexture2D = null
+
+
 static func halo(pai: Node3D, pos: Vector3, raio: float, cor: Color, energia: float = 1.4) -> MeshInstance3D:
-	var h := Modelos.parte(pai, Modelos.esfera(12), Modelos.brilho(cor, energia, true), pos, Vector3.ZERO, Vector3.ONE * raio * 2.0)
+	if _halo_malha == null:
+		_halo_malha = QuadMesh.new()
+		_halo_malha.size = Vector2.ONE
+		var g := Gradient.new()
+		g.offsets = PackedFloat32Array([0.0, 0.12, 0.4, 1.0])
+		g.colors = PackedColorArray([Color(1, 1, 1, 1), Color(0.62, 0.62, 0.62, 1), Color(0.14, 0.14, 0.14, 1), Color(0, 0, 0, 1)])
+		_halo_tex = GradientTexture2D.new()
+		_halo_tex.gradient = g
+		_halo_tex.fill = GradientTexture2D.FILL_RADIAL
+		_halo_tex.fill_from = Vector2(0.5, 0.5)
+		_halo_tex.fill_to = Vector2(1.0, 0.5)
+		_halo_tex.width = 128
+		_halo_tex.height = 128
+	var chave := "halo%s|%.2f" % [cor.to_html(), energia]
+	var m: StandardMaterial3D = _mats.get(chave)
+	if m == null:
+		m = StandardMaterial3D.new()
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		m.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+		m.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+		m.billboard_keep_scale = true
+		m.disable_receive_shadows = true
+		m.disable_fog = true
+		m.albedo_texture = _halo_tex
+		var e := energia * 1.1
+		m.albedo_color = Color(cor.r * e, cor.g * e, cor.b * e, 1.0)
+		_mats[chave] = m
+	var h := MeshInstance3D.new()
+	h.mesh = _halo_malha
+	h.material_override = m
+	h.position = pos
+	h.scale = Vector3.ONE * raio * 2.0
 	h.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	pai.add_child(h)
 	return h
 
 
@@ -540,27 +624,83 @@ static func _lanca() -> Node3D:
 
 
 ## Vitrine de desenvolvimento: --vitrine=hd --script=res://scripts/modelos_supremos.gd --tipo=vitrine_arauto
+## Várias tomadas numa execução só: --tomadas="dist,elev,angulo,ax,ay,az[,fov];..." --estudio=/pasta/prefixo
 static func _vitrine(nome: String) -> Node3D:
+	var m := _vitrine_modelo(nome)
+	if m != null and Game.args.has("tomadas"):
+		var e := Estudio.new()
+		e.add_child(m)
+		return e
+	return m
+
+
+class Estudio extends Node3D:
+	func _ready() -> void:
+		_rodar.call_deferred()
+
+	func _rodar() -> void:
+		await get_tree().create_timer(2.5).timeout
+		var cam := get_viewport().get_camera_3d()
+		var pref := str(Game.args.get("estudio", "user://estudio"))
+		var i := 0
+		for t in str(Game.args["tomadas"]).split(";", false):
+			var v := t.split(",")
+			var dist := float(v[0])
+			var ang := deg_to_rad(float(v[2]))
+			var alvo := Vector3(float(v[3]), float(v[4]), float(v[5]))
+			if v.size() > 6:
+				cam.fov = float(v[6])
+			cam.global_position = alvo + Vector3(sin(ang) * dist, float(v[1]), -cos(ang) * dist)
+			cam.look_at(alvo, Vector3.UP)
+			for k in 8:
+				await RenderingServer.frame_post_draw
+			get_viewport().get_texture().get_image().save_png("%s_%d.png" % [pref, i])
+			i += 1
+		get_tree().quit()
+
+
+static func _vitrine_modelo(nome: String) -> Node3D:
 	match nome:
 		"arauto", "trono":
 			return chefe(nome)
 		"cela":
 			return prisao("zenite")
+		"inimigos", "prisoes":
+			var r := Node3D.new()
+			var lista: Array = [["guarda_imperial", -9.0], ["sentinela_imperial", -3.0], ["torreta_imperial", 3.0],
+					["lanca_imperial", 9.0]] if nome == "inimigos" else [["cela", -14.0], ["berco", 4.0], ["gerador", 20.0]]
+			for item in lista:
+				var n: Node3D
+				match str(item[0]):
+					"cela":
+						n = prisao("zenite")
+					"berco":
+						n = berco_ala()
+					"gerador":
+						n = gerador()
+					_:
+						n = criar(str(item[0]))
+				n.position.x = float(item[1])
+				r.add_child(n)
+			return r
 		"berco":
 			return berco_ala()
-		"cid", "portal":
+		"cid", "cid2", "portal":
 			var r := Node3D.new()
-			var lista := ["cid_torre_a", "cid_torre_b", "cid_obelisco", "cid_bloco", "cid_ponte", "cid_muralha"] if nome == "cid" \
-					else ["portal_anel", "portal_destroco_a", "portal_destroco_b"]
-			var x := -24.0
-			for pfx in lista:
-				var p := pivo(r, pfx, Vector3(x, 0, 0))
+			var lista: Array = {
+				"cid": [["cid_torre_a", -24.0], ["cid_torre_b", -16.0], ["cid_torre_c", -8.0], ["cid_torre_d", 0.0],
+					["cid_torre_e", 8.0], ["cid_obelisco", 14.0], ["cid_bloco", 22.0]],
+				"cid2": [["cid_ponte", 0.0], ["cid_muralha", 30.0], ["cid_parede", -30.0]],
+				"portal": [["portal_anel", -24.0], ["portal_destroco_a", -12.0], ["portal_destroco_b", 0.0]],
+			}[nome]
+			for item in lista:
+				var pfx: String = item[0]
+				var p := pivo(r, pfx, Vector3(float(item[1]), 0, 0))
 				for par in pecas(pfx, "cid"):
 					var mi := MeshInstance3D.new()
 					mi.mesh = par[0]
 					mi.material_override = par[1]
 					p.add_child(mi)
-				x += 12.0 if nome == "cid" else 9.0
 			return r
 	return null
 
@@ -576,7 +716,7 @@ static func prisao(tema: String) -> Node3D:
 	var corpo := pivo(r, "Corpo")
 	corpo.scale = Vector3.ONE * 1.3
 	var m := mats("nave").duplicate()
-	m["campo"] = material_shader("campo", {"cor": RUBI, "intensidade": 0.75})
+	m["campo"] = material_shader("campo_facetado", {"cor": RUBI, "intensidade": 0.75, "enchimento": 0.03})
 	var criados := encaixar(corpo, "prisao_cela", m)
 	if criados.has("luz"):
 		r.luz = criados["luz"]
@@ -654,16 +794,9 @@ static func berco_ala() -> Node3D:
 	n.name = "NaveAla"
 	n.rotation = Vector3(0.12, 0.5, 0.18)
 	r.add_child(n)
-	var campo := MeshInstance3D.new()
-	var esf := SphereMesh.new()
-	esf.radius = 4.6
-	esf.height = 9.2
-	esf.radial_segments = 32
-	esf.rings = 16
-	campo.mesh = esf
-	campo.material_override = material_shader("campo", {"cor": RUBI, "intensidade": 1.0})
-	campo.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	r.add_child(campo)
+	# campo de estase facetado (icosaedro de arestas acesas; "intensidade" cai a cada gerador)
+	var campo: MeshInstance3D = encaixar(r, "prisao_campo",
+			{"campo": material_shader("campo_facetado", {"cor": RUBI, "intensidade": 1.0, "enchimento": 0.025})}).get("campo")
 	halo(r, Vector3.ZERO, 3.6, RUBI, 0.3)
 	r.set_meta("nave", n)
 	r.set_meta("campo", campo)
@@ -677,7 +810,8 @@ static func gerador() -> Node3D:
 	r.name = "GeradorEstase"
 	if not disponivel():
 		return r
-	var m := mats("chefe")
+	var m := mats("chefe").duplicate()
+	m["nucleo"] = _brilho(Color(1.0, 0.3, 0.12), 1.8)
 	var g := pivo(r, "Gema")
 	g.scale = Vector3.ONE * 2.0
 	encaixar(g, "arauto_gema", m)
@@ -703,21 +837,33 @@ static func chefe(tipo: String) -> Node3D:
 	return null
 
 
-## Material próprio do núcleo (pulsa).
+## Material próprio do núcleo (pulsa). A cor do vértice traz o brilho de
+## cada faceta (gravado por supremos.py): a gema aparece lapidada, não lisa.
 static func _mat_pulso(cor: Color, energia: float) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.vertex_color_use_as_albedo = true
 	m.albedo_color = Color(cor.r * energia, cor.g * energia, cor.b * energia)
 	return m
+
+
+## Brilho lapidado compartilhado (luzes e gemas das peças esculpidas).
+static func _brilho(cor: Color, energia: float) -> StandardMaterial3D:
+	var chave := "bf%s|%.2f" % [cor.to_html(), energia]
+	if not _mats.has(chave):
+		_mats[chave] = _mat_pulso(cor, energia)
+	return _mats[chave]
 
 
 static func _arauto() -> Node3D:
 	var r := VisArauto.new()
 	r.name = "ArautoSupremo"
 	var m := mats("chefe").duplicate()
-	r.mat_nucleo = _mat_pulso(Color(1.0, 0.45, 0.15), 5.0)
+	r.mat_nucleo = _mat_pulso(Color(1.0, 0.45, 0.15), 1.8)
 	m["nucleo"] = r.mat_nucleo
 	r.mat_garganta = _mat_pulso(AMBAR, 2.0)
+	m["garganta"] = r.mat_garganta
+	m["campo"] = material_shader("campo_facetado", {"cor": Color(1.0, 0.55, 0.2), "intensidade": 0.9, "enchimento": 0.02})
 	encaixar(r, "arauto_casco", m)
 	# auréola de 12 segmentos atrás da cabeça
 	r.aureola = pivo(r, "Aureola", Vector3(0, 9.0, 3.0))
@@ -734,8 +880,11 @@ static func _arauto() -> Node3D:
 		r.mascara.append([p, lado])
 	var nuc := pivo(r, "Nucleo", ARAUTO_NUCLEO)
 	encaixar(nuc, "arauto_nucleo", m)
-	r.brilho_nucleo = halo(nuc, Vector3.ZERO, 2.0, Color(1.0, 0.45, 0.15), 0.6)
-	var escudo := Modelos._escudo(nuc, Vector3.ZERO, 2.7, Color(1.0, 0.62, 0.2))
+	r.brilho_nucleo = halo(nuc, Vector3(0, 0, -0.6), 2.0, Color(1.0, 0.45, 0.15), 0.6)
+	# escudo: casca facetada justa sobre o rosto (vértices no pivô ESCUDO_ARAUTO);
+	# o Chefe encolhe este nó até sumir quando os pontos fracos caem
+	var pe := pivo(r, "Escudo", ARAUTO_ESCUDO)
+	var escudo: MeshInstance3D = encaixar(pe, "arauto_escudo", m).get("campo")
 	r.nucleo = nuc
 	# asas, gemas e trombetas (pontos fracos)
 	var fracos: Array = []
@@ -753,8 +902,6 @@ static func _arauto() -> Node3D:
 		var tr := encaixar(sino, "arauto_trombeta_" + suf, m)
 		for c in tr.values():
 			(c as Node3D).position = Vector3(0, 0, 9.4)
-		var g := Modelos.parte(sino, Modelos.esfera(12), r.mat_garganta, Vector3(0, 0, 0.55), Vector3.ZERO, Vector3.ONE * 0.9)
-		g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		r.trombetas.append([suporte, sino, pivo(sino, "Boca", Vector3(0, 0, -1.5))])
 		fracos.append({"no": sino, "raio": 2.4, "hp": 32.0})
 	# motores traseiros
@@ -827,9 +974,9 @@ class VisArauto extends Node3D:
 			Efeitos.onda_choque(c.fase, nucleo.global_position, 26.0, Color(1.0, 0.6, 0.2))
 		# brilho do núcleo e das gargantas
 		_carga = maxf(0.0, _carga - delta * 0.8)
-		var e := 4.0 + sin(_t * (6.0 if furia else 3.0)) * 1.5 + (3.0 if furia else 0.0)
+		var e := 1.7 + sin(_t * (6.0 if furia else 3.0)) * 0.5 + (1.6 if furia else 0.0)
 		mat_nucleo.albedo_color = Color(1.0 * e, 0.45 * e, 0.15 * e)
-		var g := 1.5 + _carga * 6.0
+		var g := 1.3 + _carga * 4.0
 		mat_garganta.albedo_color = Color(1.0 * g, 0.55 * g, 0.14 * g)
 		if nucleo:
 			nucleo.rotation.z += delta * (2.0 if furia else 0.5)
@@ -932,7 +1079,7 @@ static func _mats_imperador(manto: String, pele: Color) -> Dictionary:
 	if manto == "ouro":
 		d["manto"] = Modelos.shader_mat("metal_nobre", {"cor": Color(0.85, 0.62, 0.26), "emissao": 0.1, "patina_qtd": 0.0, "rugos": 0.42})
 	else:
-		d["manto"] = _casco(1.6, Color(0.3, 0.025, 0.04), 0.25)
+		d["manto"] = _casco(1.6, Color(0.3, 0.025, 0.04), 0.0, 0.0, 0.55, 0.38, 0.2)
 	d["pele"] = Modelos.mat(pele, 0.0, 0.55)
 	d["luz"] = Modelos.brilho(Color(1.0, 0.85, 0.5), 5.0)
 	_mats[chave] = d
@@ -943,14 +1090,15 @@ static func _trono() -> Node3D:
 	var r := VisTrono.new()
 	r.name = "TronoSupremo"
 	var m := mats("chefe").duplicate()
-	r.mat_coroa = _mat_pulso(Color(1.0, 0.3, 0.12), 5.0)
+	r.mat_coroa = _mat_pulso(Color(1.0, 0.3, 0.12), 1.8)
 	m["nucleo"] = r.mat_coroa
-	r.mat_aneis = _mat_pulso(AMBAR, 4.0)
+	r.mat_aneis = _mat_pulso(AMBAR, 2.4)
 	m["luz_motor"] = r.mat_aneis
 	encaixar(r, "trono_base", m)
 	var central := pivo(r, "TronoCentral", TRONO_C)
 	var mc := m.duplicate()
 	mc["acento"] = Modelos.mat(Color(0.6, 0.38, 0.05), 0.6, 0.15, AMBAR, 0.9)
+	mc["laca"] = _casco(0.9, Color(0.16, 0.07, 0.012), 0.0, 0.0, 0.6, 0.22, 0.12)
 	encaixar(central, "trono_cadeira_c", mc)
 	var tronos := {0.0: central}
 	for lado in [1.0, -1.0]:
@@ -986,7 +1134,9 @@ static func _trono() -> Node3D:
 	var coroa := pivo(r, "Coroa", TRONO_COROA)
 	encaixar(coroa, "trono_coroa", m)
 	r.brilho_coroa = halo(coroa, Vector3(0, 0.55, 0), 2.2, Color(1.0, 0.35, 0.12), 0.5)
-	var escudo := Modelos._escudo(coroa, Vector3(0, 0.6, 0), 3.4, Color(1.0, 0.35, 0.2))
+	# escudo: gaiola facetada (antiprismas) em volta da Coroa, arestas acesas
+	var mg := {"campo": material_shader("campo_facetado", {"cor": Color(1.0, 0.36, 0.18), "intensidade": 0.9, "enchimento": 0.012})}
+	var escudo: MeshInstance3D = encaixar(pivo(coroa, "Gaiola", Vector3(0, 0.6, 0)), "trono_gaiola", mg).get("campo")
 	r.coroa = coroa
 	r.set_meta("fracos", fracos)
 	r.set_meta("nucleo", {"no": coroa, "raio": 2.7, "hp": 150.0})
@@ -1088,9 +1238,9 @@ class VisTrono extends Node3D:
 			coroa.position = TRONO_COROA + Vector3(0, sin(_t * 1.2) * 0.35 - k * 5.0, -k * 6.0)
 			coroa.rotation.y += delta * (0.4 + k * 3.0)
 			coroa.rotation.z = sin(_t * 0.8) * 0.08 * (1.0 + k * 2.0)
-		var e := 4.0 + sin(_t * (2.5 + k * 6.0)) * 1.5 + k * 4.0
+		var e := 1.7 + sin(_t * (2.5 + k * 6.0)) * 0.5 + k * 1.8
 		mat_coroa.albedo_color = Color(1.0 * e, 0.3 * e, 0.12 * e)
-		var a := 3.0 + sin(_t * 4.0) * 0.8 + k * (2.0 + sin(_t * 17.0) * 1.5)
+		var a := 2.2 + sin(_t * 4.0) * 0.6 + k * (1.5 + sin(_t * 17.0) * 1.0)
 		mat_aneis.albedo_color = Color(1.0 * a, 0.55 * a, 0.14 * a)
 		if brilho_coroa:
 			brilho_coroa.scale = Vector3.ONE * (4.4 + k * 3.0 + sin(_t * 5.0) * 0.4)

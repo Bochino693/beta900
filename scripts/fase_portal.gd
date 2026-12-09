@@ -493,7 +493,8 @@ func _trecho_tunel(raiz: Node3D, r: RandomNumberGenerator, z0: float, z1: float,
 		for i in 16:
 			xf.append(Transform3D(Basis(Vector3.BACK, giro + TAU * i / 16.0).scaled(Vector3.ONE * 6.6), Vector3(0, altura_trilho, z0)))
 		for par in ModelosSupremos.pecas("portal_anel", "cid"):
-			multimesh(raiz, par[0], par[1], xf)
+			var mi := multimesh(raiz, par[0], par[1], xf)
+			mi.visibility_range_end = 1400.0
 	if not trecho_livre_para_obstaculos(z0):
 		return
 	if r.randf() < 0.42:

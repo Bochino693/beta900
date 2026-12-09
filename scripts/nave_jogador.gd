@@ -63,6 +63,17 @@ var _tempo := 0.0
 var _mat_escudo: ShaderMaterial
 var _auto_alvo := Vector2.ZERO
 var _auto_t := 0.0
+## Módulo abissal (só na fase do mar): o gerador de escudo envolve a X-1 num
+## campo de pressão facetado que segura o oceano do lado de fora, e os motores
+## passam a sugar e cuspir água (hidrojatos). Fora da água ele se recolhe.
+var modo_submarino := false
+var _campo: Node3D = null
+var _mat_campo: ShaderMaterial = null
+var _mat_campo_int: ShaderMaterial = null
+var _jatos: Array = []      # [MeshInstance3D, ShaderMaterial, comprimento]
+var _bolhas: Array = []     # GPUParticles3D, uma por bocal
+var _impacto_campo := 0.0
+static var _tex_bolha: ImageTexture = null
 
 
 func _ready() -> void:
@@ -72,9 +83,14 @@ func _ready() -> void:
 	pivo.add_child(modelo)
 	_chamas = modelo.get_meta("chamas", [])
 	_aplicar_configuracao()
+	# (a nave nasce antes de a fase montar o ambiente: decide pelo tipo da fase)
+	modo_submarino = fase.tema == "oceano" or str(fase.dados.get("tipo", "")) == "oceano"
+	if modo_submarino:
+		_montar_modulo_abissal()
 	# escudo visível ao levar dano
-	_mat_escudo = Shaders.material("escudo", {"cor": Color(0.4, 0.85, 1.0), "intensidade": 0.0})
-	escudo_visual = Modelos.parte(pivo, Modelos.esfera(32), _mat_escudo, Vector3(0, 0, 0.2), Vector3.ZERO, Vector3(7.0, 3.0, 7.5))
+	# campo de energia facetado, justo ao formato da nave (não uma bolha)
+	_mat_escudo = Shaders.material("escudo_facetado", {"cor": Color(0.4, 0.85, 1.0), "intensidade": 0.0})
+	escudo_visual = Modelos.parte(pivo, Modelos.casca_facetada(2), _mat_escudo, Vector3(0, 0.05, 0.25), Vector3.ZERO, Vector3(3.3, 1.15, 3.6))
 	escudo_visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	# colisão
 	area = Area3D.new()
@@ -205,7 +221,11 @@ func _physics_process(delta: float) -> void:
 		modelo.visible = int(_invulneravel * 20.0) % 2 == 0 or _invulneravel <= 0.0
 	var intens := float(_mat_escudo.get_shader_parameter("intensidade"))
 	_mat_escudo.set_shader_parameter("intensidade", maxf(0.0, intens - delta * 3.0) if not girando() else 0.8)
+	if Game.args.has("ver_escudo"):  # testes: escudo sempre aceso
+		_mat_escudo.set_shader_parameter("intensidade", 1.2)
 	_animar_chamas()
+	if modo_submarino:
+		_atualizar_modulo_abissal(delta)
 	_atualizar_miras()
 
 
@@ -368,6 +388,7 @@ func receber_dano(qtd: float, _ponto: Vector3 = Vector3.ZERO) -> void:
 	_sem_dano = 0.0
 	_invulneravel = 0.8
 	_mat_escudo.set_shader_parameter("intensidade", 2.2)
+	_impacto_campo = 1.0
 	fase.tremer(0.7)
 	fase.hud.flash_dano()
 	Game.sfx.tocar("dano", -2.0)
@@ -385,6 +406,10 @@ func morrer() -> void:
 	modelo.visible = false
 	escudo_visual.visible = false
 	mira.visible = false
+	if _campo:
+		_campo.visible = false
+	for b in _bolhas:
+		(b as GPUParticles3D).emitting = false
 	Efeitos.explosao(fase, global_position, 4.5, fase.tema)
 	Game.sfx.tocar("explosao_grande")
 	morreu.emit()
@@ -414,6 +439,8 @@ func _ao_tocar(outra: Area3D) -> void:
 
 func _animar_chamas() -> void:
 	var forca := multiplicador_velocidade()
+	if modo_submarino:
+		return  # debaixo d'água não há chama: quem trabalha são os hidrojatos
 	for c in _chamas:
 		var mi := c as MeshInstance3D
 		var f := (0.85 + randf() * 0.3) * forca
@@ -466,3 +493,163 @@ func _entrada_automatica(delta: float) -> Vector2:
 		_auto_alvo = Vector2(randf_range(-fase.limite_x, fase.limite_x), randf_range(fase.limite_y_min, fase.limite_y_max))
 	var d := _auto_alvo - Vector2(position.x, position.y)
 	return d.limit_length(4.0) / 4.0
+
+
+# -----------------------------------------------------------------------------
+#  Módulo abissal (fase do mar)
+# -----------------------------------------------------------------------------
+func _montar_modulo_abissal() -> void:
+	# redoma: segue a rolagem da nave, mas fica fora do modelo para continuar
+	# visível (por dentro) na câmera de cabine
+	_campo = Node3D.new()
+	_campo.name = "CampoPressao"
+	pivo.add_child(_campo)
+	var casca := Modelos.casca_facetada(3)
+	var cor := Color(0.32, 0.92, 1.0)
+	var nome := "campo_pressao" if Game.qualidade() >= 1 else "campo_pressao_simples"
+	_mat_campo = Shaders.material(nome, {"cor": cor, "intensidade": 1.0})
+	_mat_campo_int = Shaders.material("campo_pressao_interno", {"cor": cor, "intensidade": 0.55})
+	_mat_campo_int.render_priority = -1
+	var escala := Vector3(3.55, 1.45, 4.25)
+	var centro := Vector3(0, 0.05, 0.1)
+	for m in [_mat_campo_int, _mat_campo]:
+		var mi := Modelos.parte(_campo, casca, m, centro, Vector3.ZERO, escala)
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.extra_cull_margin = 2.0
+	# hidrojatos no lugar das chamas (mesmo bocal, mesmo pai)
+	var cor_motor := Color(0.4, 0.85, 1.0)
+	var id_motor := Inventario.equipado("motor_cor")
+	if Inventario.CORES_MOTOR.has(id_motor):
+		cor_motor = Inventario.CORES_MOTOR[id_motor]["cor"]
+	var cor_jato := cor_motor.lerp(Color(0.75, 0.95, 1.0), 0.65)
+	for c in _chamas:
+		var ch := c as MeshInstance3D
+		ch.visible = false
+		var pai := ch.get_parent() as Node3D
+		var base := Vector3(ch.position.x, ch.position.y, ch.position.z - ch.scale.y * 0.5)
+		var raio := clampf(ch.scale.x * 0.6, 0.2, 0.45)
+		var comp := 3.4
+		var cil := CylinderMesh.new()
+		cil.top_radius = raio * 2.6     # ponta larga, lá atrás (+Z)
+		cil.bottom_radius = raio * 0.95  # junto ao bocal
+		cil.height = 1.0
+		cil.radial_segments = 24
+		cil.rings = 6
+		cil.cap_top = false
+		cil.cap_bottom = false
+		var mat := Shaders.material("hidrojato", {"cor": cor_jato, "forca": 1.0})
+		var j := MeshInstance3D.new()
+		j.mesh = cil
+		j.material_override = mat
+		j.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		j.rotation_degrees = Vector3(90, 0, 0)
+		j.scale = Vector3(1, comp, 1)
+		j.position = base + Vector3(0, 0, comp * 0.5)
+		pai.add_child(j)
+		_jatos.append([j, mat, base])
+		var b := _emissor_bolhas()
+		b.position = base + Vector3(0, 0, 0.35)
+		pai.add_child(b)
+		_bolhas.append(b)
+
+
+func _atualizar_modulo_abissal(delta: float) -> void:
+	var forca := multiplicador_velocidade()
+	# a redoma rola junto com o casco (a asa nunca fura o campo)
+	_campo.rotation.z = modelo.rotation.z
+	_impacto_campo = maxf(0.0, _impacto_campo - delta * 2.2)
+	var avanco := clampf((forca - 1.0) / 0.65, 0.0, 1.0) + clampf(vel.length() / VEL_MAX, 0.0, 1.0) * 0.35
+	var respira := 0.88 + 0.12 * sin(_tempo * 1.7)
+	_mat_campo.set_shader_parameter("avanco", avanco)
+	_mat_campo.set_shader_parameter("impacto", _impacto_campo)
+	_mat_campo.set_shader_parameter("intensidade", respira + _impacto_campo * 0.6)
+	_mat_campo_int.set_shader_parameter("impacto", _impacto_campo)
+	_mat_campo_int.set_shader_parameter("avanco", avanco)
+	for item in _jatos:
+		var j := item[0] as MeshInstance3D
+		var f := forca * (0.92 + randf() * 0.12)
+		var comp := 3.4 * f
+		j.scale = Vector3(1, comp, 1)
+		j.position.z = (item[2] as Vector3).z + comp * 0.5
+		(item[1] as ShaderMaterial).set_shader_parameter("forca", clampf(f, 0.5, 1.7))
+	for b in _bolhas:
+		(b as GPUParticles3D).amount_ratio = clampf(0.45 + forca * 0.5, 0.3, 1.0)
+
+
+func _emissor_bolhas() -> GPUParticles3D:
+	var p := GPUParticles3D.new()
+	var pm := ParticleProcessMaterial.new()
+	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
+	pm.emission_sphere_radius = 0.24
+	pm.direction = Vector3(0, 0, 1)
+	pm.spread = 16.0
+	pm.initial_velocity_min = 6.0
+	pm.initial_velocity_max = 13.0
+	pm.inherit_velocity_ratio = 0.82
+	pm.damping_min = 5.0
+	pm.damping_max = 10.0
+	pm.gravity = Vector3(0, 2.4, 0)  # empuxo: as bolhas sobem
+	pm.scale_min = 0.06
+	pm.scale_max = 0.26
+	var curva := Curve.new()
+	curva.add_point(Vector2(0.0, 0.35))
+	curva.add_point(Vector2(0.25, 1.0))
+	curva.add_point(Vector2(0.85, 1.1))
+	curva.add_point(Vector2(1.0, 0.0))
+	var ct := CurveTexture.new()
+	ct.curve = curva
+	pm.scale_curve = ct
+	pm.turbulence_enabled = Game.qualidade() >= 2
+	pm.turbulence_noise_strength = 1.3
+	pm.turbulence_noise_scale = 1.6
+	var g := Gradient.new()
+	g.set_color(0, Color(1, 1, 1, 0.0))
+	g.set_color(1, Color(1, 1, 1, 0.0))
+	g.add_point(0.08, Color(1, 1, 1, 0.95))
+	g.add_point(0.75, Color(1, 1, 1, 0.7))
+	var gt := GradientTexture1D.new()
+	gt.gradient = g
+	pm.color_ramp = gt
+	p.process_material = pm
+	var q := QuadMesh.new()
+	q.size = Vector2.ONE
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	m.vertex_color_use_as_albedo = true
+	m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	m.albedo_texture = _textura_bolha()
+	m.albedo_color = Color(0.7, 0.92, 1.0)
+	m.disable_receive_shadows = true
+	q.material = m
+	p.draw_pass_1 = q
+	p.amount = maxi(int(90 * Game.densidade()), 28)
+	p.lifetime = 1.4
+	p.local_coords = false
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	p.visibility_aabb = AABB(Vector3(-24, -24, -30), Vector3(48, 48, 90))
+	return p
+
+
+## Bolha desenhada à mão (64 px): aro fino que pega a luz, miolo quase
+## transparente e um reflexo no alto — lê como bolha de verdade mesmo pequena.
+static func _textura_bolha() -> Texture2D:
+	if _tex_bolha != null:
+		return _tex_bolha
+	var n := 64
+	var img := Image.create(n, n, false, Image.FORMAT_RGBA8)
+	for y in n:
+		for x in n:
+			var p := (Vector2(x, y) + Vector2(0.5, 0.5)) / float(n) * 2.0 - Vector2.ONE
+			var r := p.length()
+			var aro := clampf(1.0 - absf(r - 0.8) / 0.13, 0.0, 1.0)
+			aro = aro * aro * (3.0 - 2.0 * aro)
+			var miolo := clampf(1.0 - r / 0.82, 0.0, 1.0) * 0.1
+			var reflexo := clampf(1.0 - (p - Vector2(-0.3, -0.34)).length() / 0.2, 0.0, 1.0)
+			reflexo *= reflexo
+			var a := clampf(aro * 0.9 + miolo + reflexo, 0.0, 1.0) * clampf((0.98 - r) * 20.0, 0.0, 1.0)
+			img.set_pixel(x, y, Color(1, 1, 1, a))
+	img.generate_mipmaps()
+	_tex_bolha = ImageTexture.create_from_image(img)
+	return _tex_bolha

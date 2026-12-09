@@ -36,7 +36,6 @@ var _mat_ceu: ShaderMaterial
 var _cidadela: Node3D
 var _horizonte: Node3D
 var _fundo_abismo: MeshInstance3D
-var _mat_parede: StandardMaterial3D
 var _berco: Node3D = null
 var _berco_z := -320.0
 var _berco_t := 0.0
@@ -123,10 +122,6 @@ func _configurar_ambiente() -> void:
 	_fundo_abismo.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(_fundo_abismo)
 	seguir_trilho(_fundo_abismo, -800.0)
-	_mat_parede = StandardMaterial3D.new()
-	_mat_parede.albedo_color = Color(0.035, 0.03, 0.035)
-	_mat_parede.metallic = 0.85
-	_mat_parede.roughness = 0.3
 	_criar_horizonte()
 	_criar_cidadela()
 	# a ala já livre (começando do checkpoint ou mais adiante)
@@ -142,7 +137,8 @@ func _criar_horizonte() -> void:
 	seguir_trilho(_horizonte, 0.0)
 	var r := RandomNumberGenerator.new()
 	r.seed = 4242
-	for pfx in ["cid_torre_a", "cid_torre_b"]:
+	# silhuetas de poucos triângulos (as torres detalhadas ficam perto da avenida)
+	for pfx in ["cid_longe_a", "cid_longe_b"]:
 		var xf: Array = []
 		for i in 26:
 			var lado := -1.0 if i % 2 == 0 else 1.0
@@ -179,7 +175,7 @@ func _criar_cidadela() -> void:
 		var s := 14.0 + (i % 2) * 4.0
 		t.scale = Vector3(s, s, s)
 		t.rotation.y = a
-		ModelosSupremos.encaixar(t, "cid_torre_a" if i % 2 == 0 else "cid_obelisco", ModelosSupremos.mats("cid"))
+		ModelosSupremos.encaixar(t, ["cid_torre_a", "cid_torre_e", "cid_torre_c"][i % 3], ModelosSupremos.mats("cid"))
 	ModelosSupremos.halo(_cidadela, Vector3(0, 430, 0), 60.0, Color(1.0, 0.6, 0.25), 0.5)
 	Modelos.desligar_sombras(_cidadela)
 
@@ -532,7 +528,9 @@ func _libertar(pos: Vector3) -> void:
 # -----------------------------------------------------------------------------
 #  Cenário procedural
 # -----------------------------------------------------------------------------
-const PECAS_FRENTE := ["cid_torre_a", "cid_bloco", "cid_torre_b", "cid_muralha", "cid_torre_a", "cid_torre_b"]
+const PECAS_FRENTE := ["cid_torre_a", "cid_bloco", "cid_torre_c", "cid_muralha", "cid_torre_e", "cid_torre_b", "cid_torre_d"]
+## Torres dos quarteirões ao fundo (variantes de fachada, alternadas por trecho).
+const PECAS_FUNDO := ["cid_torre_b", "cid_torre_a", "cid_torre_e", "cid_torre_c", "cid_torre_d"]
 
 
 func _gerar_trecho(raiz: Node3D, z0: float, z1: float, indice: int) -> void:
@@ -558,17 +556,20 @@ func _gerar_trecho(raiz: Node3D, z0: float, z1: float, indice: int) -> void:
 				var alt := esc * r.randf_range(0.85, 1.25)
 				xf.append(Transform3D(Basis(Vector3.UP, r.randi_range(0, 3) * PI * 0.5).scaled(Vector3(esc, alt, esc)), Vector3(x, 0, z)))
 		for par in ModelosSupremos.pecas(pfx, "cid"):
-			multimesh(raiz, par[0], par[1], xf, [], true)
+			var mf := multimesh(raiz, par[0], par[1], xf, [], true)
+			mf.visibility_range_end = 1500.0
+			mf.visibility_range_end_margin = 80.0
 		# obeliscos marcando a avenida
 		var xo: Array = []
 		for s: float in [-1.0, 1.0]:
 			xo.append(Transform3D(Basis.IDENTITY.scaled(Vector3(1.8, 2.2, 1.8)), Vector3(s * (MEIA_AVENIDA + 2.5), 0, z0 - 25.0)))
 		for par in ModelosSupremos.pecas("cid_obelisco", "cid"):
-			multimesh(raiz, par[0], par[1], xo)
+			var mo := multimesh(raiz, par[0], par[1], xo)
+			mo.visibility_range_end = 900.0
 	else:
 		_paredes_abismo(raiz, z0, z1)
 	# --- quarteirões ao fundo (a silhueta da cidade)
-	var pfx2 := "cid_torre_b" if indice % 2 == 0 else "cid_torre_a"
+	var pfx2: String = PECAS_FUNDO[posmod(indice, PECAS_FUNDO.size())]
 	var xf2: Array = []
 	var x_min := 70.0 if not abismo else MEIA_ABISMO + 60.0
 	for i in int(7 * dens) + 3:
@@ -610,9 +611,10 @@ func _ponte(raiz: Node3D, z: float) -> void:
 	p.scale = Vector3.ONE * 2.6
 	ModelosSupremos.encaixar(p, "cid_ponte", ModelosSupremos.mats("cid"))
 	for s: float in [-1.0, 1.0]:
-		var c := ModelosSupremos.pivo(raiz, "Cabeceira", Vector3(s * 36.0, 0, z))
-		c.scale = Vector3(1.6, 5.2, 1.6)
-		ModelosSupremos.encaixar(c, "cid_bloco", ModelosSupremos.mats("cid"))
+		var c := ModelosSupremos.pivo(raiz, "Cabeceira", Vector3(s * 37.0, 0, z))
+		c.scale = Vector3.ONE * 3.0
+		c.rotation.y = PI * 0.5
+		ModelosSupremos.encaixar(c, "cid_torre_c", ModelosSupremos.mats("cid"))
 
 
 ## Obelisco no meio da avenida (indestrutível): desvie.
@@ -624,28 +626,25 @@ func _pilar(raiz: Node3D, pos: Vector3) -> void:
 	criar_obstaculo(pos, vis, [Obstaculo.cilindro(1.35, 31.0, Vector3(0, 15.5, 0))], raiz, -1.0, 30.0)
 
 
-## Paredes do Abismo do Trono: nervuras de ouro descendo e arcos que
-## atravessam o abismo em várias profundidades (dão a noção da queda).
+## Paredes do Abismo do Trono: módulos esculpidos (painéis em relevo, nervuras
+## de ouro, fendas rubi) empilhados até o fundo, e arcos que atravessam o
+## abismo em várias profundidades (dão a noção da queda).
 func _paredes_abismo(raiz: Node3D, z0: float, z1: float) -> void:
-	var caixa := BoxMesh.new()
-	caixa.size = Vector3(1, 1, 1)
 	var zc := (z0 + z1) * 0.5
 	var paredes: Array = []
-	var nervuras: Array = []
 	var arcos: Array = []
-	var luzes: Array = []
 	for s: float in [-1.0, 1.0]:
-		paredes.append(Transform3D(Basis.IDENTITY.scaled(Vector3(4.0, 420.0, TAM_TRECHO + 0.5)), Vector3(s * (MEIA_ABISMO + 2.0), -210.0, zc)))
+		var b := Basis.IDENTITY if s < 0.0 else Basis(Vector3.UP, PI)
 		for k in 4:
-			var z := z0 - (k + 0.5) * TAM_TRECHO / 4.0
-			nervuras.append(Transform3D(Basis.IDENTITY.scaled(Vector3(1.6, 400.0, 1.8)), Vector3(s * (MEIA_ABISMO - 0.6), -200.0, z)))
-			luzes.append(Transform3D(Basis.IDENTITY.scaled(Vector3(0.5, 2.4, 0.9)), Vector3(s * (MEIA_ABISMO - 1.5), -6.0, z)))
+			paredes.append(Transform3D(b, Vector3(s * (MEIA_ABISMO + 1.0), -k * 105.0, zc)))
 	if int(-z0 / TAM_TRECHO) % 2 == 0:
 		for k in 4:
 			var y: float = [-48.0, -115.0, -200.0, -300.0][k]
-			var z := zc + (k - 1.5) * 9.0
-			arcos.append(Transform3D(Basis.IDENTITY.scaled(Vector3(MEIA_ABISMO * 2.0 + 4.0, 3.2, 5.0)), Vector3(0, y, z)))
-			luzes.append(Transform3D(Basis.IDENTITY.scaled(Vector3(MEIA_ABISMO * 2.0, 0.5, 0.6)), Vector3(0, y + 1.9, z - 2.6)))
-	multimesh(raiz, caixa, _mat_parede, paredes + arcos)
-	multimesh(raiz, caixa, ModelosSupremos.mats("cid")["ouro"], nervuras)
-	multimesh(raiz, caixa, Modelos.brilho(Color(1.0, 0.5, 0.16), 3.0), luzes)
+			arcos.append(Transform3D(Basis.IDENTITY, Vector3(0, y, zc + (k - 1.5) * 9.0)))
+	for par in ModelosSupremos.pecas("cid_parede", "cid"):
+		var mi := multimesh(raiz, par[0], par[1], paredes)
+		mi.visibility_range_end = 1600.0
+	if not arcos.is_empty():
+		for par in ModelosSupremos.pecas("cid_arco", "cid"):
+			var mi := multimesh(raiz, par[0], par[1], arcos)
+			mi.visibility_range_end = 1600.0

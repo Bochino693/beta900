@@ -57,6 +57,16 @@ static func obter(nome: String) -> Shader:
 			codigo = PORTAL
 		"escudo":
 			codigo = ESCUDO
+		"escudo_facetado":
+			codigo = ESCUDO_FACETADO
+		"campo_pressao":
+			codigo = CAMPO_PRESSAO
+		"campo_pressao_simples":
+			codigo = CAMPO_PRESSAO.replace("#define REFRACAO\n", "")
+		"campo_pressao_interno":
+			codigo = CAMPO_PRESSAO.replace("#define REFRACAO\n", "").replace("blend_premul_alpha", "blend_add").replace("cull_back", "cull_front").replace("#define EXTERNO\n", "")
+		"hidrojato":
+			codigo = HIDROJATO
 		"bioluminescente":
 			codigo = BIOLUMINESCENTE
 		"nuvem_nebulosa":
@@ -967,6 +977,114 @@ void fragment() {
 	float f = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 2.5);
 	float padrao = smoothstep(0.55, 0.7, ruido3(p_obj * 5.0 + vec3(0.0, TIME * 1.5, 0.0)));
 	ALBEDO = cor * (f * 1.6 + padrao * 0.25 + 0.04) * intensidade;
+}
+"""
+
+## Campo de energia facetado (casca poliédrica): só as arestas acendem, com
+## uma onda que varre as facetas; o miolo fica quase transparente.
+const ESCUDO_FACETADO := """
+shader_type spatial;
+render_mode unshaded, blend_add, depth_draw_never, cull_back, fog_disabled, shadows_disabled;
+uniform vec3 cor : source_color = vec3(0.4, 0.8, 1.0);
+uniform float intensidade = 1.0;
+varying vec3 bari;
+varying vec3 p_obj;
+void vertex() {
+	bari = COLOR.rgb;
+	p_obj = VERTEX;
+}
+void fragment() {
+	float e = min(min(bari.x, bari.y), bari.z);
+	float px = fwidth(e);
+	float aresta = 1.0 - smoothstep(px * 0.6, px * 1.8 + 0.012, e);
+	float f = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 2.0);
+	float onda = smoothstep(0.75, 1.0, sin(p_obj.z * 2.4 + p_obj.y * 1.3 - TIME * 7.0) * 0.5 + 0.5);
+	ALBEDO = cor * (aresta * (0.55 + onda * 0.9) + f * 0.3 + onda * 0.06 + 0.015) * intensidade;
+}
+"""
+
+# -----------------------------------------------------------------------------
+#  Campo de pressão do módulo abissal (só no mar): redoma facetada em volta da
+#  X-1 que segura o oceano do lado de fora. Arestas finas, borda que dobra a
+#  luz da água (refração da tela), faixas de pressão correndo da proa à popa e
+#  onda de proa que cresce com a velocidade. Pré-multiplicado: no miolo ela é
+#  quase invisível (nada que passa atrás some), na silhueta vira lente.
+# -----------------------------------------------------------------------------
+const CAMPO_PRESSAO := """
+shader_type spatial;
+render_mode unshaded, blend_premul_alpha, depth_draw_never, cull_back, shadows_disabled, fog_disabled;
+#define REFRACAO
+#define EXTERNO
+#ifdef REFRACAO
+uniform sampler2D tela : hint_screen_texture, filter_linear_mipmap, repeat_disable;
+#endif
+uniform vec3 cor : source_color = vec3(0.3, 0.9, 1.0);
+uniform float intensidade = 1.0;
+uniform float avanco = 0.0;
+uniform float impacto = 0.0;
+varying vec3 bari;
+varying vec3 p_obj;
+void vertex() {
+	bari = COLOR.rgb;
+	p_obj = VERTEX;
+}
+void fragment() {
+	float nv = clamp(abs(dot(NORMAL, VIEW)), 0.0, 1.0);
+	float f = pow(1.0 - nv, 2.4);
+	float e = min(min(bari.x, bari.y), bari.z);
+	float px = fwidth(e);
+	float aresta = 1.0 - smoothstep(px * 0.45, px * 1.5 + 0.006, e);
+	// faixas de pressão: correm da proa para a popa, mais rápidas com o turbo
+	float fluxo = sin(p_obj.z * 4.2 + TIME * (5.0 + avanco * 9.0) + sin(p_obj.x * 2.6 + TIME * 1.3) * 1.4);
+	float faixa = smoothstep(0.86, 1.0, fluxo * 0.5 + 0.5);
+	// cáusticas: a luz da superfície ondula na casca
+	float c1 = sin(p_obj.x * 7.0 + TIME * 1.9 + sin(p_obj.z * 5.0 - TIME * 1.1) * 2.0);
+	float c2 = sin(p_obj.z * 6.0 - TIME * 1.6 + sin(p_obj.y * 9.0 + TIME * 0.7) * 2.0);
+	float caustica = pow(clamp(c1 * c2 * 0.5 + 0.5, 0.0, 1.0), 6.0);
+	// onda de proa: a água se abre na frente da nave
+	float proa = smoothstep(0.2, -0.95, p_obj.z) * (0.3 + avanco * 0.9);
+	float brilho = aresta * (0.32 + faixa * 0.75 + caustica * 0.5) + f * (0.4 + proa) + faixa * 0.04
+			+ caustica * 0.06 + impacto * (0.25 + aresta * 1.6 + f);
+	vec3 luz = cor * brilho * intensidade;
+#ifdef EXTERNO
+	float a = clamp(f * 1.35 + aresta * 0.35, 0.0, 0.92) * clamp(intensidade, 0.0, 1.0);
+#ifdef REFRACAO
+	vec2 desl = NORMAL.xy * (0.003 + f * 0.03) * intensidade;
+	vec3 fundo = textureLod(tela, SCREEN_UV - desl, 0.0).rgb;
+	// a borda da redoma tinge e dobra o mundo atrás dela
+	ALBEDO = fundo * a * mix(vec3(1.0), cor * 1.25, 0.18 * f) + luz;
+#else
+	ALBEDO = luz;
+	a = 0.0;
+#endif
+	ALPHA = a;
+#else
+	ALBEDO = luz * 0.45;
+#endif
+}
+"""
+
+# -----------------------------------------------------------------------------
+#  Hidrojato (motores da X-1 debaixo d'água): cone de água revolta saindo do
+#  bocal, com estrias torcidas correndo para trás. Frio e esbranquiçado, nada de
+#  fogo. UV.y vai do fim do jato (0) ao bocal (1).
+# -----------------------------------------------------------------------------
+const HIDROJATO := """
+shader_type spatial;
+render_mode unshaded, blend_add, depth_draw_never, cull_disabled, shadows_disabled, fog_disabled;
+uniform vec3 cor : source_color = vec3(0.55, 0.9, 1.0);
+uniform float forca = 1.0;
+#RUIDO
+void fragment() {
+	float s = 1.0 - UV.y;
+	float nv = clamp(abs(dot(NORMAL, VIEW)), 0.0, 1.0);
+	float giro = UV.x * 9.0 + s * 2.2 + TIME * 0.6;
+	float estria = ruido3(vec3(giro, s * 5.0 - TIME * (7.0 + forca * 5.0), 0.0));
+	estria = smoothstep(0.35, 0.95, estria);
+	float espuma = ruido3(vec3(UV.x * 23.0, s * 11.0 - TIME * 13.0, 3.7));
+	float corpo = pow(nv, 0.8) * pow(1.0 - s, 1.6) * smoothstep(0.0, 0.06, s);
+	float k = corpo * (0.22 + estria * 0.7 + espuma * 0.25) * forca;
+	ALBEDO = mix(cor, vec3(0.92, 0.98, 1.0), estria * 0.6) * k * 1.5;
 }
 """
 

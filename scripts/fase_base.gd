@@ -155,7 +155,12 @@ func _ready() -> void:
 	elif dados.has("missao"):
 		await get_tree().create_timer(3.2).timeout
 		if is_inside_tree() and estado == "jogando":
-			hud.transmissao("TRANSMISSÃO — ALMIRANTE VEGA", Game.txt(str(dados["missao"])), 14.0)
+			var texto := Game.txt(str(dados["missao"]))
+			var dur := 14.0
+			if jogador != null and jogador.modo_submarino:
+				texto = Game.txt(TEXTO_MODULO_ABISSAL) + "\n\n" + texto
+				dur = 20.0
+			hud.transmissao("TRANSMISSÃO — ALMIRANTE VEGA", texto, dur)
 
 
 func _revelar() -> void:
@@ -882,6 +887,79 @@ void fragment() {
 	COLOR = vec4(c, clamp(a, 0.0, 1.0));
 }
 """
+## Mergulho (Nerídia): em vez de nuvens, a superfície do mar vem de encontro à
+## câmera, a nave rompe a água num estouro de espuma e atravessa a cortina de
+## bolhas, que se abre do centro para fora. abertura: 0 → 1.
+const SHADER_MERGULHO := """
+shader_type canvas_item;
+uniform vec4 cor : source_color = vec4(0.05, 0.4, 0.55, 1.0);
+uniform float abertura = 0.0;
+float h(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float ruido(vec2 p) {
+	vec2 i = floor(p);
+	vec2 f = fract(p);
+	f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(h(i), h(i + vec2(1.0, 0.0)), f.x), mix(h(i + vec2(0.0, 1.0)), h(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+float fbm(vec2 p) {
+	float v = 0.0;
+	float a = 0.5;
+	for (int k = 0; k < 5; k++) { v += a * ruido(p); p = p * 2.03 + vec2(1.7, 9.2); a *= 0.5; }
+	return v;
+}
+// uma camada de bolhas num túnel: cada célula pode ter uma bolha (aro + reflexo)
+float bolhas(vec2 q, float n_ang, float vel, float semente, float aa) {
+	float r = length(q);
+	float ang = atan(q.y, q.x) / 6.28318 + 0.5;
+	vec2 g = vec2(ang * n_ang, 0.55 / (r + 0.04) + TIME * vel);
+	vec2 i = floor(g);
+	i.x = mod(i.x, n_ang);
+	vec2 f = fract(g) - 0.5;
+	float raio = 0.1 + 0.26 * h(i + semente);
+	vec2 c = (vec2(h(i + semente + 3.1), h(i + semente + 7.7)) - 0.5) * (0.9 - 2.0 * raio);
+	float existe = step(0.42, h(i + semente + 1.3));
+	float d = length(f - c);
+	float aro = smoothstep(raio, raio - aa, d) * smoothstep(raio - 0.07 - aa, raio - 0.02, d);
+	float miolo = smoothstep(raio, raio * 0.4, d) * 0.12;
+	float reflexo = smoothstep(raio * 0.32, raio * 0.05, length(f - c - vec2(-0.38, 0.38) * raio));
+	return (aro * 0.9 + miolo + reflexo) * existe;
+}
+void fragment() {
+	vec2 q = UV * 2.0 - 1.0;
+	q.x *= 1.78;
+	float r = length(q);
+	float t = abertura;
+	vec3 fundo = cor.rgb;
+	// 1) a superfície se aproxima: ondas, brilho do sol e cáusticas
+	float antes = 1.0 - smoothstep(0.15, 0.2, t);
+	vec2 sp = q * (2.2 - t * 9.0) + vec2(TIME * 0.2, TIME * 0.35);
+	float onda = fbm(sp * 1.6 + fbm(sp * 0.7 + TIME * 0.4) * 1.6);
+	float sol = pow(smoothstep(0.55, 0.95, ruido(sp * 9.0 + TIME * 1.3) * onda * 1.6), 3.0);
+	vec3 sup = mix(fundo * 0.55, fundo * 1.4 + vec3(0.08, 0.14, 0.16), onda) + vec3(1.0, 0.97, 0.9) * sol * 1.6;
+	// 2) o estouro: espuma branca que rasga do centro para fora
+	float choque = smoothstep(0.13, 0.19, t) * (1.0 - smoothstep(0.2, 0.46, t));
+	float espuma = smoothstep(0.35, 0.8, fbm(q * 3.0 / (0.3 + r) + vec2(0.0, TIME * 3.0)) + choque * 0.35);
+	// 3) dentro d'água: cortina de bolhas passando pela câmera
+	float depois = smoothstep(0.15, 0.22, t);
+	float aa = 0.06;
+	float b = bolhas(q, 26.0, 1.8, 0.0, aa) + bolhas(q * 1.13, 41.0, 2.6, 11.0, aa) * 0.8 + bolhas(q * 0.87, 63.0, 3.6, 23.0, aa) * 0.55;
+	float limiar = (t - 0.2) / 0.8 * 2.6;
+	float aberto = smoothstep(limiar - 0.45, limiar + 0.05, r);
+	float fim = 1.0 - smoothstep(0.84, 1.0, t);
+	vec3 agua = mix(fundo * 0.9, fundo * 1.6 + 0.06, smoothstep(1.2, 0.0, r));
+	vec3 c = agua + vec3(0.85, 0.97, 1.0) * b * 0.85;
+	float a_dentro = clamp((0.55 + b * 0.6) * aberto, 0.0, 1.0) * fim * depois;
+	// composição
+	vec3 cor_final = mix(c, sup, antes);
+	cor_final = mix(cor_final, vec3(0.93, 0.98, 1.0), clamp(choque * (0.55 + espuma * 0.6), 0.0, 1.0));
+	float alfa = max(antes, max(a_dentro, choque * (0.5 + espuma * 0.5)));
+	COLOR = vec4(cor_final, clamp(alfa, 0.0, 1.0));
+}
+"""
+## Fala de Vega quando a X-1 entra no oceano: explica o módulo abissal.
+const TEXTO_MODULO_ABISSAL := "Módulo abissal ativo: o gerador de escudo fechou uma redoma de pressão em volta da X-1 e os motores viraram hidrojatos. Lá embaixo a pressão esmaga aço — não encoste o campo nas rochas."
+var _descida_mar := false
+var _descida_estouro := false
 var _descida_t := -1.0
 var _descida_k := 0.0
 var _descida_veu: ShaderMaterial = null
@@ -898,16 +976,20 @@ func _iniciar_descida(cor: Color) -> void:
 	var veu := ColorRect.new()
 	UI.tela_cheia(veu)
 	veu.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_descida_mar = tema == "oceano"
+	_descida_estouro = false
 	var sh := Shader.new()
-	sh.code = SHADER_NUVENS_DESCIDA
+	sh.code = SHADER_MERGULHO if _descida_mar else SHADER_NUVENS_DESCIDA
 	_descida_veu = ShaderMaterial.new()
 	_descida_veu.shader = sh
+	if _descida_mar:
+		cor = Color(0.03, 0.34, 0.48)  # água rasa de Nerídia, iluminada pelo sol
 	_descida_veu.set_shader_parameter("cor", Color(cor.r, cor.g, cor.b, 1.0))
 	_descida_veu.set_shader_parameter("abertura", 0.0)
 	veu.material = _descida_veu
 	_descida_camada.add_child(veu)
 	jogador.travar_tiro(DESCIDA_T * 0.8)
-	Game.sfx.tocar("sopro", -4.0, 0.0)
+	Game.sfx.tocar("sopro", -4.0 if not _descida_mar else -8.0, 0.0)
 
 
 func _atualizar_descida(delta: float) -> void:
@@ -917,7 +999,18 @@ func _atualizar_descida(delta: float) -> void:
 	_descida_k = 1.0 - x * x * (3.0 - 2.0 * x)
 	trilho.position.y = altura_trilho + DESCIDA_ALTURA * _descida_k
 	if _descida_veu:
-		_descida_veu.set_shader_parameter("abertura", clampf(_descida_t / (DESCIDA_T * 0.8), 0.0, 1.0))
+		var ab := clampf(_descida_t / (DESCIDA_T * 0.8), 0.0, 1.0)
+		_descida_veu.set_shader_parameter("abertura", ab)
+		# mergulho: o instante em que a nave rompe a superfície
+		if _descida_mar and not _descida_estouro and ab >= 0.16:
+			_descida_estouro = true
+			_tremor = maxf(_tremor, 0.55)
+			if Game.sfx.sons.has("mergulho"):
+				Game.sfx.tocar("mergulho", -2.0, 0.0)
+			else:
+				Game.sfx.tocar("bomba", -14.0, 0.0)
+				Game.sfx.tocar("sopro", -6.0, 0.0)
+			hud.aviso("MÓDULO ABISSAL — CAMPO DE PRESSÃO ATIVO", Color(0.4, 0.92, 1.0), 2.4)
 	if estado == "jogando" and _descida_k > 0.4:
 		_tremor = maxf(_tremor, 0.12 * _descida_k)
 	if x >= 1.0:

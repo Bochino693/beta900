@@ -26,7 +26,8 @@ const CONFIG := {
 	},
 	"fragata": {
 		"ataques": ["rajada", "leque", "lacaios", "espiral", "anel"], "lacaio": "caca", "bala": "bola",
-		"offset": Vector3(0, 2, -80), "corpo": [[4.5, Vector3(0, 0, -6)], [4.5, Vector3(0, 0, 6)]],
+		"offset": Vector3(0, 2, -80), "corpo": [[4.5, Vector3(0, 0, -6)], [4.5, Vector3(0, 0, 6)], [3.0, Vector3(0, -0.5, -15)],
+				[2.8, Vector3(8.3, -0.3, 8)], [2.8, Vector3(-8.3, -0.3, 8)]],
 	},
 	"soldador": {
 		"ataques": ["rajada", "leque", "lacaios", "espiral", "investida", "anel"], "lacaio": "soldadinho", "bala": "bola",

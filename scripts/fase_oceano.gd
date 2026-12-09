@@ -123,6 +123,15 @@ func _configurar_ambiente() -> void:
 #  Linha do tempo da fase (distâncias em metros)
 # -----------------------------------------------------------------------------
 func _criar_eventos() -> void:
+	if Game.args.has("teste_baleia"):  # testes: uma baleia logo à frente, de lado
+		var b := ModelosMar.baleia()
+		if b:
+			add_child(b)
+			b.position = Vector3(26.0, altura_trilho + 1.0, -distancia - 70.0)
+			b.rotation.y = deg_to_rad(90.0)
+			var sk := Esqueleto.coluna(b, 10, Vector3(0, 0, 1))
+			b.set_meta("esqueleto", sk)
+			_baleias.append(b)
 	_texto(60.0, "Desça o Cânion de Nerídia!", UI.COR_PRIMARIA)
 	_onda(140.0, "peixe", "v", 5)
 	_onda(300.0, "peixe", "linha", 6, {"y": 2.0})
@@ -380,7 +389,7 @@ func _gerar_trecho_hd(raiz: Node3D, z0: float, z1: float, indice: int) -> void:
 			nav.rotation = Vector3(deg_to_rad(r.randf_range(-4, 4)), deg_to_rad(r.randf_range(-50, 50)), deg_to_rad(lado * r.randf_range(6, 16)))
 			raiz.add_child(nav)
 	# --- leviatã passando ao longe, nas fossas
-	if indice % 13 == 7:
+	if indice % 6 == 3:
 		_baleia_ao_longe(raiz, r, zm)
 	# --- obstáculos no caminho
 	if not trecho_livre_para_obstaculos(z0):
@@ -403,13 +412,17 @@ func _baleia_ao_longe(raiz: Node3D, r: RandomNumberGenerator, z: float) -> void:
 	if b == null:
 		return
 	var lado := -1.0 if r.randf() < 0.5 else 1.0
-	var x := lado * r.randf_range(70.0, 110.0)
-	var y := lerpf(terreno.altura(x, z) + 25.0, altura_trilho - 18.0, 0.5)
+	var x := lado * r.randf_range(42.0, 78.0)
+	var y := lerpf(terreno.altura(x, z) + 22.0, altura_trilho - 10.0, 0.55)
 	b.position = Vector3(x, y, z)
 	b.rotation.y = deg_to_rad(r.randf_range(150.0, 210.0)) if r.randf() < 0.5 else deg_to_rad(r.randf_range(-30.0, 30.0))
-	b.scale = Vector3.ONE * r.randf_range(0.8, 1.15)
+	b.scale = Vector3.ONE * r.randf_range(0.95, 1.35)
 	for mi in b.find_children("*", "MeshInstance3D", true, false):
 		(mi as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# corpo inteiro com ossos: a baleia ondula como carne, da cabeça à cauda
+	var sk := Esqueleto.coluna(b, 10, Vector3(0, 0, 1))
+	if sk:
+		b.set_meta("esqueleto", sk)
 	raiz.add_child(b)
 	_baleias.append(b)
 
@@ -422,7 +435,11 @@ func _physics_process(delta: float) -> void:
 			_baleias.remove_at(i)
 			continue
 		var b: Node3D = _baleias[i]
-		ModelosMar.animar_baleia(b, _t_mar + i * 1.7, 0.35)
+		if b.has_meta("esqueleto"):
+			Esqueleto.ondular(b.get_meta("esqueleto"), _t_mar + i * 1.7, 0.3, 0.3, Vector3.RIGHT)
+			b.rotation.x = sin((_t_mar + i * 1.7) * 0.3 * TAU + PI) * 0.025
+		else:
+			ModelosMar.animar_baleia(b, _t_mar + i * 1.7, 0.35)
 		b.position += -b.global_transform.basis.z * 4.0 * delta
 
 

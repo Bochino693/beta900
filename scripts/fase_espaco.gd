@@ -7,16 +7,19 @@ extends FaseBase
 ##    variante "nebulosa"   — Nebulosa Carmesim: nuvens de gás brilhante,
 ##                            cristais vivos e um aglomerado de buracos negros.
 ##  O planeta de destino cresce no horizonte conforme a viagem avança.
+##  Asteroides, cristais e a estação abandonada são esculpidos (ModelosRotas,
+##  res://modelos3d/rotas.glb); sem o .glb, volta às formas procedurais.
 ## =============================================================================
 
 var variante := "asteroides"
 var planeta_destino: Planeta
 var _mat_asteroide: ShaderMaterial
-var _mat_cristal: StandardMaterial3D
+var _mat_cristal: Material
 var _mat_metal: StandardMaterial3D
 var _mat_velocidade: ShaderMaterial
 var _cores_nuvem: Array = []
-var _malha_cristal: SphereMesh
+var _malha_cristal: Mesh
+var _hd_rotas := false
 
 
 func _tipos_para_aquecer() -> Array:
@@ -95,13 +98,21 @@ func _configurar_ambiente() -> void:
 	else:
 		_mat_asteroide = Shaders.material("rocha", {"cor_a": Color(0.42, 0.38, 0.35), "cor_b": Color(0.14, 0.12, 0.11), "escala": 0.5, "cor_veios": Color(1.0, 0.6, 0.2), "veios": 0.25, "metalico": 0.85})
 		_cores_nuvem = [Color(0.15, 0.3, 0.6), Color(0.3, 0.2, 0.5)]
-	_mat_cristal = Modelos.mat(Color(1.0, 0.35, 0.7), 0.2, 0.1, Color(1.0, 0.25, 0.6), 2.2)
 	_mat_metal = Modelos.mat(Color(0.32, 0.33, 0.36), 0.92, 0.38)
-	_malha_cristal = SphereMesh.new()
-	_malha_cristal.radius = 0.5
-	_malha_cristal.height = 1.0
-	_malha_cristal.radial_segments = 5
-	_malha_cristal.rings = 2
+	_hd_rotas = ModelosRotas.disponivel()
+	if _hd_rotas:
+		# rochas e cristais esculpidos (as subclasses ainda podem trocar o material)
+		_mat_asteroide = ModelosRotas.mat_asteroide(nebulosa)
+		_mat_cristal = ModelosRotas.mat_cristal(Color(1.0, 0.35, 0.72), 1.3)
+		_malha_cristal = ModelosRotas.malha_lasca(0)
+	else:
+		_mat_cristal = Modelos.mat(Color(1.0, 0.35, 0.7), 0.2, 0.1, Color(1.0, 0.25, 0.6), 2.2)
+		var sm := SphereMesh.new()
+		sm.radius = 0.5
+		sm.height = 1.0
+		sm.radial_segments = 5
+		sm.rings = 2
+		_malha_cristal = sm
 
 
 func _posicionar_planeta() -> void:
@@ -245,9 +256,11 @@ func _gerar_trecho(raiz: Node3D, z0: float, z1: float, indice: int) -> void:
 	var r := rng_trecho(indice)
 	var dens := Game.densidade()
 	var nebulosa := variante == "nebulosa"
-	# --- campo de asteroides decorativo (longe do caminho)
+	# --- campo de asteroides decorativo (longe do caminho). Esculpidos: os
+	# mais próximos usam a malha cheia, o resto a versão leve ("longe").
 	var grupos := {}
 	var qtd := int((18 if nebulosa else 34) * dens) + 4
+	var n_var := ModelosRotas.N_ASTEROIDES if _hd_rotas else 5
 	for i in qtd:
 		var x := r.randf_range(-380.0, 380.0)
 		var y := r.randf_range(-170.0, 170.0)
@@ -255,13 +268,16 @@ func _gerar_trecho(raiz: Node3D, z0: float, z1: float, indice: int) -> void:
 			x += signf(x + 0.01) * 50.0
 		var z := r.randf_range(z1, z0)
 		var s := r.randf_range(2.0, 9.0) * (1.0 + absf(x) / 140.0)
-		var v := r.randi() % 5
-		if not grupos.has(v):
-			grupos[v] = []
+		var v := r.randi() % n_var
+		var perto := _hd_rotas and absf(x) < 80.0 and absf(y) < 60.0
+		var chave := v * 2 + (1 if perto else 0)
+		if not grupos.has(chave):
+			grupos[chave] = []
 		var b := Basis.from_euler(Vector3(r.randf() * TAU, r.randf() * TAU, r.randf() * TAU)) * Basis.from_scale(Vector3(s, s * r.randf_range(0.6, 1.0), s))
-		(grupos[v] as Array).append(Transform3D(b, Vector3(x, y, z)))
-	for v in grupos:
-		multimesh(raiz, Modelos.malha_rocha(v), _mat_asteroide, grupos[v], [], false)
+		(grupos[chave] as Array).append(Transform3D(b, Vector3(x, y, z)))
+	for chave in grupos:
+		var malha: Mesh = ModelosRotas.malha_asteroide(int(chave) >> 1, (int(chave) & 1) == 0) if _hd_rotas else Modelos.malha_rocha(int(chave) >> 1)
+		multimesh(raiz, malha, _mat_asteroide, grupos[chave], [], false)
 	# --- nebulosa: nuvens de gás e cristais flutuantes
 	if nebulosa:
 		for i in int(3 * dens) + 1:
@@ -275,17 +291,22 @@ func _gerar_trecho(raiz: Node3D, z0: float, z1: float, indice: int) -> void:
 			q.position = Vector3(x, r.randf_range(-90.0, 90.0), r.randf_range(z1, z0))
 			q.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			raiz.add_child(q)
-		var cristais: Array = []
+		# lascas de cristal flutuando (3 variantes lapidadas)
+		var cristais := {}
 		for i in int(12 * dens):
 			var x := r.randf_range(-150.0, 150.0)
 			var y := r.randf_range(-80.0, 80.0)
 			if absf(x) < 30.0 and absf(y) < 20.0:
 				continue
 			var s := r.randf_range(1.0, 4.0)
-			var b := Basis.from_euler(Vector3(r.randf() * TAU, r.randf() * TAU, r.randf() * TAU)) * Basis.from_scale(Vector3(s, s * 3.0, s))
-			cristais.append(Transform3D(b, Vector3(x, y, r.randf_range(z1, z0))))
-		if not cristais.is_empty():
-			multimesh(raiz, _malha_cristal, _mat_cristal, cristais)
+			var esc := Vector3.ONE * s if _hd_rotas else Vector3(s, s * 3.0, s)
+			var b := Basis.from_euler(Vector3(r.randf() * TAU, r.randf() * TAU, r.randf() * TAU)) * Basis.from_scale(esc)
+			var v := i % 3 if _hd_rotas else 0
+			if not cristais.has(v):
+				cristais[v] = []
+			(cristais[v] as Array).append(Transform3D(b, Vector3(x, y, r.randf_range(z1, z0))))
+		for v in cristais:
+			multimesh(raiz, ModelosRotas.malha_lasca(v) if _hd_rotas else _malha_cristal, _mat_cristal, cristais[v])
 	elif indice % 14 == 7:
 		_estacao_abandonada(raiz, r, (z0 + z1) * 0.5)
 	# --- obstáculos no caminho
@@ -303,7 +324,7 @@ func _gerar_trecho(raiz: Node3D, z0: float, z1: float, indice: int) -> void:
 
 func _asteroide(pai: Node3D, pos: Vector3, s: float, temporario: bool) -> Obstaculo:
 	var vis := MeshInstance3D.new()
-	vis.mesh = Modelos.malha_rocha(randi() % 5)
+	vis.mesh = ModelosRotas.malha_asteroide(randi() % ModelosRotas.N_ASTEROIDES) if _hd_rotas else Modelos.malha_rocha(randi() % 5)
 	vis.material_override = _mat_asteroide
 	vis.scale = Vector3(s, s * randf_range(0.7, 1.0), s * randf_range(0.8, 1.2))
 	var vida := 4.0 if s < 3.8 else 12.0
@@ -317,6 +338,18 @@ func _asteroide(pai: Node3D, pos: Vector3, s: float, temporario: bool) -> Obstac
 
 ## Aglomerado de cristais vivos (destrutível, vale muitos pontos).
 func _aglomerado_cristal(raiz: Node3D, r: RandomNumberGenerator, pos: Vector3) -> void:
+	var hd: Node3D = ModelosRotas.aglomerado_cristal() if _hd_rotas else null
+	if hd:
+		# rocha-mãe partida com cristais lapidados e o coração aceso (raio ~5,8)
+		var cont := Node3D.new()
+		hd.scale = Vector3.ONE * 0.8
+		hd.rotation = Vector3(r.randf() * TAU, r.randf() * TAU, 0.0)
+		cont.add_child(hd)
+		Modelos.desligar_sombras(hd)
+		var oh := criar_obstaculo(pos, cont, [Obstaculo.esfera(4.2)], raiz, 10.0, 22.0)
+		oh.rotacao = Vector3(0.3, 0.5, 0.2)
+		oh.pontos = 300
+		return
 	var vis := Node3D.new()
 	for i in 7:
 		var d := Vector3(r.randf_range(-1, 1), r.randf_range(-1, 1), r.randf_range(-1, 1)).normalized()
@@ -330,11 +363,19 @@ func _aglomerado_cristal(raiz: Node3D, r: RandomNumberGenerator, pos: Vector3) -
 
 ## Estação espacial abandonada girando ao longe (marco visual).
 func _estacao_abandonada(raiz: Node3D, r: RandomNumberGenerator, z: float) -> void:
-	var est := Node3D.new()
+	var hd: Node3D = ModelosRotas.estacao() if _hd_rotas else null
+	var est := hd if hd else Node3D.new()
 	var lado := -1.0 if r.randf() < 0.5 else 1.0
 	est.position = Vector3(lado * r.randf_range(110.0, 160.0), r.randf_range(-30.0, 50.0), z)
 	est.rotation = Vector3(deg_to_rad(r.randf_range(-30, 30)), deg_to_rad(r.randf_range(0, 360)), 0)
 	raiz.add_child(est)
+	if hd:
+		# ruína esculpida: cubo fixo, anel de módulos e raios girando (no passo de física)
+		var g: Node3D = hd.get_meta("giro")
+		var twh := g.create_tween().set_loops()
+		twh.set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
+		twh.tween_property(g, "rotation:z", TAU, 40.0).from(0.0)
+		return
 	var giro := Modelos.pivo(est)
 	Modelos.parte(giro, Modelos.toro(0.07, 64), _mat_metal, Vector3.ZERO, Vector3(90, 0, 0), Vector3.ONE * 70.0)
 	for i in 4:

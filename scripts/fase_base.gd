@@ -993,7 +993,7 @@ void fragment() {
 }
 """
 ## Fala de Vega quando a X-1 entra no oceano: explica o módulo abissal.
-const TEXTO_MODULO_ABISSAL := "Módulo abissal ativo: o gerador de escudo fechou uma redoma de pressão em volta da X-1 e os motores viraram hidrojatos. Lá embaixo a pressão esmaga aço — não encoste o campo nas rochas."
+const TEXTO_MODULO_ABISSAL := "Módulo abissal ativo: o gerador de escudo envolveu a X-1 num campo de pressão e os motores viraram hidrojatos. Lá embaixo a pressão esmaga aço — não encoste o campo nas rochas."
 var _descida_mar := false
 var _descida_estouro := false
 var _descida_t := -1.0

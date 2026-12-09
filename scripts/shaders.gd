@@ -1004,11 +1004,11 @@ void fragment() {
 """
 
 # -----------------------------------------------------------------------------
-#  Campo de pressão do módulo abissal (só no mar): redoma facetada em volta da
-#  X-1 que segura o oceano do lado de fora. Arestas finas, borda que dobra a
-#  luz da água (refração da tela), faixas de pressão correndo da proa à popa e
-#  onda de proa que cresce com a velocidade. Pré-multiplicado: no miolo ela é
-#  quase invisível (nada que passa atrás some), na silhueta vira lente.
+#  Campo de pressão do módulo abissal (só no mar): envelope hidrodinâmico liso
+#  em volta da X-1 que segura o oceano do lado de fora. Em repouso só a
+#  silhueta dobra a água (refração da tela); golpes abrem uma onda de choque a
+#  partir do ponto atingido e o turbo comprime a água na proa. Pré-multiplicado:
+#  no miolo ele é invisível, na silhueta vira lente.
 # -----------------------------------------------------------------------------
 const CAMPO_PRESSAO := """
 shader_type spatial;

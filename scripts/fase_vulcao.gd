@@ -35,6 +35,8 @@ var _vulcoes: Array = []
 var _calor: MeshInstance3D
 var _relampago_cd := 5.0
 var _avisou_nucleo := false
+## Vida selvagem de Ígnea (null sem o .glb da fauna ou com --sem_fauna).
+var fauna: FaunaIgnea = null
 
 
 func _tipos_para_aquecer() -> Array:
@@ -247,6 +249,12 @@ func _configurar_ambiente() -> void:
 	_batalha.faixa = Vector3(460, 50, 210)
 	_batalha.chao = NIVEL_LAVA
 	add_child(_batalha)
+	# fauna alienígena e vida do cenário (só com o .glb esculpido)
+	if FaunaIgnea.disponivel() and not Game.args.has("sem_fauna"):
+		fauna = FaunaIgnea.new()
+		fauna.name = "Fauna"
+		fauna.fase = self
+		add_child(fauna)
 
 
 ## Ondulação de calor sobre o rio (cópia da tela com deslocamento).
@@ -615,6 +623,8 @@ func _espalhar(raiz: Node3D, peca: String, transforms: Array, sombra: bool, alca
 
 
 func _gerar_trecho(raiz: Node3D, z0: float, z1: float, indice: int) -> void:
+	if fauna != null:
+		fauna.gerar_trecho(raiz, indice, z0, z1)
 	var r := rng_trecho(indice)
 	var dens := Game.densidade()
 	var d := -z0
@@ -630,7 +640,10 @@ func _gerar_trecho(raiz: Node3D, z0: float, z1: float, indice: int) -> void:
 		var s := r.randf_range(1.6, 3.4) * (1.0 + absf(x) / 120.0)
 		var sy := s * r.randf_range(0.9, 2.3)
 		var b := Basis(Vector3.UP, r.randf() * TAU).rotated(Vector3.FORWARD, r.randf_range(-0.06, 0.06)) * Basis.from_scale(Vector3(s, sy, s))
-		(colunas[r.randi() % 3] as Array).append(Transform3D(b, Vector3(x, y - 0.8, z)))
+		var vc := r.randi() % 3
+		if fauna != null and fauna.sem_obstaculo(x, z):
+			continue     # clareira da manada / caminho do colosso
+		(colunas[vc] as Array).append(Transform3D(b, Vector3(x, y - 0.8, z)))
 	for v in 3:
 		_espalhar(raiz, "colunas_%d" % v, colunas[v], true)
 	# --- agulhas de obsidiana inclinadas sobre o rio
@@ -643,7 +656,10 @@ func _gerar_trecho(raiz: Node3D, z0: float, z1: float, indice: int) -> void:
 		var s := r.randf_range(1.2, 3.2)
 		var b := Basis(Vector3.UP, r.randf() * TAU)
 		b = b.rotated(Vector3.FORWARD, lado * r.randf_range(0.1, 0.55)) * Basis.from_scale(Vector3(s, s * r.randf_range(1.0, 1.8), s))
-		(agulhas[r.randi() % 2] as Array).append(Transform3D(b, Vector3(x, y - 0.5, z)))
+		var va := r.randi() % 2
+		if fauna != null and fauna.sem_obstaculo(x, z):
+			continue
+		(agulhas[va] as Array).append(Transform3D(b, Vector3(x, y - 0.5, z)))
 	for v in 2:
 		_espalhar(raiz, "agulha_%d" % v, agulhas[v], true)
 	# --- blocos de rocha e escória nas margens
@@ -688,6 +704,13 @@ func _gerar_trecho(raiz: Node3D, z0: float, z1: float, indice: int) -> void:
 	elif sorteio < 0.42:
 		_pilar(raiz, r, -9.5, z0 - 8.0)
 		_pilar(raiz, r, 9.5, z0 - 34.0)
+
+
+## A bomba também assusta (e fere) os bichos por perto.
+func explodir_bomba(pos: Vector3) -> void:
+	super(pos)
+	if fauna != null:
+		fauna.explosao(pos)
 
 
 ## Pilar de colunas de basalto erguendo-se da lava até acima da área de voo.

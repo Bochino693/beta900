@@ -26,6 +26,8 @@ var _clarao := 0.0
 var _caverna_k := 0.0
 var _sol_base := 1.25
 var _amb_base := 0.6
+## Vida selvagem de Glacialis (null sem o .glb da fauna ou com --sem_fauna).
+var fauna: FaunaGlacialis = null
 
 
 func _tipos_para_aquecer() -> Array:
@@ -344,6 +346,12 @@ func _configurar_ambiente() -> void:
 	_mat_teto = ModelosGlacialis.shader_mat("gelo", {"escala_fratura": 0.16, "profundidade": 2.6, "neve": 0.0, "geada": 0.55, "fraturas": 0.4,
 			"cor_funda": Color(0.01, 0.06, 0.15), "cor_rasa": Color(0.3, 0.6, 0.85), "emissao": 0.12, "translucidez": 0.9,
 			"bolhas": 0.4})
+	# fauna alienígena e vida do cenário (só com o .glb esculpido)
+	if FaunaGlacialis.disponivel() and not Game.args.has("sem_fauna"):
+		fauna = FaunaGlacialis.new()
+		fauna.name = "Fauna"
+		fauna.fase = self
+		add_child(fauna)
 
 
 func _ao_clarao(direcao: Vector3, forca: float) -> void:
@@ -499,6 +507,8 @@ func _multi_peca(raiz: Node3D, peca: String, transforms: Array, mapa: Dictionary
 
 
 func _gerar_trecho(raiz: Node3D, z0: float, z1: float, indice: int) -> void:
+	if fauna != null:
+		fauna.gerar_trecho(raiz, indice, z0, z1)
 	var r := rng_trecho(indice)
 	var dens := Game.densidade()
 	var d := -z0
@@ -513,7 +523,10 @@ func _gerar_trecho(raiz: Node3D, z0: float, z1: float, indice: int) -> void:
 		var chao := terreno.altura(x, z)
 		var s := r.randf_range(2.5, 9.0) * (1.0 + maxf(absf(x) - 40.0, 0.0) / 60.0)
 		var b := Basis.from_euler(Vector3(r.randf_range(-0.3, 0.3), r.randf() * TAU, r.randf_range(-0.3, 0.3))) * Basis.from_scale(Vector3(s, s * r.randf_range(0.8, 1.6), s))
-		(blocos[r.randi() % 3] as Array).append(Transform3D(b, Vector3(x, chao + s * 0.35, z)))
+		var vb := r.randi() % 3
+		if fauna != null and fauna.sem_obstaculo(x, z):
+			continue     # clareira da manada / caminho do colosso
+		(blocos[vb] as Array).append(Transform3D(b, Vector3(x, chao + s * 0.35, z)))
 	for v in 3:
 		_multi_peca(raiz, "bloco%d" % v, blocos[v], {"gelo": "gelo_cenario"}, false, 460.0)
 	# --- drusas de cristal (mais e mais acesas nas cavernas)
@@ -581,6 +594,13 @@ func _gerar_trecho(raiz: Node3D, z0: float, z1: float, indice: int) -> void:
 		elif sorteio < 0.38:
 			_serac_no_caminho(raiz, r, -10.0, z0 - 8.0)
 			_serac_no_caminho(raiz, r, 9.0, z0 - 34.0)
+
+
+## A bomba também assusta (e fere) os bichos por perto.
+func explodir_bomba(pos: Vector3) -> void:
+	super(pos)
+	if fauna != null:
+		fauna.explosao(pos)
 
 
 ## Teto da caverna: abóbada de gelo partido (faces chapadas) que desce até

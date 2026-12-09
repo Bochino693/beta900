@@ -2,12 +2,18 @@ class_name FaseCidade
 extends FaseBase
 ## =============================================================================
 ##  FERRUM — o Planeta dos Robôs. Fase "Cidade do Grande Soldador".
-##  Voo em paralelo à cidade-fábrica: à esquerda, prédios com janelas acesas,
-##  chaminés e telões de propaganda do império; à direita, o lago de metal
-##  derretido com torres de resfriamento, guindastes e caçambas despejando aço.
-##  Embaixo, o viaduto elevado por onde marcham os robôs da Legião.
+##  Voo em paralelo à cidade-fábrica: à esquerda, quarteirões de prédios com
+##  janelas acesas, tanques esféricos, chaminés e telões de propaganda do
+##  império; à direita, o lago de metal derretido com torres de resfriamento,
+##  guindastes de doca e caçambas despejando aço. Embaixo, o viaduto elevado
+##  por onde marcham os robôs da Legião.
 ##  Missão: abrir as cápsulas de controle e libertar os robôs operários.
 ##  Chefe: O GRANDE SOLDADOR, imperador de Ferrum.
+##
+##  Todo o cenário vem do kit esculpido de superfície dura (ModelosFerrum,
+##  res://modelos3d/ferrum.glb): repetições em MultiMesh, troca para a versão
+##  simplificada pela distância (visibility_range) e sombra só nas estruturas
+##  grandes perto da pista.
 ## =============================================================================
 
 const PISO := -6.0          # chão da cidade
@@ -23,24 +29,23 @@ const PROPAGANDA := [
 const CORES_CONTAINER := [
 	Color(0.7, 0.16, 0.1), Color(0.12, 0.3, 0.6), Color(0.85, 0.5, 0.08), Color(0.2, 0.45, 0.25),
 ]
+## Distância (m) em que o prédio detalhado dá lugar ao simplificado (a
+## segunda fileira troca antes: "troca" em FILEIRAS).
+const TROCA_PREDIO := 170.0
+## Idem para torres de resfriamento e chaminés.
+const TROCA_ESTRUTURA := 260.0
+## Fileiras de quarteirões à esquerda: frente do quarteirão (|x|), escala,
+## se usa o modelo detalhado perto (e até que distância) e quais variantes
+## de prédio sorteia.
+const FILEIRAS := [
+	{"x": 44.0, "s": [0.92, 1.1], "hi": true, "troca": TROCA_PREDIO, "tipos": [0, 2, 3, 5, 0, 5, 3]},
+	{"x": 88.0, "s": [1.0, 1.28], "hi": true, "troca": 130.0, "tipos": [0, 1, 3, 4, 5, 1]},
+	{"x": 136.0, "s": [1.25, 1.55], "hi": false, "tipos": [0, 1, 2, 3, 4, 5]},
+	{"x": 186.0, "s": [1.4, 1.85], "hi": false, "tipos": [1, 3, 4, 0, 1, 4]},
+	{"x": 240.0, "s": [1.6, 2.2], "hi": false, "tipos": [1, 4, 3, 1, 0, 4]},
+]
 
-var _cubo: BoxMesh
-var _cil: CylinderMesh
-var _mat_predio: ShaderMaterial
-var _mat_predio_frio: ShaderMaterial
-var _mat_concreto: StandardMaterial3D
-var _mat_deck: StandardMaterial3D
-var _mat_escuro: StandardMaterial3D
-var _mat_aco: StandardMaterial3D
-var _mat_amarelo: StandardMaterial3D
-var _mat_faixa: StandardMaterial3D
-var _mat_cano: StandardMaterial3D
-var _mat_lampada: StandardMaterial3D
-var _mat_luz_vermelha: StandardMaterial3D
-var _mat_brasa: StandardMaterial3D
-var _mat_aco_liquido: StandardMaterial3D
-var _mat_feixe: StandardMaterial3D
-var _mat_torre_resfr: StandardMaterial3D
+var _caixas: Dictionary = {}   # variante de prédio -> AABB do modelo
 
 
 func _tipos_para_aquecer() -> Array:
@@ -61,28 +66,30 @@ func _configurar_ambiente() -> void:
 	ambiente.background_mode = Environment.BG_SKY
 	ambiente.sky = ceu
 	ambiente.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	ambiente.ambient_light_energy = 0.65
+	ambiente.ambient_light_energy = 0.5
 	ambiente.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
+	# névoa de fuligem um pouco mais rala que antes: a silhueta e o detalhe
+	# dos prédios aparecem até a terceira fileira
 	ambiente.fog_enabled = true
 	ambiente.fog_light_color = Color(0.55, 0.3, 0.18)
-	ambiente.fog_density = 0.0042
-	ambiente.fog_aerial_perspective = 0.4
+	ambiente.fog_density = 0.0018  # fuligem sem apagar a cidade
+	ambiente.fog_aerial_perspective = 0.45
 	ambiente.fog_sky_affect = 0.3
-	ambiente.volumetric_fog_density = 0.009
+	ambiente.volumetric_fog_density = 0.003
 	ambiente.volumetric_fog_albedo = Color(1.0, 0.78, 0.6)
 	ambiente.volumetric_fog_anisotropy = 0.6
 	ambiente.volumetric_fog_length = 180.0
 	ambiente.set_meta("quer_volumetrica", true)
 	ambiente.set_meta("quer_ssr", true)
 	ambiente.adjustment_enabled = true
-	ambiente.adjustment_saturation = 1.1
-	ambiente.adjustment_contrast = 1.08
+	ambiente.adjustment_saturation = 1.08
+	ambiente.adjustment_contrast = 1.1
 	ambiente.glow_intensity = 1.0
 	# sol baixo e avermelhado sobre o lago (à frente, à direita)
 	sol.light_color = Color(1.0, 0.56, 0.3)
-	sol.light_energy = 1.35
-	sol.rotation_degrees = Vector3(-13, 158, 0)
-	sol.light_volumetric_fog_energy = 2.6
+	sol.light_energy = 1.45
+	sol.rotation_degrees = Vector3(-15, 158, 0)
+	sol.light_volumetric_fog_energy = 1.2
 	# chão plano da cidade (malha larga e leve)
 	terreno = Terreno.new()
 	terreno.configurar(
@@ -119,38 +126,11 @@ func _configurar_ambiente() -> void:
 	var fuligem := Efeitos.ambiente_particulas(Color(0.35, 0.3, 0.28, 0.55), 380, Vector3(42, 22, 70), 0.11, Vector3(0.5, -0.25, 0), false)
 	fuligem.position = Vector3(0, 0, -50)
 	trilho.add_child(fuligem)
-	# malhas e materiais
-	_cubo = Modelos.cubo()
-	_cil = Modelos.cilindro(0.5, 14)
-	_mat_predio = Shaders.material("predio", {
-		"cor_parede": Color(0.22, 0.19, 0.17), "cor_janela_a": Color(1.0, 0.6, 0.24),
-		"cor_janela_b": Color(1.0, 0.85, 0.55), "acesas": 0.42, "energia": 2.8,
-	})
-	_mat_predio_frio = Shaders.material("predio", {
-		"cor_parede": Color(0.13, 0.14, 0.16), "cor_janela_a": Color(0.35, 0.8, 1.0),
-		"cor_janela_b": Color(1.0, 0.25, 0.12), "acesas": 0.3, "energia": 3.0, "celula": Vector2(2.0, 2.8),
-	})
-	_mat_concreto = Modelos.mat(Color(0.3, 0.28, 0.26), 0.05, 0.9)
-	_mat_deck = Modelos.mat(Color(0.17, 0.165, 0.16), 0.2, 0.75)
-	_mat_escuro = Modelos.mat(Color(0.07, 0.07, 0.075), 0.85, 0.42)
-	_mat_aco = Modelos.mat(Color(0.34, 0.33, 0.32), 0.92, 0.35)
-	_mat_amarelo = Modelos.mat(Color(0.92, 0.6, 0.07), 0.5, 0.42)
-	_mat_faixa = Modelos.mat(Color(0.95, 0.75, 0.1), 0.1, 0.6, Color(1.0, 0.7, 0.1), 0.25)
-	_mat_cano = Modelos.mat(Color(0.42, 0.24, 0.16), 0.85, 0.45)
-	_mat_lampada = Modelos.brilho(Color(1.0, 0.72, 0.4), 5.0)
-	_mat_luz_vermelha = Modelos.mat(Color(0.2, 0.02, 0.02), 0.0, 0.5, Color(1.0, 0.08, 0.05), 6.0).duplicate()
-	_mat_brasa = Modelos.brilho(Color(1.0, 0.42, 0.08), 5.0)
-	_mat_aco_liquido = Modelos.brilho(Color(1.0, 0.6, 0.15), 8.0)
-	_mat_feixe = Modelos.brilho(Color(0.55, 0.9, 1.0), 9.0).duplicate()
-	_mat_torre_resfr = Modelos.mat(Color(0.42, 0.4, 0.38), 0.0, 0.95)
-	# luzes de aviso das antenas piscam juntas
-	var tw := create_tween().set_loops()
-	tw.tween_property(_mat_luz_vermelha, "emission_energy_multiplier", 0.2, 0.55)
-	tw.tween_property(_mat_luz_vermelha, "emission_energy_multiplier", 6.0, 0.25)
-	# feixes dos portões de solda tremulam
-	var tw2 := create_tween().set_loops()
-	tw2.tween_property(_mat_feixe, "albedo_color", Color(0.55, 0.9, 1.0) * 4.5, 0.06)
-	tw2.tween_property(_mat_feixe, "albedo_color", Color(0.55, 0.9, 1.0) * 9.0, 0.06)
+	# kit esculpido: carrega o .glb e compila o material antes do 1º trecho
+	ModelosFerrum.preparar()
+	for v in ModelosFerrum.PREDIOS:
+		var m := ModelosFerrum.malha("predio_%d" % v)
+		_caixas[v] = m.get_aabb() if m != null else AABB(Vector3(-8, 0, -10), Vector3(16, 30, 20))
 
 
 ## Torres e robôs pisam no viaduto; fora dele, no chão da cidade.
@@ -235,21 +215,30 @@ func _gerar_trecho(raiz: Node3D, z0: float, z1: float, indice: int) -> void:
 	var r := rng_trecho(indice)
 	var dens := Game.densidade()
 	var d := -z0
+	var forja := d > 4250.0
+	var zc := (z0 + z1) * 0.5
+	# faixas de z já ocupadas em cada fileira (telão, tanques, chaminé, forja)
+	var reservas: Array = [[], [], [], [], []]
 	_viaduto(raiz, z0, z1, indice)
-	_cidade(raiz, r, z0, z1, indice, dens)
-	_margem_lago(raiz, r, z0, z1, indice, dens)
 	if indice % 4 == 1:
-		_telao(raiz, (z0 + z1) * 0.5, indice)
-	if d > 4250.0:
-		_grande_forja(raiz, (z0 + z1) * 0.5, indice)
-	# cenário decorativo não projeta sombra (só prédios e o tabuleiro)
-	for c in raiz.get_children():
-		if c is MeshInstance3D and not c.has_meta("sombra"):
-			(c as MeshInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_telao(raiz, zc, indice)
+		reservas[0].append(Vector2(zc - 16.0, zc + 16.0))
+	if forja:
+		if indice % 2 == 1:
+			_alto_forno(raiz, zc)
+			reservas[0].append(Vector2(z1 - 10.0, z0 + 10.0))
+			reservas[1].append(Vector2(z1 - 10.0, z0 + 10.0))
+		else:
+			ModelosFerrum.instancia(raiz, "arco_imperial", Vector3(0, PISO, zc), 0.0, Vector3.ONE, true)
+	elif indice % 5 == 2:
+		_tanques(raiz, r, z0, z1, reservas[0])
+	if indice % 3 == 0 and not forja:
+		_chamine(raiz, r, z0, z1, reservas[1], dens)
+	_cidade(raiz, r, z0, z1, indice, dens, reservas)
+	_margem_lago(raiz, r, z0, z1, indice, dens)
 	# --- obstáculos
 	if not trecho_livre_para_obstaculos(z0):
 		return
-	var zc := (z0 + z1) * 0.5
 	var sorteio := r.randf()
 	if sorteio < 0.18:
 		_tubulacao(raiz, r, zc)
@@ -266,42 +255,19 @@ func _gerar_trecho(raiz: Node3D, z0: float, z1: float, indice: int) -> void:
 		_pilone(raiz, r, 8.0, z0 - 36.0)
 
 
-## Viaduto elevado: tabuleiro, pilares, faixas, guarda-corpos e postes.
+## Viaduto elevado (trecho de 50 m esculpido: laje, barreiras New Jersey,
+## guarda-corpos, cornija, vigas-caixão e pilar-martelo) e os postes.
 func _viaduto(raiz: Node3D, z0: float, z1: float, indice: int) -> void:
 	var zc := (z0 + z1) * 0.5
-	var comp := z0 - z1 + 0.2
-	var tab := Modelos.parte(raiz, _cubo, _mat_deck, Vector3(0, DECK_Y - 1.2, zc), Vector3.ZERO, Vector3(DECK_MEIA * 2.0, 2.4, comp))
-	tab.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if Game.sombras_ativas() else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	tab.set_meta("sombra", true)
-	for lado in [-1.0, 1.0]:
-		Modelos.parte(raiz, _cubo, _mat_escuro, Vector3(lado * (DECK_MEIA - 1.5), DECK_Y - 3.4, zc), Vector3.ZERO, Vector3(2.0, 2.2, comp))
-		Modelos.parte(raiz, _cubo, _mat_faixa, Vector3(lado * DECK_MEIA, DECK_Y + 0.55, zc), Vector3.ZERO, Vector3(0.7, 1.1, comp))
-		var alt := DECK_Y - 2.4 - PISO
-		Modelos.parte(raiz, _cubo, _mat_concreto, Vector3(lado * 17.0, PISO + alt * 0.5, zc), Vector3.ZERO, Vector3(4.0, alt, 4.0))
-	Modelos.parte(raiz, _cubo, _mat_concreto, Vector3(0, DECK_Y - 3.8, zc), Vector3.ZERO, Vector3(42.0, 2.8, 4.5))
-	# faixas da pista e chevrons de perigo
-	var faixas: Array = []
-	for x in [-10.0, 10.0]:
-		var z := z0 - 2.0
-		while z > z1:
-			faixas.append(Transform3D(Basis.from_scale(Vector3(0.35, 0.06, 3.0)), Vector3(x, DECK_Y + 0.02, z)))
-			z -= 7.0
-	for lado in [-1.0, 1.0]:
-		faixas.append(Transform3D(Basis.from_scale(Vector3(0.25, 0.06, comp)), Vector3(lado * (DECK_MEIA - 2.0), DECK_Y + 0.02, zc)))
-	multimesh(raiz, _cubo, _mat_faixa, faixas)
-	# postes de luz nas bordas
+	ModelosFerrum.instancia(raiz, "viaduto", Vector3(0, DECK_Y, zc), 0.0, Vector3.ONE, true)
+	# postes de luz sobre as cornijas, braço virado para a pista
 	var postes: Array = []
-	var bracos: Array = []
-	var lampadas: Array = []
 	for lado in [-1.0, 1.0]:
 		for k in 2:
 			var z := z0 - 12.5 - k * 25.0
-			postes.append(Transform3D(Basis.from_scale(Vector3(0.35, 8.0, 0.35)), Vector3(lado * (DECK_MEIA - 1.0), DECK_Y + 4.0, z)))
-			bracos.append(Transform3D(Basis.from_scale(Vector3(3.2, 0.3, 0.5)), Vector3(lado * (DECK_MEIA - 2.5), DECK_Y + 8.0, z)))
-			lampadas.append(Transform3D(Basis.from_scale(Vector3(1.2, 0.2, 0.6)), Vector3(lado * (DECK_MEIA - 3.8), DECK_Y + 7.8, z)))
-	multimesh(raiz, _cil, _mat_escuro, postes)
-	multimesh(raiz, _cubo, _mat_escuro, bracos)
-	multimesh(raiz, _cubo, _mat_lampada, lampadas)
+			var b := Basis(Vector3.UP, PI if lado < 0.0 else 0.0)
+			postes.append(Transform3D(b, Vector3(lado * 29.4, DECK_Y + 0.4, z)))
+	ModelosFerrum.multimesh(raiz, "poste", postes)
 	if Game.qualidade() >= 2 and indice % 2 == 0:
 		var luz := OmniLight3D.new()
 		luz.light_color = Color(1.0, 0.72, 0.42)
@@ -311,95 +277,119 @@ func _viaduto(raiz: Node3D, z0: float, z1: float, indice: int) -> void:
 		raiz.add_child(luz)
 
 
-## Cidade-fábrica à esquerda: prédios (MultiMesh com shader de janelas),
-## terraços, antenas com luz de aviso e chaminés soltando fumaça.
-func _cidade(raiz: Node3D, r: RandomNumberGenerator, z0: float, z1: float, indice: int, dens: float) -> void:
-	var quentes: Array = []
-	var cores_q: Array = []
-	var frios: Array = []
-	var cores_f: Array = []
-	var antenas: Array = []
-	var luzes: Array = []
-	var dutos: Array = []
-	var n := int(12 * dens) + 5
-	for i in n:
-		var w := r.randf_range(10.0, 24.0)
-		var prof := r.randf_range(10.0, 22.0)
-		var dist := 44.0 + pow(r.randf(), 1.4) * 230.0
-		var h := r.randf_range(16.0, 40.0) + (dist - 44.0) * r.randf_range(0.12, 0.42)
-		var px := -dist - w * 0.5
-		var pz := r.randf_range(z1 + prof * 0.5, z0 - prof * 0.5)
-		var tinta := Color(1.0, 1.0, 1.0).lerp(Color(1.0, 0.75, 0.6), r.randf() * 0.6).darkened(r.randf() * 0.3)
-		var t := Transform3D(Basis.from_scale(Vector3(w, h, prof)), Vector3(px, PISO + h * 0.5, pz))
-		var quente := r.randf() < 0.62
-		(quentes if quente else frios).append(t)
-		(cores_q if quente else cores_f).append(tinta)
-		var topo := PISO + h
-		# terraço / bloco superior recuado
-		if r.randf() < 0.45:
-			var h2 := h * r.randf_range(0.18, 0.45)
-			var t2 := Transform3D(Basis.from_scale(Vector3(w * 0.6, h2, prof * 0.6)), Vector3(px, topo + h2 * 0.5, pz))
-			(quentes if quente else frios).append(t2)
-			(cores_q if quente else cores_f).append(tinta)
-			topo += h2
-		# dutos e caixas d'água no telhado
-		if r.randf() < 0.5:
-			dutos.append(Transform3D(Basis.from_scale(Vector3(w * 0.3, 2.2, prof * 0.25)), Vector3(px + w * 0.2, PISO + h + 1.1, pz - prof * 0.2)))
-		# antena com luz de aviso
-		if r.randf() < 0.35:
-			var ha := r.randf_range(8.0, 22.0)
-			var ax := px + r.randf_range(-w * 0.25, w * 0.25)
-			antenas.append(Transform3D(Basis.from_scale(Vector3(0.45, ha, 0.45)), Vector3(ax, topo + ha * 0.5, pz)))
-			luzes.append(Transform3D(Basis.from_scale(Vector3.ONE * 1.0), Vector3(ax, topo + ha + 0.4, pz)))
-	# arranha-céus distantes (silhuetas na fuligem)
-	for i in 2:
-		var w := r.randf_range(24.0, 40.0)
-		var h := r.randf_range(120.0, 220.0)
-		var px := -r.randf_range(300.0, 440.0)
-		var pz := r.randf_range(z1, z0)
-		(frios if i == 0 else quentes).append(Transform3D(Basis.from_scale(Vector3(w, h, w)), Vector3(px, PISO + h * 0.5, pz)))
-		(cores_f if i == 0 else cores_q).append(Color(0.8, 0.8, 0.85))
-		antenas.append(Transform3D(Basis.from_scale(Vector3(0.8, 30.0, 0.8)), Vector3(px, PISO + h + 15.0, pz)))
-		luzes.append(Transform3D(Basis.from_scale(Vector3.ONE * 2.2), Vector3(px, PISO + h + 30.5, pz)))
-	if not quentes.is_empty():
-		multimesh(raiz, _cubo, _mat_predio, quentes, cores_q, true)
-	if not frios.is_empty():
-		multimesh(raiz, _cubo, _mat_predio_frio, frios, cores_f, true)
-	if not dutos.is_empty():
-		multimesh(raiz, _cubo, _mat_aco, dutos)
-	if not antenas.is_empty():
-		multimesh(raiz, _cil, _mat_escuro, antenas)
-		multimesh(raiz, Modelos.esfera(8), _mat_luz_vermelha, luzes)
-	# chaminé industrial com fumaça e boca incandescente
-	if indice % 3 == 0:
-		var cx := -r.randf_range(70.0, 150.0)
-		var cz := r.randf_range(z1, z0)
-		var ch := r.randf_range(60.0, 95.0)
-		var cr := r.randf_range(2.6, 4.0)
-		Modelos.parte(raiz, Modelos.cilindro(0.4, 16), _mat_concreto, Vector3(cx, PISO + ch * 0.5, cz), Vector3.ZERO, Vector3(cr * 2.0, ch, cr * 2.0))
-		for k in 3:
-			Modelos.parte(raiz, _cil, _mat_faixa if k % 2 == 0 else _mat_escuro, Vector3(cx, PISO + ch * (0.55 + k * 0.12), cz), Vector3.ZERO, Vector3(cr * 2.0 * (0.92 - k * 0.1), 2.0, cr * 2.0 * (0.92 - k * 0.1)))
-		Modelos.parte(raiz, _cil, _mat_brasa, Vector3(cx, PISO + ch + 0.1, cz), Vector3.ZERO, Vector3(cr * 0.75, 0.4, cr * 0.75))
-		if dens >= 0.6:
-			var fumaca := Efeitos.ambiente_particulas(Color(0.22, 0.19, 0.18, 0.55), 46, Vector3(2, 1, 2), 8.0, Vector3(1.4, 4.0, 0), false)
-			fumaca.position = Vector3(cx, PISO + ch + 3.0, cz)
-			fumaca.lifetime = 6.0
-			raiz.add_child(fumaca)
-	# faíscas de solda caindo de uma obra
-	if indice % 3 == 1 and dens >= 0.7:
-		var sx := -r.randf_range(42.0, 60.0)
-		var sy := r.randf_range(14.0, 30.0)
-		var sz := r.randf_range(z1, z0)
+## Cidade-fábrica à esquerda: fileiras de quarteirões. As duas primeiras usam
+## os prédios detalhados (trocados pelos simplificados ao longe); as do fundo
+## só os simplificados, maiores e mais altos (horizonte de arranha-céus).
+func _cidade(raiz: Node3D, r: RandomNumberGenerator, z0: float, z1: float, indice: int, dens: float,
+		reservas: Array) -> void:
+	var perto := {}    # Vector2i(fileira, variante) -> transforms (modelo detalhado)
+	var longe := {}    # variante -> transforms (só o simplificado)
+	var n_fileiras := 2 + clampi(int(round(2.4 * dens)), 1, 3)
+	# o fundo sorteia só 3 variantes por trecho (menos chamadas de desenho)
+	var fundo_tipos: Array = [0, 1, 2, 3, 4, 5]
+	for i in 3:
+		fundo_tipos.remove_at(r.randi() % fundo_tipos.size())
+	var frente_predios: Array = []
+	for f in n_fileiras:
+		var fil: Dictionary = FILEIRAS[f]
+		var tipos: Array = fil["tipos"] if bool(fil["hi"]) else fundo_tipos
+		var lista := _fileira(r, fil, tipos, z0, z1, reservas[f] if f < reservas.size() else [])
+		for par in lista:
+			var v: int = par[0]
+			var dest: Dictionary = perto if bool(fil["hi"]) else longe
+			var chave: Variant = Vector2i(f, v) if bool(fil["hi"]) else v
+			if not dest.has(chave):
+				dest[chave] = []
+			(dest[chave] as Array).append(par[1])
+			if f == 0:
+				frente_predios.append(par)
+	# arranha-céu distante (silhueta na fuligem)
+	var v_alto: int = 1 if indice % 2 == 0 else 4
+	var s_alto := r.randf_range(2.6, 3.6)
+	if not longe.has(v_alto):
+		longe[v_alto] = []
+	(longe[v_alto] as Array).append(Transform3D(Basis.from_scale(Vector3(s_alto, s_alto * r.randf_range(1.0, 1.3), s_alto)),
+			Vector3(-r.randf_range(320.0, 430.0), PISO, r.randf_range(z1, z0))))
+	# uma MultiMesh por fileira e variante: o alcance de visibilidade é medido
+	# até o centro da caixa do grupo, então fileiras separadas trocam no ponto certo
+	for chave in perto:
+		var fv: Vector2i = chave
+		var troca: float = FILEIRAS[fv.x]["troca"]
+		ModelosFerrum.multimesh(raiz, "predio_%d" % fv.y, perto[chave], false, 0.0, troca)
+		ModelosFerrum.multimesh(raiz, "predio_%d_lod" % fv.y, perto[chave], false, troca - 6.0, 0.0)
+	for v in longe:
+		ModelosFerrum.multimesh(raiz, "predio_%d_lod" % v, longe[v])
+	# faíscas de solda caindo da fachada de um prédio da frente
+	if indice % 3 == 1 and dens >= 0.7 and not frente_predios.is_empty():
+		var par: Array = frente_predios[r.randi() % frente_predios.size()]
+		var t: Transform3D = par[1]
+		var cx: AABB = _caixas[par[0]]
+		var s := t.basis.get_scale()
+		var pos := Vector3(t.origin.x + cx.end.x * s.x + 0.6, PISO + cx.size.y * s.y * r.randf_range(0.35, 0.7),
+				t.origin.z + r.randf_range(cx.position.z, cx.end.z) * s.z * 0.6)
 		var faiscas := Efeitos.ambiente_particulas(Color(1.0, 0.85, 0.45, 1.0), 60, Vector3(0.6, 0.4, 0.6), 0.09, Vector3(0, -14.0, 0))
-		faiscas.position = Vector3(sx, sy, sz)
+		faiscas.position = pos
 		faiscas.lifetime = 1.4
 		raiz.add_child(faiscas)
-		var arco := Modelos.parte(raiz, Modelos.esfera(8), Modelos.brilho(Color(0.7, 0.9, 1.0), 12.0), Vector3(sx, sy, sz), Vector3.ZERO, Vector3.ONE * 0.6)
-		var tw := arco.create_tween().set_loops()
-		tw.tween_callback(arco.set_visible.bind(false)).set_delay(0.08)
-		tw.tween_callback(arco.set_visible.bind(true)).set_delay(0.05)
-		tw.tween_callback(arco.set_visible.bind(false)).set_delay(0.12)
-		tw.tween_callback(arco.set_visible.bind(true)).set_delay(0.3)
+		ModelosFerrum.clarao(raiz, pos, 2.2, float(indice))
+
+
+## Preenche uma fileira de quarteirões ao longo de z (frente do prédio = +X,
+## virada para a pista). Devolve [[variante, Transform3D], ...].
+func _fileira(r: RandomNumberGenerator, fil: Dictionary, tipos: Array, z0: float, z1: float, reservas: Array) -> Array:
+	var out: Array = []
+	var esc: Array = fil["s"]
+	var hi := bool(fil["hi"])
+	var z := z0 - r.randf_range(0.5, 4.0)
+	var guarda := 0
+	while guarda < 12:
+		guarda += 1
+		var v: int = tipos[r.randi() % tipos.size()]
+		var cx: AABB = _caixas[v]
+		var s := r.randf_range(float(esc[0]), float(esc[1]))
+		var sy := s if hi else s * r.randf_range(1.0, 1.4)
+		var pz := z - cx.end.z * s
+		var z_fim := pz + cx.position.z * s
+		if z_fim < z1:
+			break
+		var bate := false
+		for res in reservas:
+			var rv: Vector2 = res
+			if z_fim < rv.y and z > rv.x:
+				z = rv.x - 1.0
+				bate = true
+				break
+		if bate:
+			continue
+		var px := -float(fil["x"]) - r.randf_range(0.0, 5.0) - cx.end.x * s
+		out.append([v, Transform3D(Basis.from_scale(Vector3(s, sy, s)), Vector3(px, PISO, pz))])
+		z = z_fim - r.randf_range(2.0, 7.0)
+	return out
+
+
+## Tanques esféricos (Horton) na primeira fileira, com escada para a pista.
+func _tanques(raiz: Node3D, r: RandomNumberGenerator, z0: float, z1: float, reservas: Array) -> void:
+	var ts: Array = []
+	var zs := [z0 - 13.0, z1 + 13.0]
+	for z in zs:
+		var s := r.randf_range(0.9, 1.08)
+		ts.append(Transform3D(Basis.from_scale(Vector3.ONE * s), Vector3(-44.0 - 13.5 * s, PISO, float(z))))
+		reservas.append(Vector2(float(z) - 12.0, float(z) + 12.0))
+	ModelosFerrum.multimesh(raiz, "tanque_esferico", ts)
+
+
+## Chaminé segmentada (80 m no modelo) na segunda fileira, soltando fumaça.
+func _chamine(raiz: Node3D, r: RandomNumberGenerator, z0: float, z1: float, reservas: Array, dens: float) -> void:
+	var s := r.randf_range(0.8, 1.15)
+	var cz := r.randf_range(z1 + 8.0, z0 - 8.0)
+	var cx := -r.randf_range(98.0, 108.0)
+	ModelosFerrum.com_lod(raiz, "chamine", Vector3(cx, PISO, cz), r.randf_range(0.0, 360.0), Vector3.ONE * s, TROCA_ESTRUTURA)
+	reservas.append(Vector2(cz - 9.0, cz + 9.0))
+	if dens >= 0.6:
+		var fumaca := Efeitos.ambiente_particulas(Color(0.22, 0.19, 0.18, 0.55), 46, Vector3(2, 1, 2), 8.0, Vector3(1.4, 4.0, 0), false)
+		fumaca.position = Vector3(cx, PISO + ModelosFerrum.CHAMINE_ALT * s + 3.0, cz)
+		fumaca.lifetime = 6.0
+		raiz.add_child(fumaca)
 
 
 ## Telão de propaganda do império (história contada pelo cenário).
@@ -408,141 +398,109 @@ func _telao(raiz: Node3D, z: float, indice: int) -> void:
 	piv.position = Vector3(-37.0, DECK_Y + 20.0, z)
 	piv.rotation_degrees = Vector3(0, 52, 0)
 	raiz.add_child(piv)
-	Modelos.parte(piv, _cubo, _mat_escuro, Vector3.ZERO, Vector3.ZERO, Vector3(28.0, 15.0, 0.8))
-	Modelos.parte(piv, _cubo, _mat_faixa, Vector3(0, -7.7, 0), Vector3.ZERO, Vector3(28.4, 0.4, 0.9))
-	Modelos.parte(piv, _cubo, _mat_faixa, Vector3(0, 7.7, 0), Vector3.ZERO, Vector3(28.4, 0.4, 0.9))
-	var alt_poste := piv.position.y - 7.5 - PISO
-	Modelos.parte(piv, _cubo, _mat_aco, Vector3(0, -7.5 - alt_poste * 0.5, -1.0), Vector3.ZERO, Vector3(2.0, alt_poste, 2.0))
-	# emblema: máscara de solda com coroa
-	Modelos.parte(piv, _cil, Modelos.brilho(Color(1.0, 0.45, 0.1), 2.5), Vector3(-9.5, 0, 0.45), Vector3(90, 0, 0), Vector3(8.0, 0.2, 8.0))
-	Modelos.parte(piv, _cubo, Modelos.brilho(Color(1.0, 0.08, 0.04), 6.0), Vector3(-9.5, 0.4, 0.6), Vector3.ZERO, Vector3(5.5, 1.3, 0.1))
-	for k in 3:
-		Modelos.parte(piv, Modelos.cone(4), Modelos.brilho(Color(1.0, 0.8, 0.25), 3.0), Vector3(-11.5 + k * 2.0, 4.4 + (0.5 if k == 1 else 0.0), 0.5), Vector3.ZERO, Vector3(0.9, 1.8, 0.2))
+	ModelosFerrum.instancia(piv, "telao", Vector3.ZERO, 0.0, Vector3.ONE, true)
+	ModelosFerrum.tela(piv, Vector3(4.5, 0.0, -0.08), Vector2(18.4, 14.4))
 	var txt := Label3D.new()
 	txt.text = PROPAGANDA[posmod(int(indice / 4.0), PROPAGANDA.size())]
 	txt.font_size = 64
-	txt.pixel_size = 0.036
+	txt.pixel_size = 0.034
 	txt.outline_size = 0
-	txt.modulate = Color(1.0, 0.62, 0.25)
-	txt.position = Vector3(4.0, 0, 0.5)
+	txt.modulate = Color(1.0, 0.66, 0.3)
+	txt.position = Vector3(4.5, 0, -0.04)
 	txt.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	txt.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	piv.add_child(txt)
-	Modelos.desligar_sombras(piv)
 
 
 ## Margem do lago: muro de contenção, torres de resfriamento, guindastes,
 ## caçambas derramando aço líquido e fábricas na outra margem.
 func _margem_lago(raiz: Node3D, r: RandomNumberGenerator, z0: float, z1: float, indice: int, dens: float) -> void:
 	var zc := (z0 + z1) * 0.5
-	Modelos.parte(raiz, _cubo, _mat_escuro, Vector3(DECK_MEIA + 3.5, (PISO + 1.5) * 0.5, zc), Vector3.ZERO, Vector3(3.0, 1.5 - PISO, z0 - z1 + 0.2))
-	Modelos.parte(raiz, _cubo, _mat_faixa, Vector3(DECK_MEIA + 3.5, 1.6, zc), Vector3.ZERO, Vector3(3.1, 0.25, z0 - z1 + 0.2))
+	ModelosFerrum.instancia(raiz, "muro_lago", Vector3(DECK_MEIA + 3.5, 1.5, zc))
 	match indice % 3:
 		1:
 			# torre de resfriamento soltando vapor
 			var tx := r.randf_range(95.0, 230.0)
 			var tz := r.randf_range(z1, z0)
-			var th := r.randf_range(55.0, 80.0)
-			var tr := r.randf_range(16.0, 22.0)
-			Modelos.parte(raiz, Modelos.cilindro(0.36, 28), _mat_torre_resfr, Vector3(tx, NIVEL_LAGO + th * 0.35, tz), Vector3.ZERO, Vector3(tr * 2.0, th * 0.7, tr * 2.0))
-			Modelos.parte(raiz, Modelos.cilindro(0.5, 28), _mat_torre_resfr, Vector3(tx, NIVEL_LAGO + th * 0.85, tz), Vector3(180, 0, 0), Vector3(tr * 0.72 * 2.0 * 0.62, th * 0.3, tr * 0.72 * 2.0 * 0.62))
-			Modelos.parte(raiz, _cil, _mat_brasa, Vector3(tx, NIVEL_LAGO + 0.6, tz), Vector3.ZERO, Vector3(tr * 2.05, 1.2, tr * 2.05))
+			var s := r.randf_range(0.82, 1.15)
+			ModelosFerrum.com_lod(raiz, "torre_resfr", Vector3(tx, NIVEL_LAGO, tz), r.randf_range(0.0, 360.0), Vector3.ONE * s, TROCA_ESTRUTURA)
 			if dens >= 0.6:
+				var tr := 15.0 * s
 				var vapor := Efeitos.ambiente_particulas(Color(0.75, 0.68, 0.62, 0.42), 40, Vector3(tr * 0.5, 2, tr * 0.5), 16.0, Vector3(2.0, 5.0, 0), false)
-				vapor.position = Vector3(tx, NIVEL_LAGO + th + 4.0, tz)
+				vapor.position = Vector3(tx, NIVEL_LAGO + ModelosFerrum.TORRE_RESFR_ALT * s + 4.0, tz)
 				vapor.lifetime = 7.0
 				raiz.add_child(vapor)
 		2:
 			_guindaste_fixo(raiz, r, r.randf_range(48.0, 80.0), r.randf_range(z1, z0))
 		_:
 			_cacamba(raiz, r, r.randf_range(55.0, 110.0), r.randf_range(z1 + 8.0, z0 - 8.0))
-	# fábricas na margem oposta
+	# fábricas na margem oposta (galpão de dente de serra e chaminés)
 	if indice % 2 == 0:
 		var fx := r.randf_range(300.0, 420.0)
 		var fz := r.randf_range(z1, z0)
-		var fw := r.randf_range(40.0, 70.0)
-		var fh := r.randf_range(30.0, 55.0)
-		Modelos.parte(raiz, _cubo, _mat_escuro, Vector3(fx, NIVEL_LAGO + fh * 0.5, fz), Vector3.ZERO, Vector3(fw, fh, fw * 0.8))
-		Modelos.parte(raiz, _cubo, _mat_brasa, Vector3(fx - fw * 0.5 - 0.1, NIVEL_LAGO + fh * 0.3, fz), Vector3.ZERO, Vector3(0.2, fh * 0.35, fw * 0.4))
-		for k in 3:
-			Modelos.parte(raiz, Modelos.cilindro(0.4, 10), _mat_concreto, Vector3(fx + (k - 1) * 12.0, NIVEL_LAGO + fh + 15.0, fz), Vector3.ZERO, Vector3(4.0, 30.0, 4.0))
+		var s := r.randf_range(2.0, 2.6)
+		var b := Basis(Vector3.UP, -PI * 0.5).scaled(Vector3.ONE * s)
+		ModelosFerrum.multimesh(raiz, "predio_2_lod", [Transform3D(b, Vector3(fx, NIVEL_LAGO, fz))])
+		var cham: Array = []
+		for k in 2:
+			var sc := r.randf_range(0.42, 0.55)
+			cham.append(Transform3D(Basis.from_scale(Vector3.ONE * sc), Vector3(fx + 34.0 + k * 14.0, NIVEL_LAGO, fz + (k - 0.5) * 22.0)))
+		ModelosFerrum.multimesh(raiz, "chamine_lod", cham)
 
 
-## Guindaste fixo de doca (decoração alta, fora da faixa de voo).
+## Guindaste de doca (decoração alta, fora da faixa de voo): mastro treliçado,
+## parte giratória com lança e carga pendurada acima da nave.
 func _guindaste_fixo(raiz: Node3D, r: RandomNumberGenerator, x: float, z: float) -> void:
-	var topo := altura_trilho + limite_y_max + 20.0
 	var g := Node3D.new()
 	g.position = Vector3(x, NIVEL_LAGO, z)
 	raiz.add_child(g)
-	Modelos.parte(g, _cubo, _mat_amarelo, Vector3(0, topo * 0.5, 0), Vector3.ZERO, Vector3(2.4, topo, 2.4))
-	for k in int(topo / 5.0):
-		Modelos.parte(g, _cubo, _mat_escuro, Vector3(0, 2.5 + k * 5.0, 0), Vector3(0, 0, 45 if k % 2 == 0 else -45), Vector3(0.25, 3.3, 2.5))
-	var giro := Modelos.pivo(g, Vector3(0, topo, 0))
+	ModelosFerrum.instancia(g, "guindaste_torre", Vector3.ZERO)
+	var giro := Node3D.new()
+	giro.position = Vector3(0, ModelosFerrum.GUINDASTE_TOPO, 0)
 	giro.rotation.y = r.randf_range(-0.6, 0.6)
-	Modelos.parte(giro, _cubo, _mat_amarelo, Vector3(-22.0, 0, 0), Vector3.ZERO, Vector3(56.0, 1.8, 1.8))
-	Modelos.parte(giro, _cubo, _mat_escuro, Vector3(8.0, -0.6, 0), Vector3.ZERO, Vector3(7.0, 3.5, 3.0))
-	Modelos.parte(giro, _cubo, _mat_escuro, Vector3(0, 2.0, 0), Vector3.ZERO, Vector3(3.5, 3.0, 3.0))
-	Modelos.parte(giro, Modelos.esfera(8), _mat_luz_vermelha, Vector3(-49.5, 1.2, 0), Vector3.ZERO, Vector3.ONE * 0.8)
-	# cabo + carga pendurada (acima da nave)
-	var cabo_x := -r.randf_range(25.0, 45.0)
-	Modelos.parte(giro, _cil, _mat_escuro, Vector3(cabo_x, -6.0, 0), Vector3.ZERO, Vector3(0.15, 12.0, 0.15))
-	Modelos.parte(giro, _cubo, _mat_cano, Vector3(cabo_x, -13.5, 0), Vector3.ZERO, Vector3(3.5, 3.0, 7.0))
-	var tw := giro.create_tween().set_loops()
+	g.add_child(giro)
+	ModelosFerrum.instancia(giro, "guindaste_giro", Vector3.ZERO)
+	ModelosFerrum.instancia(giro, "guindaste_carga", Vector3(-r.randf_range(25.0, 45.0), 0.8, 0))
+	# giro lento no passo da física (interpolação de física ligada no projeto)
+	var tw := giro.create_tween().set_loops().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
 	var a0 := giro.rotation.y
 	tw.tween_property(giro, "rotation:y", a0 + 0.5, 6.0).set_trans(Tween.TRANS_SINE)
 	tw.tween_property(giro, "rotation:y", a0 - 0.3, 6.0).set_trans(Tween.TRANS_SINE)
-	Modelos.desligar_sombras(g)
 
 
-## Caçamba suspensa despejando aço líquido no lago.
+## Caçamba de aço líquido no pórtico, inclinada nos munhões, despejando no lago.
 func _cacamba(raiz: Node3D, r: RandomNumberGenerator, x: float, z: float) -> void:
-	var y := altura_trilho + r.randf_range(4.0, 14.0)
+	var y := altura_trilho + 9.0
 	var c := Node3D.new()
 	c.position = Vector3(x, y, z)
 	raiz.add_child(c)
-	# pórtico
-	for lado in [-1.0, 1.0]:
-		Modelos.parte(c, _cubo, _mat_aco, Vector3(0, (NIVEL_LAGO - y + 7.8) * 0.5, lado * 12.0), Vector3.ZERO, Vector3(2.0, y - NIVEL_LAGO + 7.8, 2.0))
-	Modelos.parte(c, _cubo, _mat_amarelo, Vector3(0, 7.0, 0), Vector3.ZERO, Vector3(2.4, 1.6, 26.0))
-	Modelos.parte(c, _cil, _mat_escuro, Vector3(0, 3.5, 0), Vector3.ZERO, Vector3(0.2, 7.0, 0.2))
-	# caçamba inclinada
-	var balde := Modelos.pivo(c)
-	balde.rotation_degrees = Vector3(0, 0, -28)
-	Modelos.parte(balde, Modelos.cilindro(0.62, 18), _mat_escuro, Vector3.ZERO, Vector3.ZERO, Vector3(7.0, 6.0, 7.0))
-	Modelos.parte(balde, _cil, _mat_aco_liquido, Vector3(0, 2.9, 0), Vector3.ZERO, Vector3(4.0, 0.3, 4.0))
-	# jorro de aço líquido até o lago
-	var bico := Vector3(-3.6, 1.4, 0)
+	ModelosFerrum.instancia(c, "cacamba_portico", Vector3.ZERO)
+	var balde := Node3D.new()
+	balde.rotation.z = deg_to_rad(r.randf_range(25.0, 31.0))
+	c.add_child(balde)
+	ModelosFerrum.instancia(balde, "cacamba", Vector3.ZERO)
+	# jorro do bico até o lago
+	var bico := balde.transform * ModelosFerrum.CACAMBA_BICO + Vector3(-0.35, 0.0, 0.0)
 	var queda := bico.y + y - NIVEL_LAGO
-	Modelos.parte(c, _cil, _mat_aco_liquido, Vector3(bico.x - 0.5, bico.y - queda * 0.5, 0), Vector3.ZERO, Vector3(1.1, queda, 1.1))
-	Modelos.parte(c, Modelos.esfera(12), _mat_aco_liquido, Vector3(bico.x - 0.5, NIVEL_LAGO - y + 0.3, 0), Vector3.ZERO, Vector3(5.0, 1.4, 5.0))
+	ModelosFerrum.instancia(c, "jorro", bico, 0.0, Vector3(1.15, queda, 1.15))
+	ModelosFerrum.instancia(c, "respingo", Vector3(bico.x, NIVEL_LAGO - y, 0.0))
 	var respingos := Efeitos.ambiente_particulas(Color(1.0, 0.65, 0.2, 1.0), 50, Vector3(2.0, 0.5, 2.0), 0.18, Vector3(0, -9.0, 0))
-	respingos.position = Vector3(x + bico.x - 0.5, NIVEL_LAGO + 1.5, z)
+	respingos.position = Vector3(x + bico.x, NIVEL_LAGO + 1.5, z)
 	respingos.lifetime = 1.2
 	raiz.add_child(respingos)
-	Modelos.desligar_sombras(c)
 
 
-## Reta final: fornalhas da Grande Forja e arcos com o brasão imperial.
-func _grande_forja(raiz: Node3D, z: float, indice: int) -> void:
-	var f := Node3D.new()
-	f.position = Vector3(-52.0, PISO, z)
-	raiz.add_child(f)
-	Modelos.parte(f, _cubo, _mat_escuro, Vector3(-8.0, 40.0, 0), Vector3.ZERO, Vector3(22.0, 80.0, 46.0))
-	Modelos.parte(f, _cubo, _mat_brasa, Vector3(2.95, 16.0, 0), Vector3.ZERO, Vector3(0.3, 18.0, 22.0))
-	Modelos.parte(f, _cubo, _mat_aco_liquido, Vector3(3.0, 9.0, 0), Vector3.ZERO, Vector3(0.3, 3.0, 26.0))
-	for k in 4:
-		Modelos.parte(f, Modelos.cilindro(0.38, 12), _mat_concreto, Vector3(-12.0 + k * 3.0, 90.0, -15.0 + k * 10.0), Vector3.ZERO, Vector3(5.0, 22.0, 5.0))
-		Modelos.parte(f, _cil, _mat_brasa, Vector3(-12.0 + k * 3.0, 101.2, -15.0 + k * 10.0), Vector3.ZERO, Vector3(2.0, 0.4, 2.0))
-	if indice % 2 == 0:
-		# arco imperial sobre o viaduto
-		var topo := altura_trilho + limite_y_max + 14.0
-		for lado in [-1.0, 1.0]:
-			Modelos.parte(raiz, _cubo, _mat_aco, Vector3(lado * (DECK_MEIA + 6.0), (PISO + topo) * 0.5, z), Vector3.ZERO, Vector3(5.0, topo - PISO, 5.0))
-			Modelos.parte(raiz, _cubo, _mat_faixa, Vector3(lado * (DECK_MEIA + 3.4), (DECK_Y + topo) * 0.5, z), Vector3.ZERO, Vector3(0.3, topo - DECK_Y, 3.0))
-		Modelos.parte(raiz, _cubo, _mat_aco, Vector3(0, topo + 2.5, z), Vector3.ZERO, Vector3((DECK_MEIA + 8.5) * 2.0, 5.0, 5.0))
-		Modelos.parte(raiz, _cubo, _mat_brasa, Vector3(0, topo + 2.5, z + 2.55), Vector3.ZERO, Vector3((DECK_MEIA + 6.0) * 2.0, 0.6, 0.1))
-		Modelos.parte(raiz, _cil, Modelos.brilho(Color(1.0, 0.45, 0.1), 3.0), Vector3(0, topo + 7.5, z), Vector3(90, 0, 0), Vector3(9.0, 0.8, 9.0))
-		Modelos.parte(raiz, _cubo, Modelos.brilho(Color(1.0, 0.08, 0.04), 6.0), Vector3(0, topo + 7.8, z + 0.5), Vector3.ZERO, Vector3(6.0, 1.4, 0.2))
-	Modelos.desligar_sombras(f)
+## Reta final: o alto-forno da Grande Forja (casa de corrida com a calha
+## incandescente virada para a pista).
+func _alto_forno(raiz: Node3D, z: float) -> void:
+	ModelosFerrum.instancia(raiz, "alto_forno", Vector3(-60.0, PISO, z))
+	if Game.qualidade() >= 2:
+		var luz := OmniLight3D.new()
+		luz.light_color = Color(1.0, 0.45, 0.12)
+		luz.light_energy = 2.5
+		luz.omni_range = 36.0
+		luz.position = Vector3(-38.0, PISO + 5.0, z - 1.0)
+		raiz.add_child(luz)
 
 
 # -----------------------------------------------------------------------------
@@ -562,13 +520,13 @@ func _tubulacao(raiz: Node3D, r: RandomNumberGenerator, z: float) -> void:
 		var y := altura_trilho + float(dy)
 		var raio := r.randf_range(1.5, 2.1)
 		var vis := Node3D.new()
-		Modelos.parte(vis, _cil, _mat_cano, Vector3.ZERO, Vector3(0, 0, 90), Vector3(raio * 2.0, 130.0, raio * 2.0))
-		for k in 6:
-			Modelos.parte(vis, _cil, _mat_escuro, Vector3(-50.0 + k * 20.0, 0, 0), Vector3(0, 0, 90), Vector3(raio * 2.35, 0.9, raio * 2.35))
-		Modelos.parte(vis, Modelos.esfera(8), _mat_luz_vermelha, Vector3(r.randf_range(-12.0, 12.0), raio + 0.3, 0), Vector3.ZERO, Vector3.ONE * 0.6)
-		var h := y - DECK_Y
+		# tubo de raio 1 no modelo: escala Y/Z = raio (flanges, cintas e selas juntas)
+		ModelosFerrum.instancia(vis, "tubo_obst", Vector3.ZERO, 0.0, Vector3(1.0, raio, raio), true)
+		var topo_perna := -1.17 * raio
+		var h := y + topo_perna - DECK_Y
 		for sx in [-24.0, 24.0]:
-			Modelos.parte(vis, _cubo, _mat_escuro, Vector3(sx, -h * 0.5, 0), Vector3.ZERO, Vector3(1.3, h, 1.3))
+			ModelosFerrum.instancia(vis, "tubo_perna", Vector3(sx, topo_perna, 0), 0.0, Vector3(1.0, h, 1.0), true)
+			ModelosFerrum.instancia(vis, "tubo_base", Vector3(sx, DECK_Y - y, 0))
 		criar_obstaculo(Vector3(0, y, z), vis, [Obstaculo.caixa(Vector3(130.0, raio * 1.8, raio * 1.8))], raiz)
 
 
@@ -576,19 +534,11 @@ func _tubulacao(raiz: Node3D, r: RandomNumberGenerator, z: float) -> void:
 func _guindaste_giratorio(raiz: Node3D, r: RandomNumberGenerator, z: float) -> void:
 	var y := altura_trilho + r.randf_range(-2.5, 3.5)
 	var mx := DECK_MEIA + 9.0
-	var topo_mastro := y + 7.0
-	Modelos.parte(raiz, _cubo, _mat_amarelo, Vector3(mx, (NIVEL_LAGO + topo_mastro) * 0.5, z), Vector3.ZERO, Vector3(2.4, topo_mastro - NIVEL_LAGO, 2.4))
-	for k in int((topo_mastro - NIVEL_LAGO) / 5.0):
-		Modelos.parte(raiz, _cubo, _mat_escuro, Vector3(mx, NIVEL_LAGO + 2.5 + k * 5.0, z), Vector3(0, 0, 45 if k % 2 == 0 else -45), Vector3(0.25, 3.3, 2.5))
+	var alt := y - 1.0 - NIVEL_LAGO
+	ModelosFerrum.instancia(raiz, "grua_mastro", Vector3(mx, NIVEL_LAGO, z), 0.0, Vector3(1.0, alt / ModelosFerrum.GRUA_ALT, 1.0))
 	var comp := 64.0
 	var vis := Node3D.new()
-	Modelos.parte(vis, _cubo, _mat_amarelo, Vector3(-comp * 0.5, 0, 0), Vector3.ZERO, Vector3(comp, 1.6, 1.6))
-	for k in 13:
-		Modelos.parte(vis, _cubo, _mat_escuro, Vector3(-2.5 - k * 4.8, 0, 0), Vector3(0, 0, 45 if k % 2 == 0 else -45), Vector3(0.22, 2.1, 1.7))
-	Modelos.parte(vis, _cubo, _mat_escuro, Vector3(6.0, 0, 0), Vector3.ZERO, Vector3(8.0, 3.2, 3.2))
-	Modelos.parte(vis, _cubo, _mat_amarelo, Vector3(0, 1.6, 0), Vector3.ZERO, Vector3(3.0, 2.4, 3.0))
-	Modelos.parte(vis, Modelos.esfera(8), _mat_luz_vermelha, Vector3(-comp + 0.5, 1.1, 0), Vector3.ZERO, Vector3.ONE * 0.7)
-	Modelos.desligar_sombras(vis)
+	ModelosFerrum.instancia(vis, "grua_lanca", Vector3.ZERO, 0.0, Vector3.ONE, true)
 	var o := criar_obstaculo(Vector3(mx, y, z), vis, [Obstaculo.caixa(Vector3(comp, 1.8, 1.8), Vector3(-comp * 0.5, 0, 0))], raiz)
 	o.rotation.y = r.randf_range(0.0, TAU)
 	o.rotacao = Vector3(0, r.randf_range(0.38, 0.6) * (-1.0 if r.randf() < 0.5 else 1.0), 0)
@@ -597,30 +547,23 @@ func _guindaste_giratorio(raiz: Node3D, r: RandomNumberGenerator, z: float) -> v
 ## Portão de solda: feixes de energia com uma fresta. Atire no gerador
 ## (em cima, no centro) para desligar todos os feixes.
 func _portao_solda(raiz: Node3D, r: RandomNumberGenerator, z: float) -> void:
-	var topo := altura_trilho + limite_y_max + 6.0
-	for lado in [-1.0, 1.0]:
-		Modelos.parte(raiz, _cubo, _mat_aco, Vector3(lado * 19.0, (DECK_Y + topo) * 0.5, z), Vector3.ZERO, Vector3(2.6, topo - DECK_Y, 2.6))
-		Modelos.parte(raiz, _cubo, _mat_faixa, Vector3(lado * 17.6, (DECK_Y + topo) * 0.5, z), Vector3.ZERO, Vector3(0.2, topo - DECK_Y, 2.0))
-	Modelos.parte(raiz, _cubo, _mat_aco, Vector3(0, topo + 1.0, z), Vector3.ZERO, Vector3(41.0, 2.0, 2.6))
-	# feixes: 5 posições, uma fresta de duas posições
-	var slots := [-6.0, -3.0, 0.0, 3.0, 6.0]
+	# o modelo do portão foi feito para o topo em altura_trilho + limite_y_max + 6
+	var esc_y := (altura_trilho + limite_y_max + 6.0 - DECK_Y) / 26.0
+	ModelosFerrum.instancia(raiz, "portao", Vector3(0, DECK_Y, z), 0.0, Vector3(1.0, esc_y, 1.0), true)
+	# feixes: 5 fendas, uma fresta de duas posições
 	var fresta := r.randi_range(0, 3)
 	var vis := Node3D.new()
 	var formas: Array = []
-	for i in slots.size():
+	for i in ModelosFerrum.PORTAO_FENDAS.size():
 		if i == fresta or i == fresta + 1:
 			continue
-		var dy := float(slots[i])
-		Modelos.parte(vis, _cil, _mat_feixe, Vector3(0, dy, 0), Vector3(0, 0, 90), Vector3(0.5, 36.0, 0.5))
-		Modelos.parte(vis, _cil, Modelos.brilho(Color(0.4, 0.75, 1.0), 2.0, true), Vector3(0, dy, 0), Vector3(0, 0, 90), Vector3(1.4, 36.0, 1.4))
+		var dy := float(ModelosFerrum.PORTAO_FENDAS[i]) * esc_y + DECK_Y - altura_trilho
+		ModelosFerrum.feixe(vis, Vector3(0, dy, 0), 36.0)
 		formas.append(Obstaculo.caixa(Vector3(36.0, 1.0, 1.0), Vector3(0, dy, 0)))
-	Modelos.desligar_sombras(vis)
 	var feixes := criar_obstaculo(Vector3(0, altura_trilho, z), vis, formas, raiz, -1.0, 18.0)
 	# gerador (destrutível)
 	var g := Node3D.new()
-	Modelos.parte(g, _cubo, _mat_escuro, Vector3.ZERO, Vector3.ZERO, Vector3(4.0, 2.4, 2.4))
-	Modelos.parte(g, Modelos.esfera(14), _mat_feixe, Vector3(0, 0, 1.1), Vector3.ZERO, Vector3(1.6, 1.6, 0.8))
-	Modelos.parte(g, _cil, _mat_escuro, Vector3(0, (topo - altura_trilho - 8.6) * 0.5 + 1.2, 0), Vector3.ZERO, Vector3(0.5, topo - altura_trilho - 8.6, 0.5))
+	ModelosFerrum.instancia(g, "gerador", Vector3.ZERO)
 	var ger := criar_obstaculo(Vector3(0, altura_trilho + 8.6, z + 1.0), g, [Obstaculo.caixa(Vector3(4.0, 2.4, 2.6))], raiz, 6.0, 15.0)
 	ger.pontos = 250
 	ger.ao_destruir = _desligar_portao.bind(feixes)
@@ -635,23 +578,30 @@ func _desligar_portao(pos: Vector3, feixes: Obstaculo) -> void:
 	hud.aviso_curto("PORTÃO DESLIGADO", UI.COR_SUCESSO)
 
 
-## Contêineres pendurados em cabos (destrutíveis).
+## Contêineres pendurados no pórtico (destrutíveis).
 func _containers(raiz: Node3D, r: RandomNumberGenerator, z: float) -> void:
 	var topo := altura_trilho + limite_y_max + 14.0
-	Modelos.parte(raiz, _cubo, _mat_amarelo, Vector3(0, topo, z), Vector3.ZERO, Vector3(70.0, 1.8, 2.2))
-	for lado in [-1.0, 1.0]:
-		Modelos.parte(raiz, _cubo, _mat_aco, Vector3(lado * 34.0, (DECK_Y + topo) * 0.5, z), Vector3.ZERO, Vector3(1.8, topo - DECK_Y, 1.8))
+	ModelosFerrum.instancia(raiz, "viga_containers", Vector3(0, topo, z), 0.0, Vector3(1.0, (topo - DECK_Y) / 34.0, 1.0), true)
 	for i in r.randi_range(2, 4):
 		var x := r.randf_range(-13.0, 13.0)
 		var y := altura_trilho + r.randf_range(-3.0, 5.0)
+		var zc := z + r.randf_range(-10.0, 10.0)
 		var cor: Color = CORES_CONTAINER[r.randi() % CORES_CONTAINER.size()]
 		var vis := Node3D.new()
-		var m := Modelos.mat(cor, 0.6, 0.5)
-		Modelos.parte(vis, _cubo, m, Vector3.ZERO, Vector3.ZERO, Vector3(3.2, 3.0, 6.5))
-		for k in 5:
-			Modelos.parte(vis, _cubo, _mat_escuro, Vector3(0, 0, -2.6 + k * 1.3), Vector3.ZERO, Vector3(3.3, 3.1, 0.15))
-		Modelos.parte(vis, _cil, _mat_escuro, Vector3(0, (topo - y) * 0.5, 0), Vector3.ZERO, Vector3(0.18, topo - y, 0.18))
-		var o := criar_obstaculo(Vector3(x, y, z + r.randf_range(-10.0, 10.0)), vis, [Obstaculo.caixa(Vector3(3.2, 3.0, 6.5))], raiz, 3.0, 16.0)
+		var cont := ModelosFerrum.instancia(vis, "container", Vector3.ZERO, 0.0, Vector3.ONE, true)
+		cont.set_instance_shader_parameter("tinta_inst", cor)
+		ModelosFerrum.instancia(vis, "spreader", Vector3(0, 1.5, 0))
+		# cabo do anel do balancim até a viga (inclinado se o contêiner está fora do plano da viga)
+		var a := Vector3(0, 3.3, 0)
+		var b := Vector3(0, topo - 0.92 - y, z - zc)
+		var eixo := b - a
+		var bas := Basis(Vector3.RIGHT, eixo, Vector3.RIGHT.cross(eixo.normalized()))
+		var cabo := MeshInstance3D.new()
+		cabo.mesh = ModelosFerrum.malha("cabo")
+		cabo.transform = Transform3D(bas, a)
+		cabo.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		vis.add_child(cabo)
+		var o := criar_obstaculo(Vector3(x, y, zc), vis, [Obstaculo.caixa(Vector3(3.2, 3.0, 6.5))], raiz, 3.0, 16.0)
 		o.pontos = 60
 
 
@@ -659,13 +609,5 @@ func _containers(raiz: Node3D, r: RandomNumberGenerator, z: float) -> void:
 func _pilone(raiz: Node3D, r: RandomNumberGenerator, x: float, z: float) -> void:
 	var alt := altura_trilho + limite_y_max + r.randf_range(10.0, 20.0) - DECK_Y
 	var vis := Node3D.new()
-	for lado in [-1.0, 1.0]:
-		for frente in [-1.0, 1.0]:
-			Modelos.parte(vis, _cubo, _mat_aco, Vector3(lado * 1.0, alt * 0.5, frente * 1.0), Vector3.ZERO, Vector3(0.35, alt, 0.35))
-	for k in int(alt / 3.0):
-		Modelos.parte(vis, _cubo, _mat_escuro, Vector3(0, 1.5 + k * 3.0, 1.0), Vector3(0, 0, 45 if k % 2 == 0 else -45), Vector3(0.2, 2.8, 0.2))
-		Modelos.parte(vis, _cubo, _mat_escuro, Vector3(0, 1.5 + k * 3.0, -1.0), Vector3(0, 0, -45 if k % 2 == 0 else 45), Vector3(0.2, 2.8, 0.2))
-	Modelos.parte(vis, _cubo, _mat_faixa, Vector3(0, 1.0, 0), Vector3.ZERO, Vector3(2.6, 2.0, 2.6))
-	Modelos.parte(vis, Modelos.esfera(8), _mat_luz_vermelha, Vector3(0, alt + 0.5, 0), Vector3.ZERO, Vector3.ONE * 0.7)
-	Modelos.desligar_sombras(vis)
+	ModelosFerrum.instancia(vis, "pilone", Vector3.ZERO, 0.0, Vector3(1.0, alt / ModelosFerrum.PILONE_ALT, 1.0), true)
 	criar_obstaculo(Vector3(x, DECK_Y, z), vis, [Obstaculo.caixa(Vector3(2.4, alt, 2.4), Vector3(0, alt * 0.5, 0))], raiz)

@@ -19,6 +19,8 @@ var host: Node = null
 var cena_atual: Node = null
 var sfx: Sfx = null
 var musica: Musica = null
+## Vozes das transmissões e cinemáticas (scripts/voz.gd).
+var voz: Voz = null
 var progresso: Dictionary = {}
 ## Jogos salvos do Modo História: id -> progresso (nome do piloto, fases, onde parou).
 var slots: Dictionary = {}
@@ -81,6 +83,10 @@ func _ready() -> void:
 	musica = Musica.new()
 	musica.name = "Musica"
 	add_child(musica)
+	Voz.criar_barramento()
+	voz = Voz.new()
+	voz.name = "Voz"
+	add_child(voz)
 	_criar_fade()
 	if args.has("perf"):
 		# mede o tempo dos scripts: do sinal de início do quadro até o Game,
@@ -779,14 +785,23 @@ func nome_ala() -> String:
 	return str(PILOTOS[ala()]["ala_nome"])
 
 
+## Texto cru de cada texto exibido por txt(): a Voz fala o cru (sem o nome digitado).
+var txt_cru: Dictionary = {}
+
+
 ## Texto da história:
 ##   {NOME} -> nome digitado pelo jogador      {ALA} -> nome do ala
 ##   {masc|fem} -> forma do gênero do protagonista
 ##   [masc|fem] -> forma do gênero do ala
 func txt(s: String) -> String:
+	var cru := s
 	s = s.replace("{NOME}", nome_piloto()).replace("{ALA}", nome_ala())
 	s = _genero(s, "\\{([^{}|]*)\\|([^{}|]*)\\}", piloto() == "mulher")
-	return _genero(s, "\\[([^\\[\\]|]*)\\|([^\\[\\]|]*)\\]", ala() == "mulher")
+	s = _genero(s, "\\[([^\\[\\]|]*)\\|([^\\[\\]|]*)\\]", ala() == "mulher")
+	if txt_cru.size() > 600:
+		txt_cru.clear()
+	txt_cru[s] = cru
+	return s
 
 
 func _genero(s: String, padrao: String, fem: bool) -> String:
@@ -1442,6 +1457,7 @@ func _configurar_controles() -> void:
 	_acao("piloto_auto", [KEY_R], [JOY_BUTTON_RIGHT_STICK])
 	_acao("pausar", [KEY_ESCAPE, KEY_P], [JOY_BUTTON_START])
 	_acao("camera", [KEY_V], [JOY_BUTTON_BACK])
+	_acao("nomes", [KEY_N], [JOY_BUTTON_LEFT_STICK])
 	# ficha do fliperama (modo crédito): tecla 5 / Insert, ou botão extra do gabinete
 	_acao("ficha", [KEY_5, KEY_INSERT], [JOY_BUTTON_MISC1, JOY_BUTTON_GUIDE])
 	# menus: garante analógico + d-pad + A/B do controle (gabinete só com joystick)

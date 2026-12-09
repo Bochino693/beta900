@@ -13,7 +13,8 @@ const VEL_TURBO := 640.0
 const ACEL := 240.0
 const RAIO_SOL := 700.0
 const DIST_PORTAL := 170.0
-const OLHOS := Vector3(0, 0.5, -0.75)
+## olhos do piloto: vêm do perfil de cabine da nave (Cabine.PERFIS)
+var olhos_cabine: Vector3 = Cabine.olhos()
 
 var local_inicial := "neridia"
 
@@ -61,6 +62,8 @@ var _mat_vinheta: ShaderMaterial
 var _transmissao: PanelContainer
 var _lbl_transmissao: Label
 var _transmissao_t := 0.0
+var _transmissao_voz := 0.0  # duração da fala da transmissão (0 = sem voz)
+var _transmissao_ini := 0    # caracteres do título
 var _retrato: Retrato
 
 
@@ -155,7 +158,7 @@ func _criar_sistema() -> void:
 	corona.material_override = Shaders.material("corona", {"energia": 2.2})
 	corona.scale = Vector3.ONE * RAIO_SOL * 9.0
 	add_child(corona)
-	_rotulo(Vector3(0, RAIO_SOL * 1.4, 0), "ÁRTEMIS\nestrela", Color(1.0, 0.8, 0.4), "ÁRTEMIS", 6000.0)
+	_rotulo("artemis", Vector3.ZERO, RAIO_SOL * 1.2, "ÁRTEMIS", "estrela", Color(1.0, 0.8, 0.4), "ÁRTEMIS", 6000.0)
 	# planetas
 	for id in GameData.PLANETAS:
 		var d: Dictionary = GameData.PLANETAS[id]
@@ -169,7 +172,7 @@ func _criar_sistema() -> void:
 		_planetas[id] = p
 		p.definir_sol(-p.position.normalized())
 		var status := _status_planeta(id)
-		_rotulo(p.position + Vector3(0, p.raio * 1.35, 0), "%s\n%s\n%s" % [str(d["nome"]).to_upper(), d["titulo"], status[0]], status[1], str(d["nome"]).to_upper(), 5200.0)
+		_rotulo(id, p.position, p.raio * 1.08, str(d["nome"]).to_upper(), "%s\n%s" % [d["titulo"], status[0]], status[1], str(d["nome"]).to_upper(), 5200.0)
 	# portais das rotas + trilhas de balizas
 	for id in GameData.ROTAS:
 		_criar_portal(id)
@@ -182,7 +185,7 @@ func _criar_sistema() -> void:
 		b.position = par[0]
 		add_child(b)
 		_buracos.append(b)
-		_rotulo(b.position + Vector3(0, float(par[1]) * 4.0, 0), "BURACO NEGRO\nperigo", Color(0.8, 0.5, 1.0), "", 3800.0)
+		_rotulo("", b.position, float(par[1]) * 3.0, "BURACO NEGRO", "perigo", Color(0.8, 0.5, 1.0), "", 3800.0)
 	_criar_galaxia_x()
 	# cinturão de asteroides entre as órbitas
 	var grupos := {}
@@ -263,9 +266,9 @@ func _criar_galaxia_x() -> void:
 	gal.look_at(Vector3.ZERO, Vector3.UP)
 	gal.rotate_object_local(Vector3.UP, PI)
 	if revelada:
-		_rotulo(gal.position + Vector3(0, 3200, 0), "GALÁXIA X\no trono dos Imperadores Supremos", Color(0.85, 0.6, 1.0), "GALÁXIA X", 60000.0)
+		_rotulo("galaxia_x", gal.position, 2600.0, "GALÁXIA X", "o trono dos Imperadores Supremos", Color(0.85, 0.6, 1.0), "GALÁXIA X", 60000.0)
 	else:
-		_rotulo(gal.position + Vector3(0, 3200, 0), "SINAL DESCONHECIDO\ngaláxia sem registro", UI.COR_APAGADA, "???", 60000.0)
+		_rotulo("galaxia_x", gal.position, 2600.0, "SINAL DESCONHECIDO", "galáxia sem registro", UI.COR_APAGADA, "???", 60000.0)
 	# o portal antigo além de Cristalis: adormecido até o Arquiteto cair
 	var c: Dictionary = GameData.PLANETAS["cristalis"]
 	var dir := (gal.position - Vector3(c["pos"])).normalized()
@@ -297,7 +300,8 @@ func _criar_galaxia_x() -> void:
 				cor_t = UI.COR_SUCESSO
 			else:
 				cor_t = UI.COR_DESTAQUE
-		_rotulo(pos + Vector3(0, 320, 0), t, cor_t, "PORTAL", 3000.0)
+		var linhas_t := t.split("\n", true, 1)
+		_rotulo("rota_portal", pos, 280.0, linhas_t[0], linhas_t[1] if linhas_t.size() > 1 else "", cor_t, "PORTAL", 3000.0)
 	_portais["rota_portal"] = pos
 	if aberto or Game.arcade_ativo:
 		mf.set_shader_parameter("abertura", 1.0)
@@ -345,7 +349,7 @@ func _criar_farol_zenite(portal: Vector3, dir: Vector3, revelada: bool) -> void:
 	farol.look_at(portal, Vector3.UP)
 	if revelada:
 		var st := _status_planeta("zenite")
-		_rotulo(pos + Vector3(0, float(z["raio"]) * 2.6, 0) + dir * 40.0, "%s\n%s\n%s" % [str(z["nome"]).to_upper(), z["titulo"], st[0]], st[1], str(z["nome"]).to_upper(), 3000.0)
+		_rotulo("zenite", pos + dir * 40.0, float(z["raio"]) * 2.0, str(z["nome"]).to_upper(), "%s\n%s" % [z["titulo"], st[0]], st[1], str(z["nome"]).to_upper(), 3000.0)
 
 
 ## 12500 -> "12.500"
@@ -426,7 +430,7 @@ func _criar_portal(id: String) -> void:
 	disco.scale = Vector3.ONE * 142.0
 	portal.add_child(disco)
 	Modelos.desligar_sombras(portal)
-	var texto := "ROTA: %s\n%s → %s" % [str(rota["nome"]).to_upper(), GameData.nome_de(rota["de"]), GameData.nome_de(rota["para"])]
+	var texto := "%s → %s" % [GameData.nome_de(rota["de"]), GameData.nome_de(rota["para"])]
 	var cor_txt := UI.COR_SUCESSO if feito else (UI.COR_DESTAQUE if liberado else UI.COR_APAGADA)
 	if GameData.em_breve(id):
 		texto += "\nEM BREVE"
@@ -434,7 +438,7 @@ func _criar_portal(id: String) -> void:
 		texto += "\nBLOQUEADA"
 	elif feito:
 		texto += "\nCONCLUÍDA ✓"
-	_rotulo(pos + Vector3(0, 110, 0), texto, cor_txt, "", 2600.0)
+	_rotulo(id, pos, 90.0, "ROTA: " + str(rota["nome"]).to_upper(), texto, cor_txt, "ROTA " + str(rota["nome"]).to_upper(), 2600.0, true)
 	_portais[id] = pos
 	# balizas mostrando o caminho até o planeta de destino
 	if liberado:
@@ -457,40 +461,281 @@ func _criar_portal(id: String) -> void:
 		add_child(mi)
 
 
-var _rotulos: Array = []  # [Label3D, texto perto, texto longe, alcance]
+# -----------------------------------------------------------------------------
+#  Nomes no mapa
+# -----------------------------------------------------------------------------
+## Os nomes são etiquetas de tela presas ao astro, não objetos 3D. Ficam sempre
+## nítidas, nunca se sobrepõem e só aparecem na área livre da vista. Na cabine,
+## essa área é o vidro do canopi (Cabine.vista_livre, que muda com a nave), sem
+## invadir painel nem colunas. Quando uma etiqueta precisa se afastar do astro
+## para não cobrir outra, uma linha fina a liga a ele. O alvo tem prioridade,
+## depois os mais próximos.
+## O botão L3 (tecla N) troca o modo:
+##   AUTOMÁTICO: o alvo completo e os nomes do que está por perto;
+##   TODOS: o sistema inteiro, sem embolar;
+##   SÓ O ALVO;
+##   DESLIGADOS.
+enum { NOMES_AUTO, NOMES_TODOS, NOMES_ALVO, NOMES_NENHUM }
+const MODOS_NOMES := ["AUTOMÁTICO", "TODOS", "SÓ O ALVO", "DESLIGADOS"]
+const MODOS_NOMES_MENU := ["Automático", "Todos", "Só o alvo", "Desligados"]
+const FOLGA_NOMES := 10.0  # px livres entre etiquetas
+
+var _rotulos: Array[Dictionary] = []
+var _camada_nomes: Control
+var _modo_nomes := NOMES_AUTO
+var _aviso_nomes: Label
+var _aviso_nomes_t := 0.0
 
 
-## Rótulos de longe ficam menores, só com o nome e mais apagados (sem embolar).
-func _atualizar_rotulos() -> void:
-	var cam := camera.global_position
+## Registra o nome de um astro. centro/raio: a esfera que ele ocupa (a etiqueta
+## fica logo acima do disco na tela); curto: o nome de longe ("" = some de longe);
+## alcance: até onde aparece completo; secundario: rotas e afins, que só
+## aparecem de perto no modo automático.
+func _rotulo(id: String, centro: Vector3, raio: float, nome: String, info: String, cor: Color,
+		curto: String = "", alcance: float = 4500.0, secundario: bool = false) -> void:
+	var r := {
+		"id": id, "centro": centro, "raio": raio, "nome": nome, "info": info, "cor": cor,
+		"curto": curto, "alcance": alcance, "secundario": secundario,
+		"estado": -1, "lado": 0, "alfa": 0.0,
+	}
+	_rotulos.append(r)
+	if _camada_nomes:
+		_montar_rotulo(r)
+
+
+func _criar_camada_nomes() -> void:
+	# camada própria, criada antes da do HUD: fica por baixo dele e do marcador
+	var camada := CanvasLayer.new()
+	camada.name = "Nomes"
+	add_child(camada)
+	_camada_nomes = Control.new()
+	UI.tela_cheia(_camada_nomes)
+	_camada_nomes.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	camada.add_child(_camada_nomes)
+	_modo_nomes = clampi(int(Game.args.get("nomes", Game.config.get("nomes_mapa", NOMES_AUTO))), 0, MODOS_NOMES.size() - 1)
 	for r in _rotulos:
-		var l: Label3D = r[0]
-		var d := cam.distance_to(l.global_position)
-		var alcance: float = r[3]
-		var perto := d < alcance
-		l.text = r[1] if perto else r[2]
-		var k := clampf((d - alcance) / (alcance * 1.6), 0.0, 1.0)
-		l.pixel_size = lerpf(0.001, 0.00062, k)
-		l.modulate.a = lerpf(1.0, 0.45, k)
-		l.visible = r[2] != "" or perto
+		_montar_rotulo(r)
+	_aviso_nomes = UI.rotulo("", 20, UI.COR_PRIMARIA, 4)
+	_aviso_nomes.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_aviso_nomes.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	_aviso_nomes.position = Vector2(-320, 168)
+	_aviso_nomes.size = Vector2(640, 36)
+	_aviso_nomes.modulate.a = 0.0
+	camada.add_child(_aviso_nomes)
 
 
-func _rotulo(pos: Vector3, texto: String, cor: Color, texto_longe: String = "", alcance: float = 4500.0) -> Label3D:
-	var l := Label3D.new()
-	l.text = texto
-	l.font_size = 44
-	l.pixel_size = 0.001
-	l.fixed_size = true
-	l.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	l.no_depth_test = true
-	l.modulate = cor
-	l.outline_size = 10
-	l.outline_modulate = Color(0, 0, 0, 0.85)
-	l.shaded = false
-	l.position = pos
-	add_child(l)
-	_rotulos.append([l, texto, texto_longe, alcance])
-	return l
+func _montar_rotulo(r: Dictionary) -> void:
+	var cor: Color = r["cor"]
+	var linha := Line2D.new()
+	linha.width = 1.4
+	linha.default_color = Color(cor.r, cor.g, cor.b, 0.5)
+	linha.antialiased = true
+	linha.points = PackedVector2Array([Vector2.ZERO, Vector2.ZERO])
+	linha.visible = false
+	_camada_nomes.add_child(linha)
+	var caixa := VBoxContainer.new()
+	caixa.add_theme_constant_override("separation", -3)
+	caixa.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	caixa.visible = false
+	var ln := UI.rotulo(str(r["nome"]), 17, cor, 4)
+	ln.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	caixa.add_child(ln)
+	var li := UI.rotulo(str(r["info"]), 13, Color(cor.lerp(Color.WHITE, 0.4), 0.82), 3)
+	li.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	caixa.add_child(li)
+	_camada_nomes.add_child(caixa)
+	r["caixa"] = caixa
+	r["lbl_nome"] = ln
+	r["lbl_info"] = li
+	r["linha"] = linha
+	# tamanhos das duas formas (completa e curta), medidos uma vez
+	li.visible = str(r["info"]) != ""
+	r["tam_completo"] = caixa.get_combined_minimum_size()
+	ln.text = str(r["curto"]) if str(r["curto"]) != "" else str(r["nome"])
+	li.visible = false
+	r["tam_curto"] = caixa.get_combined_minimum_size()
+	r["estado"] = 1
+
+
+func _alternar_nomes() -> void:
+	_modo_nomes = (_modo_nomes + 1) % MODOS_NOMES.size()
+	Game.config["nomes_mapa"] = _modo_nomes
+	Game.salvar()
+	_aviso_nomes.text = "NOMES NO MAPA: " + str(MODOS_NOMES[_modo_nomes])
+	_aviso_nomes_t = 1.8
+	Game.sfx.tocar("menu", -8.0, 0.0)
+
+
+## Área da tela onde os nomes podem ficar: o vidro livre da cabine, ou a tela
+## inteira menos as faixas do HUD na câmera externa.
+func _area_nomes(tela: Vector2) -> Rect2:
+	if _modo_cabine:
+		return Cabine.vista_livre(tela)
+	return Rect2(tela * Vector2(0.03, 0.12), tela * Vector2(0.94, 0.7))
+
+
+## O que cada nome mostra agora: 0 nada, 1 curto, 2 completo.
+func _estado_rotulo(r: Dictionary, e_alvo: bool, d: float) -> int:
+	var alcance: float = r["alcance"]
+	var tem_curto := str(r["curto"]) != ""
+	match _modo_nomes:
+		NOMES_NENHUM:
+			return 0
+		NOMES_ALVO:
+			return 2 if e_alvo else 0
+		NOMES_TODOS:
+			if e_alvo or d < alcance:
+				return 2
+			return 1 if tem_curto else 0
+	# automático: o alvo completo; o resto só o nome, e só o que está por perto
+	if e_alvo:
+		return 2
+	if d < alcance * (0.35 if r["secundario"] else 0.6):
+		return 1
+	return 0
+
+
+func _atualizar_rotulos() -> void:
+	if _camada_nomes == null:
+		return
+	var dt := get_physics_process_delta_time()
+	if _aviso_nomes_t > 0.0:
+		_aviso_nomes_t -= dt
+		_aviso_nomes.modulate.a = clampf(_aviso_nomes_t * 2.0, 0.0, 1.0)
+	var tela := get_viewport().get_visible_rect().size
+	var area := _area_nomes(tela)
+	var cam := camera.global_position
+	var foco := tela.y / (2.0 * tan(deg_to_rad(camera.fov) * 0.5))
+	var alvo_id := str(_alvos[_i_alvo]["id"]) if not _alvos.is_empty() else ""
+	# candidatos: o que deveria aparecer e está à frente da câmera
+	var lista: Array = []
+	for r in _rotulos:
+		if not r.has("caixa"):
+			continue
+		var centro: Vector3 = r["centro"]
+		var d := cam.distance_to(centro)
+		var e_alvo := str(r["id"]) != "" and str(r["id"]) == alvo_id
+		var est := 0 if camera.is_position_behind(centro) else _estado_rotulo(r, e_alvo, d)
+		r["_pos"] = false
+		if est == 0:
+			continue
+		var c2 := camera.unproject_position(centro)
+		var r_px := minf(float(r["raio"]) / maxf(d, 1.0) * foco, tela.y)
+		r["_c2"] = c2
+		r["_rpx"] = r_px
+		r["_d"] = d
+		r["_est"] = est
+		r["_alvo"] = e_alvo
+		lista.append(r)
+	# prioridade: alvo, depois completos, depois os mais próximos
+	lista.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		if a["_alvo"] != b["_alvo"]:
+			return a["_alvo"]
+		if a["_est"] != b["_est"]:
+			return int(a["_est"]) > int(b["_est"])
+		return float(a["_d"]) < float(b["_d"]))
+	var ocupados: Array[Rect2] = []
+	for r in lista:
+		var est: int = r["_est"]
+		var ret := _posicionar_rotulo(r, est, area, ocupados)
+		if ret.size.x <= 0.0 and est == 2 and not r["_alvo"]:
+			# não coube completo: tenta só o nome
+			est = 1
+			ret = _posicionar_rotulo(r, est, area, ocupados)
+		if ret.size.x <= 0.0:
+			continue
+		ocupados.append(ret.grow(FOLGA_NOMES))
+		r["_pos"] = true
+		r["_ret"] = ret
+		if est != int(r["estado"]):
+			_mudar_forma_rotulo(r, est)
+	# aplica: posição, linha até o astro e transparência (aparece e some suave)
+	for r in _rotulos:
+		if not r.has("caixa"):
+			continue
+		var caixa: Control = r["caixa"]
+		var linha: Line2D = r["linha"]
+		var alfa: float = r["alfa"]
+		if r["_pos"]:
+			var ret: Rect2 = r["_ret"]
+			caixa.position = ret.position
+			caixa.size = ret.size
+			var longe := clampf((float(r["_d"]) - float(r["alcance"])) / (float(r["alcance"]) * 1.6), 0.0, 1.0)
+			var meta := 1.0 if r["_alvo"] else lerpf(0.95, 0.6, longe)
+			alfa = move_toward(alfa, meta, dt * 5.0)
+			# a linha liga a etiqueta ao topo do disco quando ela se afastou dele
+			var c2: Vector2 = r["_c2"]
+			var ancora := c2 - Vector2(0.0, float(r["_rpx"]))
+			var ponto := Vector2(clampf(ancora.x, ret.position.x, ret.end.x), clampf(ancora.y, ret.position.y, ret.end.y))
+			linha.visible = ancora.distance_to(ponto) > 16.0 and area.has_point(ancora)
+			if linha.visible:
+				linha.points = PackedVector2Array([ancora, ponto])
+		else:
+			alfa = move_toward(alfa, 0.0, dt * 9.0)
+			linha.visible = false
+		r["alfa"] = alfa
+		caixa.visible = alfa > 0.01
+		caixa.modulate.a = alfa
+		linha.modulate.a = alfa
+
+
+## Procura um lugar livre para a etiqueta em volta do astro (acima, nos lados,
+## embaixo e empilhada acima). Devolve um Rect2 vazio se não couber.
+func _posicionar_rotulo(r: Dictionary, est: int, area: Rect2, ocupados: Array[Rect2]) -> Rect2:
+	var tam: Vector2 = r["tam_completo"] if est == 2 else r["tam_curto"]
+	var c2: Vector2 = r["_c2"]
+	var r_px: float = r["_rpx"]
+	var topo := c2 - Vector2(0.0, r_px)
+	var cands: Array[Vector2] = [
+		topo + Vector2(-tam.x * 0.5, -tam.y - 6.0),               # acima
+		topo + Vector2(10.0, -tam.y - 2.0),                       # acima à direita
+		topo + Vector2(-tam.x - 10.0, -tam.y - 2.0),              # acima à esquerda
+		c2 + Vector2(r_px * 0.75 + 12.0, -tam.y * 0.5),            # à direita
+		c2 + Vector2(-r_px * 0.75 - 12.0 - tam.x, -tam.y * 0.5),   # à esquerda
+		c2 + Vector2(-tam.x * 0.5, r_px + 6.0),                   # embaixo
+		topo + Vector2(-tam.x * 0.5, -tam.y * 2.0 - 16.0),         # empilhado acima
+		topo + Vector2(-tam.x * 0.5, -tam.y * 3.0 - 26.0),
+	]
+	# o astro (ou o topo dele) precisa estar dentro da vista; o alvo vale
+	# também quando só um pedaço do disco dele está à vista
+	if not area.has_point(topo) and not area.has_point(c2):
+		var perto := c2.clamp(area.position, area.end)
+		if not r["_alvo"] or c2.distance_to(perto) > r_px * 0.9:
+			return Rect2()
+	# tenta primeiro o lugar do quadro anterior (sem pular de um lado para o outro)
+	var ordem: Array[int] = [int(r["lado"])]
+	for i in cands.size():
+		if i != int(r["lado"]):
+			ordem.append(i)
+	for i in ordem:
+		var ret := Rect2(cands[i], tam)
+		if not area.encloses(ret):
+			continue
+		var livre := true
+		for o in ocupados:
+			if o.intersects(ret):
+				livre = false
+				break
+		if livre:
+			r["lado"] = i
+			return ret
+	if r["_alvo"]:
+		# o alvo sempre aparece: preso à borda da vista, acima do astro
+		var p := cands[0]
+		p.x = clampf(p.x, area.position.x, area.end.x - tam.x)
+		p.y = clampf(p.y, area.position.y, area.end.y - tam.y)
+		r["lado"] = 0
+		return Rect2(p, tam)
+	return Rect2()
+
+
+func _mudar_forma_rotulo(r: Dictionary, est: int) -> void:
+	var ln: Label = r["lbl_nome"]
+	var li: Label = r["lbl_info"]
+	var curto := str(r["curto"]) if str(r["curto"]) != "" else str(r["nome"])
+	ln.text = str(r["nome"]) if est == 2 else curto
+	li.visible = est == 2 and str(r["info"]) != ""
+	r["estado"] = est
 
 
 func _criar_nave() -> void:
@@ -501,7 +746,7 @@ func _criar_nave() -> void:
 	_chamas = modelo.get_meta("chamas", [])
 	Inventario.pintar(modelo)
 	cabine = Cabine.new()
-	cabine.position = OLHOS
+	cabine.position = olhos_cabine
 	nave.add_child(cabine)
 	# a cabine é a câmera principal; a escolha vale também para as fases
 	_modo_cabine = str(Game.config.get("camera_nave", "cabine")) != "externa"
@@ -554,6 +799,7 @@ func _posicionar_inicio() -> void:
 #  HUD
 # -----------------------------------------------------------------------------
 func _criar_hud() -> void:
+	_criar_camada_nomes()
 	var camada := CanvasLayer.new()
 	camada.layer = 10
 	add_child(camada)
@@ -607,7 +853,7 @@ func _criar_hud() -> void:
 	_lbl_vel.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
 	_lbl_vel.position = Vector2(28, -120)
 	raiz.add_child(_lbl_vel)
-	var dica := UI.rotulo("Analógico: pilotar   RT: turbo   LT: freio   LB/RB: girar   X: próximo alvo   R3: piloto automático   Y: pousar   Back: câmera", 15, UI.COR_APAGADA, 3)
+	var dica := UI.rotulo("Analógico: pilotar   RT: turbo   LT: freio   LB/RB: girar   X: próximo alvo   R3: piloto automático   L3: nomes   Y: pousar   Back: câmera", 15, UI.COR_APAGADA, 3)
 	dica.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
 	dica.position = Vector2(28, -40)
 	raiz.add_child(dica)
@@ -655,7 +901,9 @@ func _mostrar_transmissao(titulo: String, texto: String) -> void:
 	_lbl_transmissao.visible_ratio = 0.0
 	var quem := Retrato.id_do_titulo(titulo)
 	_retrato.visible = quem != "" and _retrato.mostrar(quem, true)
-	_retrato.falar(_retrato.visible)
+	_retrato.falar(false)
+	_transmissao_ini = titulo.length() + 2
+	_transmissao_voz = Game.voz.falar(titulo, texto, self) if Game.voz != null else 0.0
 	_transmissao.visible = true
 	_transmissao_t = 0.0
 	Game.sfx.tocar("alerta", -14.0, 0.0)
@@ -681,6 +929,7 @@ func _atualizar_hud(delta: float) -> void:
 	var info := "%s  •  %s" % [_formatar_dist(dist), _descricao_alvo(alvo)]
 	_lbl_alvo_info.text = info
 	_lbl_vel.text = "VELOCIDADE  %d m/s" % int(velocidade)
+	_lbl_vel.visible = not _modo_cabine
 	var intens := clampf((velocidade - VEL_CRUZEIRO) / (VEL_TURBO - VEL_CRUZEIRO), 0.0, 1.0)
 	_mat_vel.set_shader_parameter("intensidade", intens * 0.8)
 	_mat_vinheta.set_shader_parameter("intensidade", _prox_gravidade * 1.2)
@@ -722,10 +971,15 @@ func _atualizar_hud(delta: float) -> void:
 	# transmissão
 	if _transmissao.visible:
 		_transmissao_t += delta
-		_lbl_transmissao.visible_ratio = minf(1.0, _transmissao_t * 0.05 * 4.0 / maxf(_lbl_transmissao.text.length() / 120.0, 1.0))
-		if _retrato.visible:
-			_retrato.falar(_lbl_transmissao.visible_ratio < 1.0)
-		if _transmissao_t > 16.0:
+		# com voz, o texto aparece no ritmo da fala e a caixa espera a fala acabar
+		var falando := _transmissao_voz > 0.0 and Game.voz.falando_agora(self)
+		if falando:
+			_lbl_transmissao.visible_characters = _transmissao_ini + Game.voz.caracteres_visiveis(_lbl_transmissao.text.length() - _transmissao_ini)
+		elif _transmissao_voz > 0.0:
+			_lbl_transmissao.visible_ratio = 1.0
+		else:
+			_lbl_transmissao.visible_ratio = minf(1.0, _transmissao_t * 0.05 * 4.0 / maxf(_lbl_transmissao.text.length() / 120.0, 1.0))
+		if _transmissao_t > maxf(16.0, _transmissao_voz + 2.5) and not falando:
 			_transmissao.visible = false
 
 
@@ -817,7 +1071,6 @@ func _interacao_disponivel() -> bool:
 # -----------------------------------------------------------------------------
 func _physics_process(delta: float) -> void:
 	_t += delta
-	_atualizar_rotulos()
 	if not _pouso.is_empty():
 		_voo_pouso(delta)
 		return
@@ -825,6 +1078,7 @@ func _physics_process(delta: float) -> void:
 		velocidade = move_toward(velocidade, VEL_TURBO * 1.5, ACEL * 3.0 * delta)
 		nave.position += -nave.basis.z * velocidade * delta
 		_atualizar_camera(delta)
+		_atualizar_rotulos()
 		return
 	var entrada := Input.get_vector("mover_esquerda", "mover_direita", "mover_cima", "mover_baixo")
 	if bool(Game.config["inverter_y"]):
@@ -875,6 +1129,7 @@ func _physics_process(delta: float) -> void:
 	_atualizar_camera(delta)
 	_atualizar_luz()
 	_atualizar_hud(delta)
+	_atualizar_rotulos()
 	if _modo_cabine:
 		var contatos: Array = []
 		var inv := nave.global_transform.affine_inverse()
@@ -976,9 +1231,9 @@ func _transform_camera_externa() -> Transform3D:
 func _atualizar_camera(delta: float) -> void:
 	var turbo := clampf((velocidade - VEL_CRUZEIRO) / (VEL_TURBO - VEL_CRUZEIRO), 0.0, 1.0)
 	if _modo_cabine:
-		camera.global_transform = nave.global_transform * Transform3D(Basis.IDENTITY, OLHOS)
+		camera.global_transform = nave.global_transform * Transform3D(Basis.IDENTITY, olhos_cabine)
 		camera.near = 0.05
-		camera.fov = lerpf(camera.fov, 78.0 + turbo * 10.0, 1.0 - exp(-4.0 * delta))
+		camera.fov = lerpf(camera.fov, Cabine.fov() - 2.0 + turbo * 10.0, 1.0 - exp(-4.0 * delta))
 		return
 	camera.near = 0.3
 	var alvo := _transform_camera_externa()
@@ -1004,6 +1259,8 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event.is_action_pressed("interagir") or event.is_action_pressed("atirar"):
 		if _transmissao.visible and _transmissao_t > 0.6:
 			_transmissao.visible = false
+			if Game.voz != null and Game.voz.falando_agora(self):
+				Game.voz.parar()
 		elif _interacao_disponivel():
 			_entrar()
 	elif event.is_action_pressed("proximo_alvo"):
@@ -1014,6 +1271,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		Game.sfx.tocar("checkpoint" if _auto else "menu", -10.0, 0.0)
 	elif event.is_action_pressed("camera"):
 		_alternar_camera()
+	elif event.is_action_pressed("nomes"):
+		_alternar_nomes()
 
 
 func _alternar_camera() -> void:
@@ -1057,6 +1316,8 @@ func _pausar() -> void:
 	_menu.botao("Continuar", _continuar)
 	var c := _menu.botao("Câmera: " + ("Cabine" if _modo_cabine else "Externa"), Callable())
 	c.pressed.connect(_ciclar_camera_botao.bind(c))
+	var n := _menu.botao("Nomes no mapa: " + str(MODOS_NOMES_MENU[_modo_nomes]), Callable())
+	n.pressed.connect(_ciclar_nomes_botao.bind(n))
 	var q := _menu.botao("Qualidade gráfica: " + Game.nome_qualidade(), Callable())
 	q.pressed.connect(_ciclar_qualidade_botao.bind(q))
 	if Game.aventura_ativa:
@@ -1071,6 +1332,11 @@ func _pausar() -> void:
 func _ciclar_camera_botao(b: Button) -> void:
 	_alternar_camera()
 	b.text = "Câmera: " + ("Cabine" if _modo_cabine else "Externa")
+
+
+func _ciclar_nomes_botao(b: Button) -> void:
+	_alternar_nomes()
+	b.text = "Nomes no mapa: " + str(MODOS_NOMES_MENU[_modo_nomes])
 
 
 func _ciclar_qualidade_botao(b: Button) -> void:
@@ -1194,8 +1460,8 @@ func _iniciar_pouso(id: String, fase: String) -> void:
 	_pouso["veu"] = veu
 	if _hud_raiz:
 		_hud_raiz.visible = false
-	for r in _rotulos:
-		(r[0] as Node3D).visible = false
+	if _camada_nomes:
+		_camada_nomes.visible = false
 	var titulo := UI.rotulo("ENTRADA ATMOSFÉRICA  •  %s" % str(d["nome"]).to_upper(), 26, UI.COR_PRIMARIA, 6)
 	titulo.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	titulo.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
@@ -1259,7 +1525,7 @@ func _voo_pouso(delta: float) -> void:
 	velocidade = VEL_CRUZEIRO
 	# câmera sem atraso (a escala muda rápido demais para seguir com folga)
 	if _modo_cabine:
-		camera.global_transform = Transform3D(b, nave.transform * OLHOS)
+		camera.global_transform = Transform3D(b, nave.transform * olhos_cabine)
 		camera.near = maxf(0.05 * esc, 0.0006)
 	else:
 		var alvo := _transform_camera_externa()

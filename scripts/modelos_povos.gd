@@ -54,6 +54,18 @@ const ASPECTO := {
 		"sobr": Color(0.18, 0.07, 0.04), "sardas": 0.6, "labio": Color(0.62, 0.36, 0.33)},
 }
 
+## Rosto: sombra de barba, idade (olheiras, manchas, rugosidade), rubor das
+## bochechas/nariz e cor da esclera de cada personagem.
+const ROSTO := {
+	"piloto_homem": {"barba": 0.35, "idade": 0.1, "rubor": 1.0},
+	"piloto_mulher": {"barba": 0.0, "idade": 0.05, "rubor": 0.9},
+	"vega": {"barba": 0.0, "idade": 0.65, "rubor": 0.8},
+	"lira": {"barba": 0.0, "idade": 0.3, "rubor": 1.1},
+	"imperador_1": {"barba": 0.25, "idade": 0.75, "rubor": 0.5, "esclera": Color(0.78, 0.72, 0.6)},
+	"imperador_2": {"barba": 0.45, "idade": 0.4, "rubor": 0.3, "esclera": Color(0.75, 0.62, 0.6)},
+	"imperador_3": {"barba": 0.0, "idade": 0.5, "rubor": 0.6, "esclera": Color(0.76, 0.74, 0.74)},
+}
+
 static var _pecas_cache := {}
 static var _mats := {}
 
@@ -177,6 +189,10 @@ static func _montar(quem: String, pecas: Array, grupo: String, papel: String, ca
 		var peca: String = pn[1]
 		if peca in ["cabeca", "palpebras", "mandibula", "olhoE", "olhoD"] and not pivos.has(peca):
 			pivos[peca] = (p["xf"] as Transform3D)
+	# os .glb dos bustos passaram pelo decimar_glb.py, que "assa" as transformações
+	# nos vértices: os pivôs chegam zerados. Sem eles os olhos giram em volta da
+	# cabeça e o shader do olho não acha a íris (olho todo branco).
+	var o_glb := _reconstruir_pivos(pecas, grupo, pivos)
 	var xf_cab: Transform3D = pivos.get("cabeca", Transform3D.IDENTITY)
 	no_cabeca.transform = xf_cab
 	r.add_child(no_cabeca)
@@ -212,6 +228,7 @@ static func _montar(quem: String, pecas: Array, grupo: String, papel: String, ca
 		if mat in ["cilios", "cornea", "emblema", "metal", "dentes", "gengiva", "lingua", "elastico"]:
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		var xf: Transform3D = p["xf"]
+		var inv_xf := xf.affine_inverse()
 		if nos.has(peca):
 			nos[peca].add_child(mi)
 			mi.transform = (pivos[peca] as Transform3D).affine_inverse() * xf
@@ -222,13 +239,33 @@ static func _montar(quem: String, pecas: Array, grupo: String, papel: String, ca
 			r.add_child(mi)
 			mi.transform = xf
 			corpo_mis.append(mi)
+		# os shaders do rosto trabalham no espaço da malha (VERTEX): recebem ali
+		# a origem da cabeça (entre os ouvidos), o centro do olho e a dobradiça
+		if mat == "pele" or mat == "dentes":
+			mi.set_instance_shader_parameter("origem", inv_xf * o_glb)
+			if mat == "pele" and pivos.has("mandibula"):
+				mi.set_instance_shader_parameter("dobradica", inv_xf * (pivos["mandibula"] as Transform3D).origin)
+		elif mat in ["globo", "cornea"] and pivos.has(peca):
+			mi.set_instance_shader_parameter("centro", inv_xf * (pivos[peca] as Transform3D).origin)
 		if mat == "pele" and peca == "cabeca":
 			pele.append(mi)
-	# a pele deforma com a mandíbula: o shader precisa da dobradiça no espaço da malha
-	if nos.has("mandibula"):
-		var dob: Vector3 = (inv_cab * (pivos["mandibula"] as Transform3D)).origin
-		for mi in pele:
-			(mi as MeshInstance3D).set_instance_shader_parameter("dobradica", dob)
+	# fundo da boca: anteparo escuro atrás dos dentes, dentro da cabeça; onde a
+	# boca aberta deixar ver além da cavidade esculpida, aparece escuro (e não
+	# o fundo da cena através da cabeça)
+	if pivos.has("mandibula") and not pele.is_empty():
+		var pm: MeshInstance3D = pele[0]
+		var fundo := MeshInstance3D.new()
+		fundo.name = "fundo_boca"
+		var q := QuadMesh.new()
+		q.size = Vector2(0.062, 0.04)
+		fundo.mesh = q
+		var mf := _padrao(Color(0.05, 0.014, 0.014), 1.0, 0.0)
+		mf.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mf.cull_mode = BaseMaterial3D.CULL_DISABLED
+		fundo.material_override = mf
+		fundo.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		fundo.position = (pm.get_instance_shader_parameter("origem") as Vector3) + Vector3(0.0, -0.046, -0.066)
+		pm.add_child(fundo)
 	r.cabeca = no_cabeca
 	r.mandibula = nos.get("mandibula")
 	r.palpebras = nos.get("palpebras")
@@ -242,13 +279,60 @@ static func _montar(quem: String, pecas: Array, grupo: String, papel: String, ca
 	r.set_meta("olhos", r.olhos)
 	r.set_meta("vivo", r)
 	r.set_meta("papel", papel)
+	# quem esta cabeça é para a Voz (a boca segue a fala desse personagem)
+	if quem.begins_with("piloto_"):
+		r.voz_id = "ala" if papel == "ala" else "piloto"
+	else:
+		r.voz_id = quem
 	return r
+
+
+## Refaz os pivôs que o decimar_glb.py zerou (transformações assadas nos
+## vértices), pelas medidas de ferramentas/esculpir/personagens.py: olho de
+## 12 mm de raio com a frente para -Z; olho_y = 0,014·e; dobradiça da mandíbula
+## em (0, -0,006·e, -0,006·e) e pescoço em (0, -0,145·e, 0,012·e), onde e é a
+## escala do rosto. Devolve a origem da cabeça (entre os ouvidos) no .glb.
+static func _reconstruir_pivos(pecas: Array, grupo: String, pivos: Dictionary) -> Vector3:
+	var centros := {}
+	for p in pecas:
+		var pn: Array = _partes_nome(p["nome"])
+		if pn[0] != grupo or pn[2] != "globo" or not (pn[1] in ["olhoE", "olhoD"]):
+			continue
+		var caixa: AABB = (p["xf"] as Transform3D) * (p["malha"] as Mesh).get_aabb()
+		var raio := caixa.size.x * 0.5
+		var c := caixa.get_center()
+		c.z = caixa.end.z - raio  # a frente do globo é achatada (íris); o fundo é esférico
+		centros[pn[1]] = c
+	if centros.size() < 2:
+		return Vector3.ZERO
+	var meio: Vector3 = (centros["olhoE"] + centros["olhoD"]) * 0.5
+	var assado := true
+	for k in ["olhoE", "olhoD"]:
+		if pivos.has(k) and not (pivos[k] as Transform3D).origin.is_zero_approx():
+			assado = false
+	if not assado:
+		# pivôs intactos (corpo inteiro): só a origem da cabeça, pela altura do olho
+		var cab: Vector3 = (pivos["cabeca"] as Transform3D).origin if pivos.has("cabeca") else meio
+		var e_c := (meio.y - cab.y) / 0.159
+		return cab - Vector3(0.0, -0.145 * e_c, 0.012 * e_c)
+	var e := meio.y / 0.014
+	var o := Vector3(0.0, meio.y - 0.014 * e, meio.z + 0.07 * e)
+	for k in centros:
+		pivos[k] = Transform3D(Basis.IDENTITY, centros[k])
+	pivos["palpebras"] = Transform3D(Basis.IDENTITY, Vector3(0.0, meio.y, meio.z))
+	pivos["mandibula"] = Transform3D(Basis.IDENTITY, o + Vector3(0.0, -0.006 * e, -0.006 * e))
+	pivos["cabeca"] = Transform3D(Basis.IDENTITY, o + Vector3(0.0, -0.145 * e, 0.012 * e))
+	return o
 
 
 # =============================================================================
 #  Animação: respiração, piscar, olhar, micro-movimentos e fala
 # =============================================================================
 class Vivo extends Node3D:
+	## Ângulo (rad) que a pálpebra superior desce para fechar o olho.
+	const PALPEBRA_FECHA := 0.72
+	## Abertura máxima da mandíbula (rad) com a fala no volume máximo.
+	const MANDIBULA_MAX := 0.17
 	var cabeca: Node3D
 	var mandibula: Node3D
 	var palpebras: Node3D
@@ -257,83 +341,170 @@ class Vivo extends Node3D:
 	var corpo_mis: Array = []
 	var e_corpo := false
 	var animar := true
+	## Quem esta cabeça é para a Voz ("vega", "lira", "piloto", "ala",
+	## "imperador_1"...). Quando Game.voz fala como ele, a boca segue a fala.
+	var voz_id := ""
+	## Para onde os olhos procuram (a câmera do retrato, por exemplo): o
+	## personagem olha nos olhos de quem vê. Nulo = olha em frente.
+	var olhar_alvo: Node3D = null
+	## Testes: >= 0 fixa a abertura da boca (0..1) / o fechamento das pálpebras.
+	var forcar_boca := -1.0
+	var forcar_piscar := -1.0
 	var _t := 0.0
 	var _falando := false
 	var _boca := 0.0
+	var _vel_boca := 0.0
 	var _alvo_boca := 0.0
 	var _prox_silaba := 0.0
-	var _prox_piscar := 1.5
+	var _prox_piscar := 1.2
 	var _piscar := -1.0
-	var _olhar := Vector2.ZERO
-	var _alvo_olhar := Vector2.ZERO
-	var _prox_olhar := 0.8
+	var _dur_piscar := 0.16
+	var _piscar_de_novo := false
+	var _desvio := Vector2.ZERO
+	var _alvo_desvio := Vector2.ZERO
+	var _prox_sacada := 0.9
+	var _micro := Vector2.ZERO
+	var _prox_micro := 0.3
+	var _aceno := 0.0
 	var _semente := randf() * 100.0
+	var _voz: Node = null
+	var _procurou_voz := false
 
-	## Liga/desliga a boca falando (sílabas aleatórias).
+	## Liga/desliga a boca falando sem a Voz (sílabas aleatórias). Com a Voz
+	## falando como este personagem, a boca segue a amplitude dela.
 	func falar(ativo: bool) -> void:
 		_falando = ativo
 
 	func _ready() -> void:
 		_t = randf() * 10.0
+		_prox_piscar = randf_range(0.6, 3.0)
+
+	## Amplitude (0..1) da fala deste personagem, ou -1 se a Voz não fala como ele.
+	func _amplitude_voz() -> float:
+		if not _procurou_voz:
+			_procurou_voz = true
+			var ml := Engine.get_main_loop()
+			var g: Node = (ml as SceneTree).root.get_node_or_null("Game") if ml is SceneTree else null
+			if g != null:
+				_voz = g.get("voz")
+		if _voz == null or not is_instance_valid(_voz) or voz_id == "":
+			return -1.0
+		return float(_voz.call("boca_de", voz_id))
+
+	## Direção (guinada, arfagem) do olho 'o' até o alvo, no espaço da cabeça.
+	func _mirar(o: Node3D) -> Vector2:
+		if olhar_alvo == null or not is_instance_valid(olhar_alvo) or cabeca == null:
+			return Vector2.ZERO
+		var local := cabeca.global_transform.affine_inverse() * olhar_alvo.global_position
+		var d := (local - o.position).normalized()
+		var guinada := atan2(-d.x, -d.z)
+		var arfagem := asin(clampf(d.y, -1.0, 1.0))
+		return Vector2(clampf(guinada, -0.4, 0.4), clampf(arfagem, -0.3, 0.3))
 
 	func _process(delta: float) -> void:
 		if not animar or not is_visible_in_tree():
 			return
 		_t += delta
+		var amp := _amplitude_voz()
+		var com_voz := amp >= 0.0
+		var falando := com_voz or _falando
 		# respiração (peito sobe e expande; cabeça acompanha de leve)
 		var resp := sin(_t * TAU / 4.2) * 0.5 + 0.5
 		for mi in corpo_mis:
 			(mi as MeshInstance3D).set_instance_shader_parameter("respira", resp)
-		if cabeca:
-			var base: Transform3D = cabeca.get_meta("base", cabeca.transform)
-			if not cabeca.has_meta("base"):
-				cabeca.set_meta("base", base)
-			var yaw := sin(_t * 0.37 + _semente) * 0.035 + sin(_t * 0.91 + _semente * 2.0) * 0.012
-			var pitch := sin(_t * 0.29 + _semente * 0.5) * 0.02 + resp * 0.008
-			var roll := sin(_t * 0.23 + _semente * 1.3) * 0.012
-			if _falando:
-				pitch += sin(_t * 3.1) * 0.012
-				yaw += sin(_t * 1.7) * 0.01
-			cabeca.transform = Transform3D(base.basis * Basis.from_euler(Vector3(pitch, yaw, roll)), base.origin + Vector3(0, resp * 0.0015, 0))
-		# piscar
-		_prox_piscar -= delta
-		if _prox_piscar <= 0.0 and _piscar < 0.0:
-			_piscar = 0.0
-			_prox_piscar = randf_range(2.0, 5.5)
-		var fecha := 0.0
-		if _piscar >= 0.0:
-			_piscar += delta / 0.16
-			fecha = sin(clampf(_piscar, 0.0, 1.0) * PI)
-			if _piscar >= 1.0:
-				_piscar = -1.0
-		# olhar (sacadas curtas)
-		_prox_olhar -= delta
-		if _prox_olhar <= 0.0:
-			_prox_olhar = randf_range(0.6, 2.4)
-			_alvo_olhar = Vector2(randf_range(-0.12, 0.12), randf_range(-0.06, 0.05))
-			if randf() < 0.45:
-				_alvo_olhar = Vector2.ZERO
-		_olhar = _olhar.lerp(_alvo_olhar, minf(1.0, delta * 18.0))
-		for o in olhos:
-			if o:
-				(o as Node3D).rotation = Vector3(-_olhar.y, -_olhar.x, 0)
-		if palpebras:
-			# a pálpebra acompanha o olhar vertical e fecha ao piscar
-			palpebras.rotation.x = -fecha * 0.85 + _olhar.y * 0.5
-		# boca
-		if _falando:
+		# boca: amplitude da Voz; sem Voz, sílabas aleatórias (legado); calada, fechada
+		if forcar_boca >= 0.0:
+			_alvo_boca = forcar_boca
+		elif com_voz:
+			_alvo_boca = amp
+		elif _falando:
 			_prox_silaba -= delta
 			if _prox_silaba <= 0.0:
 				_prox_silaba = randf_range(0.07, 0.16)
 				_alvo_boca = randf_range(0.15, 1.0) if randf() > 0.18 else 0.0
 		else:
 			_alvo_boca = 0.0
-		_boca = lerpf(_boca, _alvo_boca, minf(1.0, delta * 16.0))
-		var ang := _boca * 0.16
+		# mandíbula com massa: mola criticamente amortecida (sem tremer quadro a quadro)
+		# (em passos curtos: estável mesmo com quadros lentos)
+		var w := 38.0
+		var passos := maxi(1, ceili(delta * w / 0.5))
+		var dt := delta / float(passos)
+		for _p in passos:
+			_vel_boca += (w * w * (_alvo_boca - _boca) - 2.0 * w * _vel_boca) * dt
+			_boca = clampf(_boca + _vel_boca * dt, 0.0, 1.1)
+		if not falando and _alvo_boca == 0.0 and _boca < 0.002:
+			_boca = 0.0
+			_vel_boca = 0.0
+		var ang := _boca * MANDIBULA_MAX
 		if mandibula:
 			mandibula.rotation.x = -ang
 		for mi in pele:
 			(mi as MeshInstance3D).set_instance_shader_parameter("abre_boca", ang)
+		# cabeça: balanço lento, respiração e acenos que acompanham a ênfase da fala
+		_aceno = lerpf(_aceno, _boca if falando else 0.0, minf(1.0, delta * 4.0))
+		if cabeca:
+			var base: Transform3D = cabeca.get_meta("base", cabeca.transform)
+			if not cabeca.has_meta("base"):
+				cabeca.set_meta("base", base)
+			var yaw := sin(_t * 0.37 + _semente) * 0.035 + sin(_t * 0.91 + _semente * 2.0) * 0.012
+			var pitch := sin(_t * 0.29 + _semente * 0.5) * 0.02 + resp * 0.01
+			var roll := sin(_t * 0.23 + _semente * 1.3) * 0.014
+			if falando:
+				pitch += _aceno * 0.03 + sin(_t * 2.3) * 0.008
+				yaw += sin(_t * 1.3 + _semente) * 0.012
+				roll += sin(_t * 0.8) * 0.006
+			cabeca.transform = Transform3D(base.basis * Basis.from_euler(Vector3(pitch, yaw, roll)), base.origin + Vector3(0, resp * 0.0018, 0))
+		# piscar: intervalo aleatório de 2 a 6 s, às vezes duas vezes seguidas;
+		# fecha rápido e abre um pouco mais devagar
+		_prox_piscar -= delta
+		if _prox_piscar <= 0.0 and _piscar < 0.0:
+			_piscar = 0.0
+			_dur_piscar = randf_range(0.13, 0.2)
+			if _piscar_de_novo:
+				_piscar_de_novo = false
+				_prox_piscar = randf_range(2.0, 6.0)
+			elif randf() < 0.15:
+				_piscar_de_novo = true
+				_prox_piscar = randf_range(0.25, 0.4)
+			else:
+				_prox_piscar = randf_range(2.0, 6.0)
+		var fecha := 0.0
+		if _piscar >= 0.0:
+			_piscar += delta / _dur_piscar
+			var u := clampf(_piscar, 0.0, 1.0)
+			fecha = smoothstep(0.0, 0.35, u) if u < 0.35 else 1.0 - smoothstep(0.45, 1.0, u)
+			if _piscar >= 1.0:
+				_piscar = -1.0
+		if forcar_piscar >= 0.0:
+			fecha = forcar_piscar
+		# olhar: nos olhos de quem vê, com sacadas para o lado (menos ao falar)
+		# e microssacadas
+		_prox_sacada -= delta
+		if _prox_sacada <= 0.0:
+			if falando:
+				_prox_sacada = randf_range(1.2, 3.2)
+				_alvo_desvio = Vector2.ZERO if randf() < 0.75 else Vector2(randf_range(-0.12, 0.12), randf_range(-0.07, 0.03))
+			else:
+				_prox_sacada = randf_range(0.8, 2.6)
+				_alvo_desvio = Vector2.ZERO if randf() < 0.55 else Vector2(randf_range(-0.22, 0.22), randf_range(-0.1, 0.05))
+		_prox_micro -= delta
+		if _prox_micro <= 0.0:
+			_prox_micro = randf_range(0.25, 0.7)
+			_micro = Vector2(randf_range(-0.012, 0.012), randf_range(-0.008, 0.008))
+		_desvio = _desvio.lerp(_alvo_desvio + _micro, minf(1.0, delta * 28.0))
+		var arf_media := 0.0
+		var n := 0
+		for o in olhos:
+			if o:
+				var m := _mirar(o as Node3D) + _desvio
+				(o as Node3D).rotation = Vector3(m.y, m.x, 0)
+				arf_media += m.y
+				n += 1
+		if n > 0:
+			arf_media /= n
+		if palpebras:
+			# a pálpebra acompanha o olhar vertical e desce ao piscar
+			palpebras.rotation.x = arf_media * 0.6 - fecha * PALPEBRA_FECHA
 
 
 # =============================================================================
@@ -362,23 +533,19 @@ static func _materiais(quem: String, papel: String) -> Dictionary:
 		return _mats[chave]
 	var a: Dictionary = ASPECTO.get(quem, ASPECTO["piloto_homem"])
 	var d := {}
-	d["pele"] = _sm("pele", SH_PELE, {"albedo": a["pele"], "labio": a["labio"], "sardas": a["sardas"]})
+	var rosto: Dictionary = ROSTO.get(quem, {})
+	d["pele"] = _sm("pele", SH_PELE, {"albedo": a["pele"], "labio": a["labio"], "sardas": a["sardas"],
+		"barba": float(rosto.get("barba", 0.0)), "idade": float(rosto.get("idade", 0.3)), "rubor": float(rosto.get("rubor", 1.0))})
 	d["palp"] = d["pele"]
 	d["cabelo"] = _sm("cabelo", SH_CABELO, {"raiz": a["cabelo_raiz"], "ponta": a["cabelo_ponta"], "luz": a["cabelo_luz"]})
 	d["rabo"] = d["cabelo"]
 	d["sobr"] = _sm("cabelo", SH_CABELO, {"raiz": a["sobr"], "ponta": a["sobr"] * 1.3, "luz": a["sobr"], "usa_g": false})
 	d["cilios"] = _sm("cilios", SH_CILIOS, {"cor": Color(0.03, 0.025, 0.02)})
-	d["globo"] = _sm("olho", SH_OLHO, {"iris": a["iris"], "iris2": a["iris2"]})
-	var cornea := StandardMaterial3D.new()
-	cornea.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	cornea.albedo_color = Color(1, 1, 1, 0.04)
-	cornea.roughness = 0.02
-	cornea.metallic_specular = 1.0
-	cornea.render_priority = 1
-	d["cornea"] = cornea
-	d["dentes"] = _padrao(Color(0.86, 0.83, 0.75), 0.35, 0.0)
-	d["gengiva"] = _padrao(Color(0.62, 0.25, 0.24), 0.4, 0.0)
-	d["lingua"] = _padrao(Color(0.6, 0.27, 0.27), 0.45, 0.0)
+	d["globo"] = _sm("olho", SH_OLHO, {"iris": a["iris"], "iris2": a["iris2"], "esclera": rosto.get("esclera", Color(0.8, 0.72, 0.68))})
+	d["cornea"] = _sm("cornea", SH_CORNEA, {})
+	d["dentes"] = _sm("dentes", SH_DENTES, {})
+	d["gengiva"] = _padrao(Color(0.5, 0.16, 0.16), 0.4, 0.0)
+	d["lingua"] = _padrao(Color(0.48, 0.17, 0.18), 0.45, 0.0)
 	d["elastico"] = _padrao(Color(0.03, 0.03, 0.035), 0.5, 0.0)
 	var faixa := COR_ALA if papel == "ala" else COR_PROTAGONISTA
 	d["traje"] = _sm("duro", SH_DURO, {"albedo": Color(0.12, 0.13, 0.15), "rugosidade": 0.82, "metal": 0.0, "trama": 1.0, "desgaste": 0.15})
@@ -418,18 +585,57 @@ static func _padrao(cor: Color, rug: float, metal: float) -> StandardMaterial3D:
 # =============================================================================
 #  SHADERS
 # =============================================================================
-## Pele: difusa com espalhamento subsuperficial (SSS do Godot), variação de
-## cor, poros finos na rugosidade/normal, lábios pela máscara (COLOR.b),
-## oclusão (COLOR.r) e deformação da mandíbula (peso em COLOR.a).
-const SH_PELE := """
+## Dentes: esmalte claro, separação entre os dentes ao longo da arcada,
+## escurecendo para o fundo da boca e nas dobras (oclusão do vértice): com a
+## boca aberta não aparecem como uma placa da cor da pele.
+const SH_DENTES := """
 shader_type spatial;
 render_mode cull_back;
+uniform vec4 cor : source_color = vec4(0.88, 0.86, 0.8, 1.0);
+instance uniform vec3 origem = vec3(0.0);
+varying vec3 p;
+varying float ao;
+void vertex() {
+	p = (VERTEX - origem) * 100.0;  // centímetros; rosto para -Z
+	ao = COLOR.r;
+}
+void fragment() {
+	vec3 c = cor.rgb;
+	// arcada: ângulo em torno de um centro atrás dos dentes; um vão a cada dente
+	float k = atan(p.x, -(p.z + 5.6)) * 6.2;
+	float d = abs(fract(k) - 0.5);
+	c *= 1.0 - smoothstep(0.36, 0.5, d) * 0.6;
+	// para o fundo da boca, escuro
+	c *= mix(1.0, 0.18, smoothstep(-9.35, -7.7, p.z));
+	c *= mix(1.0, ao, 0.75);
+	ALBEDO = c;
+	ROUGHNESS = 0.28;
+	SPECULAR = 0.55;
+}
+"""
+
+
+## Pele: difusa com espalhamento subsuperficial (SSS de pele do Godot), tom
+## irregular em várias escalas, zonas do rosto (bochechas, nariz e orelhas
+## mais vermelhos, testa mais amarelada, olheiras, sombra de barba), poros na
+## rugosidade/normal, zona T mais oleosa, lábios pela máscara (COLOR.b),
+## oclusão (COLOR.r) e deformação da mandíbula (peso em COLOR.a). As zonas
+## usam a posição em relação à origem da cabeça (instance uniform "origem").
+const SH_PELE := """
+shader_type spatial;
+render_mode cull_back, sss_mode_skin;
 uniform vec4 albedo : source_color = vec4(0.8, 0.62, 0.5, 1.0);
 uniform vec4 labio : source_color = vec4(0.7, 0.4, 0.37, 1.0);
 uniform float sardas = 0.0;
+uniform float barba = 0.0;
+uniform float idade = 0.3;
+uniform float rubor = 1.0;
 instance uniform float abre_boca = 0.0;
 instance uniform vec3 dobradica = vec3(0.0, -0.006, -0.006);
+instance uniform vec3 origem = vec3(0.0);
 varying vec3 p_obj;
+varying vec3 p_rep;
+varying vec3 n_rep;
 varying vec4 cor;
 
 float h3(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
@@ -438,9 +644,13 @@ float ruido(vec3 x) {
 	return mix(mix(mix(h3(i), h3(i + vec3(1,0,0)), f.x), mix(h3(i + vec3(0,1,0)), h3(i + vec3(1,1,0)), f.x), f.y),
 		mix(mix(h3(i + vec3(0,0,1)), h3(i + vec3(1,0,1)), f.x), mix(h3(i + vec3(0,1,1)), h3(i + vec3(1,1,1)), f.x), f.y), f.z);
 }
+float mancha(vec2 d, float r) { return exp(-dot(d, d) / (r * r)); }
 
 void vertex() {
 	cor = COLOR;
+	// posição e normal de repouso (boca fechada): a cavidade da boca não muda de lugar
+	p_rep = (VERTEX - origem) * 100.0;
+	n_rep = NORMAL;
 	float a = -abre_boca * COLOR.a;
 	if (abs(a) > 0.0001) {
 		vec3 q = VERTEX - dobradica;
@@ -449,41 +659,99 @@ void vertex() {
 		vec3 n = NORMAL;
 		NORMAL = vec3(n.x, n.y * c - n.z * s, n.y * s + n.z * c);
 	}
-	p_obj = VERTEX;
+	p_obj = VERTEX - origem;
 }
 
 void fragment() {
-	vec3 p = p_obj * 100.0;  // centímetros
+	// boca aberta: no modelo os lábios se tocam, e os triângulos que ligam o de
+	// cima ao de baixo esticam até virar uma placa de pele na abertura. Mede-se
+	// o quanto cada triângulo esticou (posição atual / de repouso): na frente
+	// da boca os esticados somem (aparecem a cavidade, os dentes e a língua);
+	// nos cantos, mais para dentro, viram parede escura da cavidade.
+	float esticado = 0.0;
+	if (abre_boca > 0.002) {
+		float ex = length(dFdx(p_obj)) * 100.0 / max(length(dFdx(p_rep)), 1e-5);
+		float ey = length(dFdy(p_obj)) * 100.0 / max(length(dFdy(p_rep)), 1e-5);
+		float zona = (1.0 - smoothstep(2.7, 3.4, abs(p_rep.x))) * smoothstep(-6.2, -5.4, p_rep.y) * smoothstep(-3.1, -3.6, p_rep.y);
+		esticado = smoothstep(1.6, 2.4, max(ex, ey)) * zona;
+		if (esticado > 0.5 && p_rep.z < -9.75) {
+			discard;
+		}
+	}
+	vec3 p = p_obj * 100.0;  // centímetros; origem entre os ouvidos, rosto para -Z
 	float v1 = ruido(p * 0.35);
 	float v2 = ruido(p * 1.3 + 7.0);
+	float v3 = ruido(p * 0.11 + 3.0);
+	float v4 = ruido(p * 3.1 + 11.0);
 	vec3 c = albedo.rgb;
-	// variação: bochechas/nariz/orelhas mais avermelhados, testa mais amarelada
-	float rubor = smoothstep(0.35, 0.0, length(vec2(abs(p.x) - 4.2, p.y + 1.0)) / 6.0);
-	rubor += smoothstep(3.0, 0.0, length(vec2(p.x, p.y + 1.2))) * 0.6;
-	c *= mix(vec3(1.0), vec3(1.05, 0.9, 0.86), clamp(rubor, 0.0, 1.0) * 0.6);
-	c *= 0.94 + 0.12 * v1;
+	float frente = smoothstep(-3.0, -7.0, p.z);
+	// tom irregular: manchas largas (amarelo/rosado) e variação fina
+	c *= mix(vec3(1.0), vec3(1.05, 0.93, 0.88), smoothstep(0.3, 0.8, v3) * 0.7);
+	c *= 0.95 + 0.1 * v1;
+	c *= 0.985 + 0.03 * v4;
+	// zonas avermelhadas: maçãs do rosto, nariz, orelhas, queixo
+	float verm = mancha(vec2(abs(p.x) - 3.9, p.y + 1.4), 2.4) * frente;
+	verm += mancha(vec2(p.x, p.y + 1.6), 1.5) * smoothstep(-8.5, -11.0, p.z) * 1.1;
+	verm += smoothstep(6.6, 7.6, abs(p.x)) * 0.8;
+	verm += mancha(vec2(p.x * 0.8, p.y + 8.2), 2.0) * frente * 0.45;
+	c *= mix(vec3(1.0), vec3(1.08, 0.82, 0.8), clamp(verm * rubor, 0.0, 1.3) * 0.55);
+	// testa e têmporas: um pouco mais amareladas
+	c *= mix(vec3(1.0), vec3(1.03, 1.0, 0.9), smoothstep(3.5, 7.5, p.y) * 0.6);
+	// olheiras: violáceas e mais escuras sob os olhos (crescem com a idade)
+	float olh = mancha(vec2(abs(p.x) - 3.0, (p.y - 0.5) * 1.7), 1.3) * frente;
+	c *= mix(vec3(1.0), vec3(0.84, 0.76, 0.82), olh * (0.35 + 0.5 * idade));
 	// sardas no nariz e maçãs do rosto
 	if (sardas > 0.0) {
 		float zona = smoothstep(7.0, 2.0, length(vec2(abs(p.x) * 0.7, p.y + 0.6)));
 		float pinta = smoothstep(0.78, 0.86, ruido(p * 2.6 + 3.0));
 		c *= 1.0 - zona * pinta * sardas * 0.35 * vec3(0.7, 0.9, 1.0);
 	}
+	// manchas de idade, discretas
+	c *= 1.0 - idade * 0.12 * smoothstep(0.72, 0.82, ruido(p * 0.9 + 21.0)) * vec3(0.5, 0.7, 0.9);
 	// lábios (máscara em COLOR.b)
 	float lb = smoothstep(0.2, 0.7, cor.b);
+	// sombra de barba: buço, queixo e mandíbula (não nos lábios)
+	float zb = smoothstep(-2.6, -3.4, p.y) * smoothstep(-13.0, -11.0, p.y) * smoothstep(-1.0, -5.5, p.z);
+	zb *= 1.0 - smoothstep(3.6, 5.5, abs(p.x) - max(0.0, -p.y - 6.0) * 0.6);
+	zb *= 1.0 - mancha(vec2(abs(p.x) - 3.6, p.y + 2.2), 1.6);
+	float fio = smoothstep(0.35, 0.8, ruido(p * 7.0 + 5.0));
+	c = mix(c, c * vec3(0.66, 0.68, 0.7), clamp(zb * barba * (0.55 + 0.45 * fio), 0.0, 1.0) * (1.0 - lb));
 	c = mix(c, labio.rgb * (0.92 + 0.1 * v2), lb);
+	// dentro da boca: escuro (as paredes da cavidade só aparecem com a boca aberta)
+	float boca = (1.0 - smoothstep(2.0, 2.9, abs(p.x))) * smoothstep(-6.4, -5.6, p.y) * smoothstep(-3.0, -3.8, p.y);
+	boca *= smoothstep(-10.2, -9.3, p.z) * smoothstep(0.5, 0.2, cor.r);
+	c *= 1.0 - boca * 0.8;
+	// cavidade da boca (céu, assoalho e laterais, atrás dos lábios): escura e
+	// avermelhada — com a boca aberta não aparece "pele" lá dentro
+	float cav = (1.0 - smoothstep(2.1, 2.9, abs(p_rep.x))) * smoothstep(-5.95, -5.45, p_rep.y) * smoothstep(-3.45, -3.95, p_rep.y);
+	// perto dos lábios só as faces internas (normal para cima/baixo/dentro);
+	// no fundo (garganta, de frente para a câmera) tudo é cavidade
+	cav *= smoothstep(-10.05, -9.4, p_rep.z) * max(smoothstep(-0.65, -0.3, n_rep.z), smoothstep(-9.0, -8.2, p_rep.z));
+	// a face interna dos lábios fica vermelha e úmida; mais para dentro, escuro
+	float fundo = smoothstep(-9.5, -8.3, p_rep.z);
+	vec3 interior = mix(labio.rgb * vec3(0.62, 0.42, 0.42), vec3(0.09, 0.025, 0.025), fundo);
+	cav = max(cav, esticado);
+	c = mix(c, interior, cav);
 	ALBEDO = c;
-	AO = mix(1.0, cor.r, 0.6);
-	AO_LIGHT_AFFECT = 0.15;
+	AO = mix(1.0, cor.r, 0.7) * (1.0 - cav * 0.7);
+	AO_LIGHT_AFFECT = 0.25;
 	float poro = ruido(p * 9.0);
-	ROUGHNESS = clamp(0.5 + 0.18 * v2 - 0.1 * lb + 0.12 * (poro - 0.5), 0.25, 0.85);
-	SPECULAR = 0.45;
-	// microrrelevo dos poros na normal
+	// zona T (testa, nariz, queixo) mais oleosa; bochechas mais secas
+	float zona_t = max(smoothstep(1.8, 0.0, abs(p.x)) * smoothstep(-9.0, 7.0, p.y), smoothstep(3.0, 7.0, p.y) * smoothstep(5.0, 2.0, abs(p.x)));
+	float rug = 0.52 - 0.12 * zona_t * frente + 0.16 * (v2 - 0.5) + 0.12 * (poro - 0.5) + 0.08 * idade;
+	ROUGHNESS = clamp(mix(rug, 0.32, lb), 0.28, 0.85);
+	SPECULAR = 0.42;
+	// microrrelevo dos poros na normal (mais fortes no nariz e bochechas)
 	float e = 0.35;
 	float px = ruido((p + vec3(e, 0, 0)) * 9.0) - poro;
 	float py = ruido((p + vec3(0, e, 0)) * 9.0) - poro;
-	NORMAL_MAP = normalize(vec3(-px * 0.6, -py * 0.6, 1.0)) * 0.5 + 0.5;
+	float forca = 0.45 + 0.35 * verm;
+	NORMAL_MAP = normalize(vec3(-px * forca, -py * forca, 1.0)) * 0.5 + 0.5;
 	NORMAL_MAP_DEPTH = 0.35;
-	SSS_STRENGTH = 0.32;
+	SSS_STRENGTH = 0.55 * (1.0 - cav * 0.8);
+	// pelinhos finos: um brilho rasante suave na silhueta
+	RIM = 0.18;
+	RIM_TINT = 0.6;
 }
 """
 
@@ -568,34 +836,93 @@ void fragment() {
 }
 """
 
-## Olho: esclera úmida com vasinhos, íris radial com anel do limbo e pupila
-## (a córnea transparente por cima dá o reflexo).
+## Olho (globo): projeção pela direção do olhar (eixo -Z do olho, no espaço
+## do olho com centro na instance uniform "centro"). Esclera levemente rosada
+## com vasinhos e cantos avermelhados, íris com fibras radiais, colarete,
+## criptas e anel do limbo, pupila escura, sombra da pálpebra superior em
+## cima e oclusão nos cantos. A córnea (SH_CORNEA) dá o reflexo por cima.
 const SH_OLHO := """
 shader_type spatial;
+render_mode cull_back;
 uniform vec4 iris : source_color = vec4(0.35, 0.45, 0.55, 1.0);
 uniform vec4 iris2 : source_color = vec4(0.55, 0.6, 0.62, 1.0);
-varying vec3 p_obj;
-void vertex() { p_obj = VERTEX; }
+uniform vec4 esclera : source_color = vec4(0.8, 0.72, 0.68, 1.0);
+uniform float pupila = 1.0;
+instance uniform vec3 centro = vec3(0.0);
+varying vec3 p_olho;
+void vertex() { p_olho = (VERTEX - centro) * 1000.0; }  // milímetros
 float h(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+float r1(float x) { float i = floor(x); float f = fract(x); f = f * f * (3.0 - 2.0 * f); return mix(h(vec2(i, 0.0)), h(vec2(i + 1.0, 0.0)), f); }
+float r2(vec2 x) {
+	vec2 i = floor(x); vec2 f = fract(x); f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y);
+}
 void fragment() {
-	vec3 p = p_obj * 1000.0;  // milímetros
-	float r = length(p.xy);
-	float frente = step(p.z, -8.0);
-	vec3 esclera = vec3(0.93, 0.9, 0.86);
-	float lado = smoothstep(4.0, 11.0, r);
-	esclera = mix(esclera, vec3(0.92, 0.75, 0.72), lado * 0.35);
+	vec3 p = p_olho;
+	vec3 d = normalize(p);
+	float r = length(p.xy);                      // distância ao eixo do olhar
+	float frente = smoothstep(-5.0, -8.0, p.z);  // hemisfério da frente
 	float ang = atan(p.y, p.x);
-	float raios = h(vec2(floor(ang * 18.0), 1.0));
-	float fibras = 0.75 + 0.25 * sin(ang * 60.0 + raios * 6.0) * (0.5 + 0.5 * raios);
-	vec3 ci = mix(iris2.rgb, iris.rgb, smoothstep(1.5, 5.2, r)) * fibras;
-	ci = mix(ci, iris.rgb * 0.45, smoothstep(4.6, 5.6, r));  // anel do limbo
-	float pupila = smoothstep(2.3, 2.0, r);
-	vec3 c = mix(esclera, ci, smoothstep(5.9, 5.6, r) * frente);
-	c = mix(c, vec3(0.01), pupila * frente);
+	const float LIMBO = 5.75;
+	float rp = 1.85 * pupila;
+	// --- esclera: branco-rosada, mais vermelha nos cantos, com vasinhos
+	vec3 esc = esclera.rgb;
+	float canto = smoothstep(5.0, 11.0, abs(p.x)) * (0.6 + 0.4 * frente);
+	esc = mix(esc, vec3(0.78, 0.46, 0.42), canto * 0.55);
+	float veia = smoothstep(0.93, 0.985, r2(vec2(ang * 9.0, r * 0.35)) * (0.6 + 0.4 * r2(vec2(ang * 31.0, r * 1.4))));
+	esc = mix(esc, vec3(0.6, 0.12, 0.1), veia * smoothstep(6.5, 10.5, r) * 0.55);
+	// --- íris: fibras radiais (ruído esticado no ângulo), colarete e criptas
+	float rn = clamp((r - rp) / (LIMBO - rp), 0.0, 1.0);
+	float fibras = r2(vec2(ang * 38.0, r * 1.2)) * 0.6 + r1(ang * 95.0 + r * 0.7) * 0.4;
+	float criptas = smoothstep(0.62, 0.8, r2(vec2(ang * 11.0, r * 1.9) + 4.0)) * smoothstep(0.15, 0.4, rn) * smoothstep(0.85, 0.6, rn);
+	vec3 ci = mix(iris2.rgb, iris.rgb, smoothstep(0.15, 0.75, rn));
+	ci *= 0.62 + 0.62 * fibras;
+	float colarete = exp(-pow((rn - 0.3 - 0.04 * sin(ang * 14.0)) / 0.07, 2.0));
+	ci = mix(ci, iris2.rgb * 1.35, colarete * 0.45);
+	ci *= 1.0 - criptas * 0.4;
+	ci = mix(ci, iris.rgb * 0.22, smoothstep(0.78, 1.0, rn));          // anel do limbo
+	ci = mix(ci, ci * 0.55, smoothstep(0.12, 0.0, rn));                  // borda da pupila
+	float na_iris = (1.0 - smoothstep(LIMBO - 0.35, LIMBO + 0.25, r)) * frente;
+	vec3 c = mix(esc, ci, na_iris);
+	float pup = (1.0 - smoothstep(rp - 0.12, rp + 0.08, r)) * frente;
+	c = mix(c, vec3(0.004, 0.004, 0.005), pup);
+	// --- sombra da pálpebra superior (e dos cílios) e oclusão dos cantos
+	float palp = smoothstep(1.2, 5.2, p.y);
+	float ocl = (1.0 - 0.6 * palp) * (1.0 - 0.45 * smoothstep(6.5, 11.0, abs(p.x))) * (1.0 - 0.25 * smoothstep(-2.5, -6.0, p.y));
+	ALBEDO = c * ocl;
+	AO = ocl;
+	AO_LIGHT_AFFECT = 0.6;
+	ROUGHNESS = mix(0.22, 0.45, na_iris);
+	SPECULAR = 0.45;
+	SSS_STRENGTH = 0.25 * (1.0 - na_iris);
+}
+"""
+
+## Córnea: lente transparente que só soma luz (reflexo especular da luz
+## principal, um "catchlight" fixo de softbox no alto, à esquerda de quem vê, e
+## um leve Fresnel nas bordas). Não escreve profundidade: a íris fica por baixo.
+const SH_CORNEA := """
+shader_type spatial;
+render_mode unshaded, blend_add, cull_back, depth_draw_never, shadows_disabled, fog_disabled;
+uniform vec3 caixa_luz = vec3(-0.42, 0.5, 0.76);
+uniform float brilho = 2.2;
+instance uniform vec3 centro = vec3(0.0);
+void fragment() {
+	vec3 n = normalize(NORMAL);
+	vec3 v = normalize(VIEW);
+	vec3 r = reflect(-v, n);
+	vec3 l = normalize(caixa_luz);
+	float k = dot(r, l);
+	// softbox: um retângulo arredondado de luz refletido na córnea
+	vec3 lx = normalize(cross(vec3(0.0, 1.0, 0.0), l));
+	vec3 ly = cross(l, lx);
+	vec2 q = vec2(dot(r, lx), dot(r, ly)) / max(k, 0.001);
+	float caixa = (1.0 - smoothstep(0.08, 0.13, abs(q.x))) * (1.0 - smoothstep(0.1, 0.16, abs(q.y))) * step(0.0, k);
+	// segunda luz, menor e mais fraca, embaixo do outro lado
+	float ponto = smoothstep(0.9965, 0.9993, dot(r, normalize(vec3(0.55, -0.25, 0.8))));
+	float fres = pow(1.0 - clamp(dot(n, v), 0.0, 1.0), 4.0);
+	vec3 c = vec3(1.0, 0.98, 0.95) * caixa * brilho + vec3(0.8, 0.9, 1.0) * ponto * 0.5 + vec3(0.06, 0.07, 0.08) * fres;
 	ALBEDO = c;
-	ROUGHNESS = 0.35;
-	SPECULAR = 0.3;
-	SSS_STRENGTH = 0.15 * (1.0 - frente);
 }
 """
 

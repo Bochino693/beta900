@@ -11,6 +11,28 @@ extends Node3D
 ##  O nó fica na posição dos olhos do piloto, olhando para -Z (medidas em metros).
 ## =============================================================================
 
+## Perfis de cabine, um por nave da TEG. Cada perfil diz qual canopi esculpido
+## montar (ModelosNaves), onde ficam os olhos do piloto (em relação ao pivô da
+## nave), o campo de visão e a ÁREA LIVRE DO VIDRO na tela — a fração da tela
+## sem painel, colunas nem moldura. Tudo o que é desenhado sobre a vista (nomes
+## do mapa, marcadores, avisos) fica dentro dela, então uma nave com vidro
+## maior ou painel mais baixo ganha mais espaço de visão sem mexer no resto.
+## A nave nova do Ato II entra aqui com o seu canopi (naves.py: CAB_* dela),
+## e Game.config["nave"] escolhe o perfil (--nave=ID para testar).
+const PERFIS := {
+	"x1": {
+		"nome": "X-1",
+		"modelo": "cabine_interior",
+		"olhos": Vector3(0, 0.5, -0.75),
+		"fov": 80.0,
+		# vidro livre: entre as colunas do canopi, abaixo da moldura e acima do painel
+		"vista": Rect2(0.11, 0.075, 0.78, 0.6),
+		# aviso projetado no vidro, abaixo do centro da vista
+		"aviso": Vector3(0, -0.12, -0.9),
+	},
+}
+const PERFIL_PADRAO := "x1"
+
 const MAX_CONTATOS := 32
 const TIPOS_CONTATO := {"inimigo": 0.0, "item": 1.0, "buraco": 2.0, "planeta": 3.0, "portal": 4.0}
 enum { SISTEMAS, VELOCIDADE, RADAR, STATUS, NAV }
@@ -243,6 +265,31 @@ var _manche_r := Vector3.ZERO
 var _hd := false
 
 
+## Nave que o piloto voa agora (o perfil de cabine dela).
+static func id_nave() -> String:
+	var id := str(Game.args.get("nave", Game.config.get("nave", PERFIL_PADRAO)))
+	return id if PERFIS.has(id) else PERFIL_PADRAO
+
+
+static func perfil(id: String = "") -> Dictionary:
+	return PERFIS[id if PERFIS.has(id) else id_nave()]
+
+
+## Olhos do piloto em relação ao pivô da nave (a câmera de cabine fica aqui).
+static func olhos() -> Vector3:
+	return perfil()["olhos"]
+
+
+static func fov() -> float:
+	return float(perfil()["fov"])
+
+
+## Área livre do vidro em pixels, para uma tela deste tamanho.
+static func vista_livre(tela: Vector2) -> Rect2:
+	var v: Rect2 = perfil()["vista"]
+	return Rect2(v.position * tela, v.size * tela)
+
+
 static func _shader() -> Shader:
 	if _shader_tela == null:
 		_shader_tela = Shader.new()
@@ -254,7 +301,8 @@ func _ready() -> void:
 	# cabine esculpida (naves.glb): canopi, painel, consoles, manche, manete,
 	# vidro e emblema; sem o .glb, uma reserva simples com os mesmos pivôs
 	var cab: Node3D
-	var hd: Variant = Modelos.do_modulo("criar", "cabine_interior")
+	var p := perfil()
+	var hd: Variant = Modelos.do_modulo("criar", str(p["modelo"]))
 	if hd is Node3D:
 		cab = hd as Node3D
 		_hd = true
@@ -301,7 +349,7 @@ func _ready() -> void:
 	_txt_alerta.modulate = Color(2.0, 0.42, 0.3)
 	_txt_alerta.outline_size = 0
 	_txt_alerta.shaded = false
-	_txt_alerta.position = Vector3(0, -0.12, -0.9)
+	_txt_alerta.position = p["aviso"]
 	add_child(_txt_alerta)
 	Modelos.desligar_sombras(self)
 

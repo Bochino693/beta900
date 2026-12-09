@@ -398,6 +398,8 @@ func _menu_opcoes() -> void:
 	vm.pressed.connect(_ciclar_volume_de.bind(vm, "volume_musica", "Música"))
 	var ve := _botao("Efeitos: %d%%" % _pct_volume("volume_efeitos"), Callable(), "Volume dos efeitos e dos sons de ambiente.")
 	ve.pressed.connect(_ciclar_volume_de.bind(ve, "volume_efeitos", "Efeitos"))
+	var vv := _botao("Vozes: %d%%" % roundi(float(Game.config.get("volume_voz", 1.0)) * 100.0), Callable(), "Volume das falas dos personagens nas transmissões e cinemáticas.")
+	vv.pressed.connect(_ciclar_volume_voz.bind(vv))
 	var inv := _botao("Inverter eixo Y (navegação): " + _sim_nao(bool(Game.config["inverter_y"])), Callable(), "Inverte cima/baixo no voo livre (mapa da galáxia e Modo Aventura), como em simuladores de voo.")
 	inv.pressed.connect(_ciclar_inverter.bind(inv))
 	var cr := _botao("Modo de jogo: " + ("FICHAS (crédito)" if Game.modo_credito() else "LIVRE"), Callable(), "LIVRE: jogue à vontade.\nFICHAS (fliperama): cada jogo pede um crédito. Insira fichas com a tecla 5 / Insert ou o botão de ficha do gabinete. No Modo Arcade, sem vidas volta ao título e espera a próxima ficha.")
@@ -450,6 +452,16 @@ func _ciclar_volume_de(b: Button, chave: String, rotulo: String) -> void:
 
 func _pct_volume(chave: String) -> int:
 	return roundi(float(Game.config.get(chave, Musica.VOLUME_PADRAO[chave])) * 100.0)
+
+
+## Volume das vozes (barramento "Voz"), como os outros: 0 a 100%, de 10 em 10.
+func _ciclar_volume_voz(b: Button) -> void:
+	var v := float(Game.config.get("volume_voz", 1.0)) + 0.1
+	Game.config["volume_voz"] = 0.0 if v > 1.01 else snappedf(v, 0.1)
+	if Game.voz != null:
+		Game.voz.aplicar_volume()
+	Game.salvar()
+	b.text = "Vozes: %d%%" % roundi(float(Game.config["volume_voz"]) * 100.0)
 
 
 func _ciclar_inverter(b: Button) -> void:

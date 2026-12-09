@@ -196,6 +196,9 @@ var _linha_local: ColorRect
 var _dica: Label
 var _cartao: Control
 var _fala_atual := -1
+var _fala_t0 := 0.0      # quando a fala atual começou
+var _fala_voz := false   # a fala atual tem voz (Game.voz): o texto segue a fala
+var _fim_plano := 0.0    # o plano estica se uma fala ainda não acabou
 var _tique := 0
 var _quad_brilho: QuadMesh
 var _mat_motor: StandardMaterial3D
@@ -240,6 +243,8 @@ func _ir_para(i: int) -> void:
 	_plano = i
 	_t_plano = 0.0
 	_fala_atual = -1
+	_fala_voz = false
+	_fim_plano = float((_planos[i] as Dictionary)["dur"])
 	_narracao.text = ""
 	_quem.text = ""
 	_camera.fov = 50.0
@@ -303,32 +308,49 @@ func _process(delta: float) -> void:
 	k = k * k * (3.0 - 2.0 * k)
 	_barra_cima.anchor_bottom = 0.11 * k
 	_barra_baixo.anchor_top = 1.0 - 0.13 * k
+	# narração e falas: cada uma espera a voz da anterior terminar; o texto
+	# aparece no ritmo da fala e o plano só acaba quando a última fala acaba
+	var falas: Array = d["falas"]
+	var voz: Voz = Game.voz
+	var ocupada := voz != null and voz.falando_agora(self)
+	var prox := _fala_atual + 1
+	if prox < falas.size() and _t_plano >= float(falas[prox][0]) and not ocupada:
+		_fala_atual = prox
+		var f: Array = falas[prox]
+		var cru := str(f[1])
+		var titulo := str(f[2]) if f.size() > 2 else "NARRADOR"
+		_narracao.text = Game.txt(cru)
+		_quem.text = Game.txt(str(f[2])).to_upper() if f.size() > 2 else ""
+		_narracao.visible_characters = 0
+		_fala_t0 = _t_plano
+		# o texto exibido: a Voz acha o cru dele (Game.txt_cru), sem confundir o nome do jogador
+		_fala_voz = voz != null and voz.falar(titulo, _narracao.text, self) > 0.0
+		ocupada = _fala_voz
+	if ocupada:
+		_fim_plano = maxf(_fim_plano, _t_plano + voz.restante() + 0.7)
+	elif _fala_atual + 1 < falas.size() and _t_plano > _fim_plano - 0.6:
+		_fim_plano = _t_plano + 0.6
+	if _fala_atual >= 0:
+		var total := _narracao.text.length()
+		var n := int((_t_plano - _fala_t0) * VEL_TEXTO)
+		if _fala_voz:
+			n = voz.caracteres_visiveis(total) if ocupada else total
+		n = mini(n, total)
+		if n > _narracao.visible_characters and n <= total:
+			_tique += 1
+			if _tique % 3 == 0:
+				Game.sfx.tocar("tink", -34.0, 0.2)
+		_narracao.visible_characters = n
 	# local / data no canto
-	var a := clampf((_t_plano - 0.4) / 0.6, 0.0, 1.0) * clampf((dur - _t_plano) / 0.6, 0.0, 1.0)
+	var a := clampf((_t_plano - 0.4) / 0.6, 0.0, 1.0) * clampf((_fim_plano - _t_plano) / 0.6, 0.0, 1.0)
 	_local.modulate.a = a
 	_sub.modulate.a = a * 0.8
 	_linha_local.scale.x = clampf((_t_plano - 0.2) / 0.7, 0.0, 1.0)
-	# narração digitada
-	var falas: Array = d["falas"]
-	for j in range(falas.size() - 1, -1, -1):
-		if _t_plano >= float(falas[j][0]):
-			if j != _fala_atual:
-				_fala_atual = j
-				_narracao.text = Game.txt(str(falas[j][1]))
-				_quem.text = Game.txt(str(falas[j][2])).to_upper() if (falas[j] as Array).size() > 2 else ""
-				_narracao.visible_characters = 0
-			var n := int((_t_plano - float(falas[j][0])) * VEL_TEXTO)
-			if n != _narracao.visible_characters and n <= _narracao.text.length():
-				_tique += 1
-				if _tique % 3 == 0:
-					Game.sfx.tocar("tink", -34.0, 0.2)
-			_narracao.visible_characters = n
-			break
-	var fim := clampf((dur - _t_plano) / 0.5, 0.0, 1.0)
+	var fim := clampf((_fim_plano - _t_plano) / 0.5, 0.0, 1.0)
 	_narracao.modulate.a = fim
 	_quem.modulate.a = fim * 0.9
 	_dica.modulate.a = clampf((_t_total - 2.0) / 1.0, 0.0, 0.55)
-	if _t_plano >= dur and not _trocando:
+	if _t_plano >= _fim_plano and not _trocando:
 		if _plano + 1 < _planos.size():
 			_ir_para(_plano + 1)
 		else:
@@ -340,6 +362,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if event.is_action_pressed("pausar") or event.is_action_pressed("ui_accept") or event.is_action_pressed("atirar"):
 		get_viewport().set_input_as_handled()
+		if Game.voz != null:
+			Game.voz.parar()
 		_mostrar_cartao()
 
 
@@ -2144,11 +2168,7 @@ func _montar_cerimonia(r: Node3D) -> Callable:
 	return func(t: float, k: float) -> void:
 		x1.position.y = 2.6 + sin(t * 0.8) * 0.06
 		ala_nave.position.y = 2.6 + sin(t * 0.8 + 1.4) * 0.06
-		# Vega fala (o busto esculpido mexe a boca)
-		var fala := t > 5.6 and t < 12.6
-		if fala != bool(estado["falando"]) and vega != null and vega.has_method("falar"):
-			vega.call("falar", fala)
-		estado["falando"] = fala
+		# Vega fala pela Voz: o busto esculpido (voz_id "vega") mexe a boca sozinho
 		# as medalhas
 		for i in medalhas.size():
 			var t0 := 10.4 + i * 0.9

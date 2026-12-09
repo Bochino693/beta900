@@ -1,0 +1,1550 @@
+[
+ {
+  "chave": "dfe63222041d",
+  "personagem": "vega",
+  "texto_falado": "Módulo abissal ativo: o gerador de escudo envolveu a X-1 num campo de pressão e os motores viraram hidrojatos. Lá embaixo a pressão esmaga aço — não encoste o campo nas rochas.",
+  "arquivo": "audio/vozes/dfe63222041d.ogg",
+  "genero": "ambos",
+  "titulo": "TRANSMISSÃO — ALMIRANTE VEGA",
+  "origem": "fase_base.gd:174"
+ },
+ {
+  "chave": "129b2f280a03",
+  "personagem": "vega",
+  "texto_falado": "Primeira missão da TEG: Talassor, um titã que se coroou Rei dos Mares, tomou Nerídia com seu tridente e aprisionou o povo-coral, os Nerídios, em bolhas-prisão espalhadas pelo cânion. Estoure as bolhas para libertá-los e enfrente o tirano no fundo do abismo!",
+  "arquivo": "audio/vozes/129b2f280a03.ogg",
+  "genero": "ambos",
+  "titulo": "TRANSMISSÃO — ALMIRANTE VEGA",
+  "origem": "fase_base.gd:183"
+ },
+ {
+  "chave": "bd8b118c7c03",
+  "personagem": "vega",
+  "texto_falado": "Módulo abissal ativo: o gerador de escudo envolveu a X-1 num campo de pressão e os motores viraram hidrojatos. Lá embaixo a pressão esmaga aço — não encoste o campo nas rochas.\n\nPrimeira missão da TEG: Talassor, um titã que se coroou Rei dos Mares, tomou Nerídia com seu tridente e aprisionou o povo-coral, os Nerídios, em bolhas-prisão espalhadas pelo cânion. Estoure as bolhas para libertá-los e enfrente o tirano no fundo do abismo!",
+  "arquivo": "audio/vozes/bd8b118c7c03.ogg",
+  "genero": "ambos",
+  "titulo": "TRANSMISSÃO — ALMIRANTE VEGA",
+  "origem": "fase_base.gd:183"
+ },
+ {
+  "chave": "3843a5fe315d",
+  "personagem": "vega",
+  "texto_falado": "A TEG recebeu um pedido de socorro de Verdânia: a Vespa-Rainha Colossal tomou o trono com a ajuda dos robôs mineradores, e os Verdanos, guardiões da floresta, estão presos em jaulas de ferro ao longo do rio. Abra as jaulas a tiros e derrube a imperatriz!",
+  "arquivo": "audio/vozes/3843a5fe315d.ogg",
+  "genero": "ambos",
+  "titulo": "TRANSMISSÃO — ALMIRANTE VEGA",
+  "origem": "fase_base.gd:183"
+ },
+ {
+  "chave": "9cc9a9dfc933",
+  "personagem": "vega",
+  "texto_falado": "Piratas a serviço da Legião Ferrum bloqueiam o Cinturão de Ferro, a rota dos cargueiros da TEG até Verdânia. Abra caminho entre os asteroides e cuidado com os buracos negros: pegue os Estabilizadores Gravitacionais!",
+  "arquivo": "audio/vozes/9cc9a9dfc933.ogg",
+  "genero": "ambos",
+  "titulo": "TRANSMISSÃO — ALMIRANTE VEGA",
+  "origem": "fase_base.gd:183"
+ },
+ {
+  "chave": "29c395554995",
+  "personagem": "vega",
+  "texto_falado": "Do outro lado da Nebulosa Carmesim fica Ferrum, o mundo-fábrica de onde vem toda a Legião. A fronteira é vigiada por cristais vivos e por um aglomerado de buracos negros. Atravesse e chegue ao Planeta dos Robôs!",
+  "arquivo": "audio/vozes/29c395554995.ogg",
+  "genero": "ambos",
+  "titulo": "TRANSMISSÃO — ALMIRANTE VEGA",
+  "origem": "fase_base.gd:183"
+ },
+ {
+  "chave": "555ffc1e0ff7",
+  "personagem": "vega",
+  "texto_falado": "Ferrum é governado pelo Grande Soldador, o imperador que constrói a Legião. Os robôs operários foram reprogramados à força e trancados em cápsulas de controle. Para o Comando da TEG, esta é a última missão: com o Soldador derrotado, a crise de Ártemis termina. Destrua as cápsulas e enfrente o imperador na Grande Forja!",
+  "arquivo": "audio/vozes/555ffc1e0ff7.ogg",
+  "genero": "ambos",
+  "titulo": "TRANSMISSÃO — ALMIRANTE VEGA",
+  "origem": "fase_base.gd:183"
+ },
+ {
+  "chave": "88ffffe68baa",
+  "personagem": "vega",
+  "texto_falado": "Depois da queda da Estação Aurora, a Armada Suprema tomou os estaleiros da Legião no Corredor das Cinzas. Entre nuvens de fuligem e meteoros em chamas, esquadras da TEG lutam para abrir caminho até Ígnea. Um encouraçado-forja vigia a passagem: atravesse a batalha e afunde a nau!",
+  "arquivo": "audio/vozes/88ffffe68baa.ogg",
+  "genero": "ambos",
+  "titulo": "TRANSMISSÃO — ALMIRANTE VEGA",
+  "origem": "fase_base.gd:183"
+ },
+ {
+  "chave": "3f970939361a",
+  "personagem": "vega",
+  "texto_falado": "Ignar, um colosso de magma vestido com armadura de obsidiana, é o vassalo dos Imperadores Supremos em Ígnea, e a Armada desceu para protegê-lo: no céu de cinzas, caças da TEG e da Armada se enfrentam. Os Ígneos, o povo-salamandra, estão acorrentados em jaulas de obsidiana sobre os rios de lava. Quebre as jaulas e apague o Senhor das Brasas!",
+  "arquivo": "audio/vozes/3f970939361a.ogg",
+  "genero": "ambos",
+  "titulo": "TRANSMISSÃO — ALMIRANTE VEGA",
+  "origem": "fase_base.gd:183"
+ },
+ {
+  "chave": "42eea45e7f99",
+  "personagem": "vega",
+  "texto_falado": "O Corredor Gelado é um rio de cometas e estilhaços de gelo. A Armada Suprema escavou uma fortaleza no maior deles para fechar o caminho até Glacialis, onde a TEG perdeu contato com duas esquadras. Desvie dos cometas e derrube a fortaleza!",
+  "arquivo": "audio/vozes/42eea45e7f99.ogg",
+  "genero": "ambos",
+  "titulo": "TRANSMISSÃO — ALMIRANTE VEGA",
+  "origem": "fase_base.gd:183"
+ },
+ {
+  "chave": "b596f97a3a33",
+  "personagem": "vega",
+  "texto_falado": "Bórea, uma serpente colossal de gelo coroada pelos Imperadores Supremos, congelou o planeta e prendeu os Glaciais em blocos de gelo nas cavernas. Os sobreviventes da TEG resistem na nevasca. Quebre os blocos a tiros e enfrente a serpente no coração da tempestade!",
+  "arquivo": "audio/vozes/b596f97a3a33.ogg",
+  "genero": "ambos",
+  "titulo": "TRANSMISSÃO — ALMIRANTE VEGA",
+  "origem": "fase_base.gd:183"
+ },
+ {
+  "chave": "38a038f6c93b",
+  "personagem": "vega",
+  "texto_falado": "A estrela Ártemis está em fúria: labaredas solares varrem a rota até Arenária, onde a TEG localizou um campo de prisioneiros. No meio da tempestade nada uma Arraia de Plasma domada pela Armada. Fuja das labaredas e vença a criatura!",
+  "arquivo": "audio/vozes/38a038f6c93b.ogg",
+  "genero": "ambos",
+  "titulo": "TRANSMISSÃO — ALMIRANTE VEGA",
+  "origem": "fase_base.gd:183"
+ },
+ {
+  "chave": "8487dfb6620c",
+  "personagem": "vega",
+  "texto_falado": "Kheprax, um escaravelho colossal de bronze e ouro, declarou-se faraó de Arenária e escava as ruínas antigas atrás de um poder esquecido. Os Arenitas estão presos em sarcófagos ao longo do cânion. Liberte-os e derrube o Escaravelho-Rei!",
+  "arquivo": "audio/vozes/8487dfb6620c.ogg",
+  "genero": "ambos",
+  "titulo": "TRANSMISSÃO — ALMIRANTE VEGA",
+  "origem": "fase_base.gd:183"
+ },
+ {
+  "chave": "4fb187e46906",
+  "personagem": "vega",
+  "texto_falado": "A Fenda Prismática é uma rachadura no espaço onde a luz se parte em mil cores. Do outro lado está Cristalis, o coração da Legião. Uma hidra de cristal guarda a fenda. Atravesse os prismas e quebre suas três cabeças!",
+  "arquivo": "audio/vozes/4fb187e46906.ogg",
+  "genero": "ambos",
+  "titulo": "TRANSMISSÃO — ALMIRANTE VEGA",
+  "origem": "fase_base.gd:183"
+ },
+ {
+  "chave": "aa70c11b0b29",
+  "personagem": "vega",
+  "texto_falado": "O Grande Soldador nunca foi o verdadeiro mestre: a Legião foi projetada pelo Arquiteto, a mente de cristal que governa Ártemis em nome dos Imperadores Supremos da Galáxia X. Ele silenciou os Cristalinos para usar o canto dos cristais como energia. Liberte o último povo, destrua o Arquiteto e abra o portal para a Galáxia X!",
+  "arquivo": "audio/vozes/aa70c11b0b29.ogg",
+  "genero": "ambos",
+  "titulo": "TRANSMISSÃO — ALMIRANTE VEGA",
+  "origem": "fase_base.gd:183"
+ },
+ {
+  "chave": "21a92f92e46f",
+  "personagem": "vega",
+  "texto_falado": "Tenente, o portal está aberto e a TEG inteira vai com você: a Esperança e todas as esquadras que ainda voam. Do outro lado do túnel de dobra fica a Galáxia X — e, em algum lugar dela, Ayla Moreno. A Armada Suprema vai tentar fechar a passagem. Mantenha a formação, proteja a Esperança e não pare até ver o céu da Galáxia X!",
+  "arquivo": "audio/vozes/21a92f92e46f.ogg",
+  "genero": "homem",
+  "titulo": "TRANSMISSÃO — ALMIRANTE VEGA",
+  "origem": "fase_base.gd:183"
+ },
+ {
+  "chave": "ce51a09aa882",
+  "personagem": "vega",
+  "texto_falado": "Tenente, o portal está aberto e a TEG inteira vai com você: a Esperança e todas as esquadras que ainda voam. Do outro lado do túnel de dobra fica a Galáxia X — e, em algum lugar dela, Caio Moreno. A Armada Suprema vai tentar fechar a passagem. Mantenha a formação, proteja a Esperança e não pare até ver o céu da Galáxia X!",
+  "arquivo": "audio/vozes/ce51a09aa882.ogg",
+  "genero": "mulher",
+  "titulo": "TRANSMISSÃO — ALMIRANTE VEGA",
+  "origem": "fase_base.gd:183"
+ },
+ {
+  "chave": "84e1ff187bf2",
+  "personagem": "vega",
+  "texto_falado": "Zênite, o Mundo-Trono: uma cidade do tamanho de um planeta, erguida em ônix e ouro para os Imperadores Supremos. Nas prisões da Cidadela estão povos de todos os mundos de Ártemis — e, no centro dela, a prisão de Ayla Moreno. Voe rasante pelas avenidas, derrube as baterias antiaéreas, abra as prisões e liberte a Tenente Ayla Moreno. Depois, juntos, subam até o Trono Supremo. Esta é a última batalha, Tenente.",
+  "arquivo": "audio/vozes/84e1ff187bf2.ogg",
+  "genero": "homem",
+  "titulo": "TRANSMISSÃO — ALMIRANTE VEGA",
+  "origem": "fase_base.gd:183"
+ },
+ {
+  "chave": "991465940292",
+  "personagem": "vega",
+  "texto_falado": "Zênite, o Mundo-Trono: uma cidade do tamanho de um planeta, erguida em ônix e ouro para os Imperadores Supremos. Nas prisões da Cidadela estão povos de todos os mundos de Ártemis — e, no centro dela, a prisão de Caio Moreno. Voe rasante pelas avenidas, derrube as baterias antiaéreas, abra as prisões e liberte o Tenente Caio Moreno. Depois, juntos, subam até o Trono Supremo. Esta é a última batalha, Tenente.",
+  "arquivo": "audio/vozes/991465940292.ogg",
+  "genero": "mulher",
+  "titulo": "TRANSMISSÃO — ALMIRANTE VEGA",
+  "origem": "fase_base.gd:183"
+ },
+ {
+  "chave": "e4d56b66331e",
+  "personagem": "lira",
+  "texto_falado": "Tenente, escute com atenção: decifrei as ruínas. Os Imperadores Supremos não governam só Ártemis. Da GALÁXIA X, eles escolhem um tirano para cada mundo do universo e obrigam os planetas a viver em ditadura — e quando um povo se liberta, mandam a Armada. Cada tirano que você derrubou era só um capataz deles. Mas existe um caminho até o trono: um portal antigo, escondido em Cristalis. E mais: os registros da Armada falam de prisioneiros da TEG levados pela fenda. Ayla Moreno está entre eles.",
+  "arquivo": "audio/vozes/e4d56b66331e.ogg",
+  "genero": "homem",
+  "titulo": "DRA. LIRA SOREN — CIÊNCIA DA TEG",
+  "origem": "fase_base.gd:189"
+ },
+ {
+  "chave": "c86d2d716a52",
+  "personagem": "lira",
+  "texto_falado": "Tenente, escute com atenção: decifrei as ruínas. Os Imperadores Supremos não governam só Ártemis. Da GALÁXIA X, eles escolhem um tirano para cada mundo do universo e obrigam os planetas a viver em ditadura — e quando um povo se liberta, mandam a Armada. Cada tirano que você derrubou era só um capataz deles. Mas existe um caminho até o trono: um portal antigo, escondido em Cristalis. E mais: os registros da Armada falam de prisioneiros da TEG levados pela fenda. Caio Moreno está entre eles.",
+  "arquivo": "audio/vozes/c86d2d716a52.ogg",
+  "genero": "mulher",
+  "titulo": "DRA. LIRA SOREN — CIÊNCIA DA TEG",
+  "origem": "fase_base.gd:189"
+ },
+ {
+  "chave": "5807dd524fd3",
+  "personagem": "lira",
+  "texto_falado": "Esta fenda é uma das janelas que os Imperadores Supremos usam para vigiar Ártemis. Do outro lado de Cristalis existe um portal antigo — a única passagem até a Galáxia X. Se o Arquiteto cair, o portal se abre.",
+  "arquivo": "audio/vozes/5807dd524fd3.ogg",
+  "genero": "ambos",
+  "titulo": "DRA. LIRA SOREN — CIÊNCIA DA TEG",
+  "origem": "fase_base.gd:189"
+ },
+ {
+  "chave": "18bfa0fa1141",
+  "personagem": "lira",
+  "texto_falado": "O Arquiteto é o vice-rei dos Imperadores Supremos. Ele não governa Ártemis: ele a administra para eles. Destrua-o e o portal para a Galáxia X vai se abrir. Lá acaba a ditadura — em todos os mundos do universo.",
+  "arquivo": "audio/vozes/18bfa0fa1141.ogg",
+  "genero": "ambos",
+  "titulo": "DRA. LIRA SOREN — CIÊNCIA DA TEG",
+  "origem": "fase_base.gd:189"
+ },
+ {
+  "chave": "ad601cd4bc00",
+  "personagem": "lira",
+  "texto_falado": "Tenente, os sensores da Esperança captaram um sinal da TEG do outro lado do portal: é o transponder de Ayla Moreno! Fraco, mas viva. Vem de Zênite, o Mundo-Trono dos Imperadores Supremos.",
+  "arquivo": "audio/vozes/ad601cd4bc00.ogg",
+  "genero": "homem",
+  "titulo": "DRA. LIRA SOREN — CIÊNCIA DA TEG",
+  "origem": "fase_base.gd:189"
+ },
+ {
+  "chave": "8805e1eae01a",
+  "personagem": "lira",
+  "texto_falado": "Tenente, os sensores da Esperança captaram um sinal da TEG do outro lado do portal: é o transponder de Caio Moreno! Fraco, mas vivo. Vem de Zênite, o Mundo-Trono dos Imperadores Supremos.",
+  "arquivo": "audio/vozes/8805e1eae01a.ogg",
+  "genero": "mulher",
+  "titulo": "DRA. LIRA SOREN — CIÊNCIA DA TEG",
+  "origem": "fase_base.gd:189"
+ },
+ {
+  "chave": "11af24ac8ce1",
+  "personagem": "talassor",
+  "texto_falado": "\"EU SOU O OCEANO! CURVEM-SE DIANTE DO MEU TRIDENTE!\"",
+  "arquivo": "audio/vozes/11af24ac8ce1.ogg",
+  "genero": "ambos",
+  "titulo": "TALASSOR, O REI DOS MARES",
+  "origem": "fase_base.gd:748"
+ },
+ {
+  "chave": "6c66da022b06",
+  "personagem": "vespa_rainha",
+  "texto_falado": "\"A FLORESTA INTEIRA SERVE À COLMEIA! NINGUÉM ESCAPA!\"",
+  "arquivo": "audio/vozes/6c66da022b06.ogg",
+  "genero": "ambos",
+  "titulo": "VESPA-RAINHA COLOSSAL",
+  "origem": "fase_base.gd:748"
+ },
+ {
+  "chave": "170e7fb9c866",
+  "personagem": "fragata_corsaria",
+  "texto_falado": "\"NINGUÉM ATRAVESSA O CINTURÃO SEM PAGAR PEDÁGIO!\"",
+  "arquivo": "audio/vozes/170e7fb9c866.ogg",
+  "genero": "ambos",
+  "titulo": "FRAGATA CORSÁRIA",
+  "origem": "fase_base.gd:748"
+ },
+ {
+  "chave": "edc917c16cce",
+  "personagem": "olho_nebulosa",
+  "texto_falado": "\"INTRUSO DETECTADO. FRONTEIRA DE FERRUM. ELIMINAR.\"",
+  "arquivo": "audio/vozes/edc917c16cce.ogg",
+  "genero": "ambos",
+  "titulo": "OLHO DA NEBULOSA",
+  "origem": "fase_base.gd:748"
+ },
+ {
+  "chave": "957b6ecaa81a",
+  "personagem": "grande_soldador",
+  "texto_falado": "\"EU FORJEI CADA ROBÔ DESTA GALÁXIA. E QUEM ME DEU O FOGO JÁ ESTÁ A CAMINHO!\"",
+  "arquivo": "audio/vozes/957b6ecaa81a.ogg",
+  "genero": "ambos",
+  "titulo": "O GRANDE SOLDADOR",
+  "origem": "fase_base.gd:748"
+ },
+ {
+  "chave": "9f862e1939d4",
+  "personagem": "encouracado_fornalha",
+  "texto_falado": "\"A ARMADA NÃO RECUA. A ARMADA NÃO ESQUECE.\"",
+  "arquivo": "audio/vozes/9f862e1939d4.ogg",
+  "genero": "ambos",
+  "titulo": "ENCOURAÇADO FORNALHA",
+  "origem": "fase_base.gd:748"
+ },
+ {
+  "chave": "1bbc8f12b69d",
+  "personagem": "ignar",
+  "texto_falado": "\"ESTE MUNDO QUEIMA SOB O MEU COMANDO! VIRE CINZA!\"",
+  "arquivo": "audio/vozes/1bbc8f12b69d.ogg",
+  "genero": "ambos",
+  "titulo": "IGNAR, O SENHOR DAS BRASAS",
+  "origem": "fase_base.gd:748"
+ },
+ {
+  "chave": "154abc9c785f",
+  "personagem": "cometa_fortaleza",
+  "texto_falado": "\"BEM-VINDO AO FRIO DO ESPAÇO. AQUI NADA SOBREVIVE.\"",
+  "arquivo": "audio/vozes/154abc9c785f.ogg",
+  "genero": "ambos",
+  "titulo": "COMETA-FORTALEZA",
+  "origem": "fase_base.gd:748"
+ },
+ {
+  "chave": "43ee180fb585",
+  "personagem": "borea",
+  "texto_falado": "\"O INVERNO É ETERNO. E VOCÊ VAI CONGELAR COM ELE!\"",
+  "arquivo": "audio/vozes/43ee180fb585.ogg",
+  "genero": "ambos",
+  "titulo": "BÓREA, A SERPENTE DO INVERNO",
+  "origem": "fase_base.gd:748"
+ },
+ {
+  "chave": "15370a527c61",
+  "personagem": "arraia_plasma",
+  "texto_falado": "\"...ZZZRRRAAAHHH!\"",
+  "arquivo": "audio/vozes/15370a527c61.ogg",
+  "genero": "ambos",
+  "titulo": "ARRAIA DE PLASMA",
+  "origem": "fase_base.gd:748"
+ },
+ {
+  "chave": "1f0a804c13d5",
+  "personagem": "kheprax",
+  "texto_falado": "\"AS AREIAS ENTERRAM TODOS OS REIS. MENOS EU!\"",
+  "arquivo": "audio/vozes/1f0a804c13d5.ogg",
+  "genero": "ambos",
+  "titulo": "KHEPRAX, O ESCARAVELHO-REI",
+  "origem": "fase_base.gd:748"
+ },
+ {
+  "chave": "b78998b1471f",
+  "personagem": "hidra_cristal",
+  "texto_falado": "\"TRÊS VOZES. UM SÓ CANTO. O SEU FIM.\"",
+  "arquivo": "audio/vozes/b78998b1471f.ogg",
+  "genero": "ambos",
+  "titulo": "HIDRA DE CRISTAL",
+  "origem": "fase_base.gd:748"
+ },
+ {
+  "chave": "fa1c39ef6647",
+  "personagem": "arquiteto",
+  "texto_falado": "\"EU SIRVO AOS IMPERADORES SUPREMOS. NENHUM MUNDO É LIVRE. NEM O SEU.\"",
+  "arquivo": "audio/vozes/fa1c39ef6647.ogg",
+  "genero": "ambos",
+  "titulo": "O ARQUITETO",
+  "origem": "fase_base.gd:748"
+ },
+ {
+  "chave": "45027cd4639c",
+  "personagem": "arauto_supremo",
+  "texto_falado": "\"CURVA-TE, PEQUENA CHAMA. NINGUÉM ATRAVESSA O PORTAL SEM SER ANUNCIADO AOS SOBERANOS.\"",
+  "arquivo": "audio/vozes/45027cd4639c.ogg",
+  "genero": "ambos",
+  "titulo": "O ARAUTO SUPREMO",
+  "origem": "fase_base.gd:748"
+ },
+ {
+  "chave": "03660d300b9b",
+  "personagem": "imperadores",
+  "texto_falado": "\"AJOELHA-TE DIANTE DO TRONO, Tenente. TODOS OS MUNDOS DO UNIVERSO NOS PERTENCEM — E O TEU SERÁ O PRÓXIMO.\"",
+  "arquivo": "audio/vozes/03660d300b9b.ogg",
+  "genero": "ambos",
+  "titulo": "OS IMPERADORES SUPREMOS",
+  "origem": "fase_base.gd:748"
+ },
+ {
+  "chave": "df031d0dda9d",
+  "personagem": "vega",
+  "texto_falado": "Tenente, a frota da TEG chegou à órbita de Cristalis, mas a Armada Suprema chegou antes. Fique no vale: lá em cima é guerra aberta. Cada cristal que você ouve cantando é um Cristalino pedindo socorro.",
+  "arquivo": "audio/vozes/df031d0dda9d.ogg",
+  "genero": "ambos",
+  "titulo": "ALMIRANTE VEGA — NAVE-HOSPITAL ESPERANÇA",
+  "origem": "fase_cristal.gd:231"
+ },
+ {
+  "chave": "183c0e7ad315",
+  "personagem": "lira",
+  "texto_falado": "Tenente, os cristais gigantes não são decoração: são os Cristalinos mais antigos. O Arquiteto prende os jovens nos geodos e usa o canto deles como energia para a fortaleza. Cada geodo que você quebra enfraquece o escudo dele.",
+  "arquivo": "audio/vozes/183c0e7ad315.ogg",
+  "genero": "ambos",
+  "titulo": "DRA. LIRA SOREN — CIÊNCIA DA TEG",
+  "origem": "fase_cristal.gd:245"
+ },
+ {
+  "chave": "ab9f0fc6b348",
+  "personagem": "vega",
+  "texto_falado": "Perdemos duas fragatas sobre o lago, mas a linha está segurando. Tenente, a Armada está puxando os cruzadores para proteger a fortaleza. Isso quer dizer que você está no caminho certo.",
+  "arquivo": "audio/vozes/ab9f0fc6b348.ogg",
+  "genero": "ambos",
+  "titulo": "ALMIRANTE VEGA — NAVE-HOSPITAL ESPERANÇA",
+  "origem": "fase_cristal.gd:258"
+ },
+ {
+  "chave": "1874f5ec514e",
+  "personagem": "ayla_moreno",
+  "texto_falado": "...aqui é Ayla Moreno, da TEG... se alguém estiver ouvindo... o portal de Cristalis... é a única saída daqui... Tenente, se for você... não pare.",
+  "arquivo": "audio/vozes/ayla_moreno/1874f5ec514e.ogg",
+  "genero": "homem",
+  "titulo": "SINAL INTERCEPTADO — ORIGEM: ALÉM DO PORTAL",
+  "origem": "fase_cristal.gd:269"
+ },
+ {
+  "chave": "2fa862d66ad3",
+  "personagem": "caio_moreno",
+  "texto_falado": "...aqui é Caio Moreno, da TEG... se alguém estiver ouvindo... o portal de Cristalis... é a única saída daqui... Tenente, se for você... não pare.",
+  "arquivo": "audio/vozes/caio_moreno/2fa862d66ad3.ogg",
+  "genero": "mulher",
+  "titulo": "SINAL INTERCEPTADO — ORIGEM: ALÉM DO PORTAL",
+  "origem": "fase_cristal.gd:269"
+ },
+ {
+  "chave": "b4c2ba441442",
+  "personagem": "lira",
+  "texto_falado": "O portal... está aceso! Tenente, você conseguiu. Do outro lado fica a Galáxia X — e Ayla Moreno.",
+  "arquivo": "audio/vozes/b4c2ba441442.ogg",
+  "genero": "homem",
+  "titulo": "DRA. LIRA SOREN — CIÊNCIA DA TEG",
+  "origem": "fase_cristal.gd:330"
+ },
+ {
+  "chave": "322827e5b671",
+  "personagem": "lira",
+  "texto_falado": "O portal... está aceso! Tenente, você conseguiu. Do outro lado fica a Galáxia X — e Caio Moreno.",
+  "arquivo": "audio/vozes/322827e5b671.ogg",
+  "genero": "mulher",
+  "titulo": "DRA. LIRA SOREN — CIÊNCIA DA TEG",
+  "origem": "fase_cristal.gd:330"
+ },
+ {
+  "chave": "246d717efbfd",
+  "personagem": "ayla_moreno",
+  "texto_falado": "Tenente, a frota da TEG segura a Armada lá em cima. O campo de prisioneiros fica no fim deste cânion. Eu cubro o céu, você desce!",
+  "arquivo": "audio/vozes/ayla_moreno/246d717efbfd.ogg",
+  "genero": "homem",
+  "titulo": "ALA — {ALA}",
+  "origem": "fase_deserto.gd:159"
+ },
+ {
+  "chave": "246d717efbfd",
+  "personagem": "caio_moreno",
+  "texto_falado": "Tenente, a frota da TEG segura a Armada lá em cima. O campo de prisioneiros fica no fim deste cânion. Eu cubro o céu, você desce!",
+  "arquivo": "audio/vozes/caio_moreno/246d717efbfd.ogg",
+  "genero": "mulher",
+  "titulo": "ALA — {ALA}",
+  "origem": "fase_deserto.gd:159"
+ },
+ {
+  "chave": "a4f6dbd0e1af",
+  "personagem": "computador",
+  "texto_falado": "Tenente, há um transmissor da TEG dentro de um dos sarcófagos à frente. É um dos nossos! Atire na grade para libertar.",
+  "arquivo": "audio/vozes/a4f6dbd0e1af.ogg",
+  "genero": "ambos",
+  "titulo": "SINAL DA TEG",
+  "origem": "fase_deserto.gd:196"
+ },
+ {
+  "chave": "bae3b9ef0f24",
+  "personagem": "lira",
+  "texto_falado": "Tenente! Achei que ninguém viria. Estou bem — e decifrei parte destas ruínas. Voe até o grande mural no paredão: você precisa ver o que os antigos gravaram.",
+  "arquivo": "audio/vozes/bae3b9ef0f24.ogg",
+  "genero": "ambos",
+  "titulo": "DRA. LIRA SOREN — CIÊNCIA DA TEG",
+  "origem": "fase_deserto.gd:268"
+ },
+ {
+  "chave": "5f6fdab76e95",
+  "personagem": "salazar",
+  "texto_falado": "Tenente? Aqui é a Capitã Salazar, da 7ª Esquadra. Fomos abatidos há semanas e resistimos nos destroços do cânion. A Armada usa a serpente Bórea para manter os Glaciais congelados nas cavernas. Quebre os blocos de gelo!",
+  "arquivo": "audio/vozes/5f6fdab76e95.ogg",
+  "genero": "ambos",
+  "titulo": "CAPITÃ SALAZAR — 7ª ESQUADRA DA TEG",
+  "origem": "fase_gelo.gd:399"
+ },
+ {
+  "chave": "eedd43558dff",
+  "personagem": "salazar",
+  "texto_falado": "Caças da Armada em cima da gente! Tenente, abra caminho e as nossas baterias te cobrem do chão. Os Glaciais presos nas cavernas são a nossa única chance de virar esta guerra.",
+  "arquivo": "audio/vozes/eedd43558dff.ogg",
+  "genero": "ambos",
+  "titulo": "CAPITÃ SALAZAR — 7ª ESQUADRA DA TEG",
+  "origem": "fase_gelo.gd:416"
+ },
+ {
+  "chave": "3fdf912d1634",
+  "personagem": "ayla_moreno",
+  "texto_falado": "...Tenente... é a Ayla Moreno... se estiver ouvindo... não confie no silêncio da Armada... eles levam os prisioneiros para a f...",
+  "arquivo": "audio/vozes/ayla_moreno/3fdf912d1634.ogg",
+  "genero": "homem",
+  "titulo": "SINAL FRACO — FREQUÊNCIA DO ESQUADRÃO CORVO",
+  "origem": "fase_gelo.gd:430"
+ },
+ {
+  "chave": "5aae40ec7aa0",
+  "personagem": "caio_moreno",
+  "texto_falado": "...Tenente... é o Caio Moreno... se estiver ouvindo... não confie no silêncio da Armada... eles levam os prisioneiros para a f...",
+  "arquivo": "audio/vozes/caio_moreno/5aae40ec7aa0.ogg",
+  "genero": "mulher",
+  "titulo": "SINAL FRACO — FREQUÊNCIA DO ESQUADRÃO CORVO",
+  "origem": "fase_gelo.gd:430"
+ },
+ {
+  "chave": "40c016b5cbe7",
+  "personagem": "salazar",
+  "texto_falado": "Bórea acordou, Tenente! A serpente usa a coroa dos Imperadores Supremos: a gema na testa dela controla o frio do planeta. Quebre os cristais do corpo para derrubar o escudo e mire na coroa!",
+  "arquivo": "audio/vozes/40c016b5cbe7.ogg",
+  "genero": "ambos",
+  "titulo": "CAPITÃ SALAZAR — 7ª ESQUADRA DA TEG",
+  "origem": "fase_gelo.gd:446"
+ },
+ {
+  "chave": "74d317e893bd",
+  "personagem": "vega",
+  "texto_falado": "A máscara dele caiu! O núcleo está exposto, Tenente — mire bem no rosto do Arauto!",
+  "arquivo": "audio/vozes/74d317e893bd.ogg",
+  "genero": "ambos",
+  "titulo": "ALMIRANTE VEGA — COMANDO DA TEG",
+  "origem": "fase_portal.gd:366"
+ },
+ {
+  "chave": "300c4308ee60",
+  "personagem": "vega",
+  "texto_falado": "Toda a frota, aqui é Vega: estamos na dobra! Ninguém sai da formação. Tenente, você abre o caminho — a Esperança vem logo atrás.",
+  "arquivo": "audio/vozes/300c4308ee60.ogg",
+  "genero": "ambos",
+  "titulo": "ALMIRANTE VEGA — COMANDO DA TEG",
+  "origem": "fase_portal.gd:398"
+ },
+ {
+  "chave": "4e68e881d59a",
+  "personagem": "lira",
+  "texto_falado": "Este túnel é mais velho que Ártemis, Tenente. Os Imperadores não o construíram: só o tomaram. Esses destroços são de quem tentou atravessar antes de nós.",
+  "arquivo": "audio/vozes/4e68e881d59a.ogg",
+  "genero": "ambos",
+  "titulo": "DRA. LIRA SOREN — CIÊNCIA DA TEG",
+  "origem": "fase_portal.gd:404"
+ },
+ {
+  "chave": "caf7e9f447e0",
+  "personagem": "fenix_2",
+  "texto_falado": "Fênix 2 na escuta! A Armada está entrando na dobra atrás de nós — vamos segurar a retaguarda. Vai, Tenente!",
+  "arquivo": "audio/vozes/caf7e9f447e0.ogg",
+  "genero": "ambos",
+  "titulo": "FÊNIX 2 — ESQUADRA DA TEG",
+  "origem": "fase_portal.gd:411"
+ },
+ {
+  "chave": "a36323d75505",
+  "personagem": "vega",
+  "texto_falado": "Luz no fim do túnel! Preparar para sair da dobra — e que as estrelas nos protejam do que estiver do outro lado.",
+  "arquivo": "audio/vozes/a36323d75505.ogg",
+  "genero": "ambos",
+  "titulo": "ALMIRANTE VEGA — COMANDO DA TEG",
+  "origem": "fase_portal.gd:419"
+ },
+ {
+  "chave": "783f41aabcae",
+  "personagem": "vega",
+  "texto_falado": "O Arauto caiu! Toda a frota: rumo a Zênite. Vamos buscar Ayla Moreno em casa — e acabar com essa guerra.",
+  "arquivo": "audio/vozes/783f41aabcae.ogg",
+  "genero": "homem",
+  "titulo": "ALMIRANTE VEGA — COMANDO DA TEG",
+  "origem": "fase_portal.gd:459"
+ },
+ {
+  "chave": "8b7586989fe4",
+  "personagem": "vega",
+  "texto_falado": "O Arauto caiu! Toda a frota: rumo a Zênite. Vamos buscar Caio Moreno em casa — e acabar com essa guerra.",
+  "arquivo": "audio/vozes/8b7586989fe4.ogg",
+  "genero": "mulher",
+  "titulo": "ALMIRANTE VEGA — COMANDO DA TEG",
+  "origem": "fase_portal.gd:459"
+ },
+ {
+  "chave": "62fb22f55056",
+  "personagem": "ayla_moreno",
+  "texto_falado": "As comportas da forja abriram! Mire no fogo, Tenente!",
+  "arquivo": "audio/vozes/ayla_moreno/62fb22f55056.ogg",
+  "genero": "homem",
+  "titulo": "{ALA} — ALA DA TEG",
+  "origem": "fase_rota_cinzas.gd:83"
+ },
+ {
+  "chave": "62fb22f55056",
+  "personagem": "caio_moreno",
+  "texto_falado": "As comportas da forja abriram! Mire no fogo, Tenente!",
+  "arquivo": "audio/vozes/caio_moreno/62fb22f55056.ogg",
+  "genero": "mulher",
+  "titulo": "{ALA} — ALA DA TEG",
+  "origem": "fase_rota_cinzas.gd:83"
+ },
+ {
+  "chave": "6eaae278ee49",
+  "personagem": "ayla_moreno",
+  "texto_falado": "Tenente, olhe esse céu... a Armada transformou os estaleiros da Legião em forjas de guerra. Fique na minha asa e não pare por nada.",
+  "arquivo": "audio/vozes/ayla_moreno/6eaae278ee49.ogg",
+  "genero": "homem",
+  "titulo": "{ALA} — ALA DA TEG",
+  "origem": "fase_rota_cinzas.gd:129"
+ },
+ {
+  "chave": "6eaae278ee49",
+  "personagem": "caio_moreno",
+  "texto_falado": "Tenente, olhe esse céu... a Armada transformou os estaleiros da Legião em forjas de guerra. Fique na minha asa e não pare por nada.",
+  "arquivo": "audio/vozes/caio_moreno/6eaae278ee49.ogg",
+  "genero": "mulher",
+  "titulo": "{ALA} — ALA DA TEG",
+  "origem": "fase_rota_cinzas.gd:129"
+ },
+ {
+  "chave": "2872393dbabd",
+  "personagem": "vega",
+  "texto_falado": "Esquadras Fênix e Aurora, segurem o corredor aberto! Tenente, a nau-forja está à frente: é ela que abastece a Armada em Ígnea. Afunde-a.",
+  "arquivo": "audio/vozes/2872393dbabd.ogg",
+  "genero": "ambos",
+  "titulo": "ALMIRANTE VEGA — COMANDO DA TEG",
+  "origem": "fase_rota_cinzas.gd:140"
+ },
+ {
+  "chave": "e6226006d543",
+  "personagem": "ayla_moreno",
+  "texto_falado": "Contato pesado à frente! É o Encouraçado Fornalha, Tenente... está fundindo os destroços das nossas naves!",
+  "arquivo": "audio/vozes/ayla_moreno/e6226006d543.ogg",
+  "genero": "homem",
+  "titulo": "{ALA} — ALA DA TEG",
+  "origem": "fase_rota_cinzas.gd:149"
+ },
+ {
+  "chave": "e6226006d543",
+  "personagem": "caio_moreno",
+  "texto_falado": "Contato pesado à frente! É o Encouraçado Fornalha, Tenente... está fundindo os destroços das nossas naves!",
+  "arquivo": "audio/vozes/caio_moreno/e6226006d543.ogg",
+  "genero": "mulher",
+  "titulo": "{ALA} — ALA DA TEG",
+  "origem": "fase_rota_cinzas.gd:149"
+ },
+ {
+  "chave": "2b8872a575ae",
+  "personagem": "ayla_moreno",
+  "texto_falado": "A nau-forja afundou nas cinzas! Corredor aberto, Tenente. Ígnea está logo ali.",
+  "arquivo": "audio/vozes/ayla_moreno/2b8872a575ae.ogg",
+  "genero": "homem",
+  "titulo": "{ALA} — ALA DA TEG",
+  "origem": "fase_rota_cinzas.gd:167"
+ },
+ {
+  "chave": "2b8872a575ae",
+  "personagem": "caio_moreno",
+  "texto_falado": "A nau-forja afundou nas cinzas! Corredor aberto, Tenente. Ígnea está logo ali.",
+  "arquivo": "audio/vozes/caio_moreno/2b8872a575ae.ogg",
+  "genero": "mulher",
+  "titulo": "{ALA} — ALA DA TEG",
+  "origem": "fase_rota_cinzas.gd:167"
+ },
+ {
+  "chave": "48c41b92922a",
+  "personagem": "vega",
+  "texto_falado": "Tenente, o Corredor Gelado é a única passagem para Glacialis. Duas esquadras nossas sumiram lá dentro. Cuidado com os cometas: a Armada os lança contra tudo que se move.",
+  "arquivo": "audio/vozes/48c41b92922a.ogg",
+  "genero": "ambos",
+  "titulo": "COMANDO DA TEG — CANAL ABERTO",
+  "origem": "fase_rota_glacial.gd:120"
+ },
+ {
+  "chave": "ccd3336fbe81",
+  "personagem": "salazar",
+  "texto_falado": "...aqui é a Capitã Salazar, da 7ª Esquadra... estamos presos na superfície de Glacialis... se alguém da TEG ouvir: a Armada fechou o corredor com uma fortaleza dentro de um cometa...",
+  "arquivo": "audio/vozes/ccd3336fbe81.ogg",
+  "genero": "ambos",
+  "titulo": "CAPITÃ SALAZAR — 7ª ESQUADRA DA TEG",
+  "origem": "fase_rota_glacial.gd:135"
+ },
+ {
+  "chave": "c7baa9ebc67d",
+  "personagem": "lira",
+  "texto_falado": "Tenente, esses olhos não são enfeite. São janelas: os Imperadores Supremos vigiam Ártemis através da fenda. Se um deles se abrir, saia da mira — eles varrem o caminho com luz.",
+  "arquivo": "audio/vozes/c7baa9ebc67d.ogg",
+  "genero": "ambos",
+  "titulo": "DRA. LIRA SOREN — CIÊNCIA DA TEG",
+  "origem": "fase_rota_prisma.gd:96"
+ },
+ {
+  "chave": "0d81b745ebea",
+  "personagem": "vega",
+  "texto_falado": "Tenente, a frota está atravessando a fenda logo atrás de você. A Armada Suprema montou uma linha de cruzadores do outro lado. Abra caminho — nós seguramos o céu.",
+  "arquivo": "audio/vozes/0d81b745ebea.ogg",
+  "genero": "ambos",
+  "titulo": "ALMIRANTE VEGA — NAVE-HOSPITAL ESPERANÇA",
+  "origem": "fase_rota_prisma.gd:104"
+ },
+ {
+  "chave": "c6f0c4f1081f",
+  "personagem": "ayla_moreno",
+  "texto_falado": "Tenente, Ártemis está em fúria! Quando o alarme soar, saia da faixa marcada: o plasma sobe da estrela e derrete qualquer casco.",
+  "arquivo": "audio/vozes/ayla_moreno/c6f0c4f1081f.ogg",
+  "genero": "homem",
+  "titulo": "ALA — {ALA}",
+  "origem": "fase_rota_solar.gd:607"
+ },
+ {
+  "chave": "c6f0c4f1081f",
+  "personagem": "caio_moreno",
+  "texto_falado": "Tenente, Ártemis está em fúria! Quando o alarme soar, saia da faixa marcada: o plasma sobe da estrela e derrete qualquer casco.",
+  "arquivo": "audio/vozes/caio_moreno/c6f0c4f1081f.ogg",
+  "genero": "mulher",
+  "titulo": "ALA — {ALA}",
+  "origem": "fase_rota_solar.gd:607"
+ },
+ {
+  "chave": "0b7ef1d96d8a",
+  "personagem": "vega",
+  "texto_falado": "Tenente, a Armada derrubou nossos satélites de alerta e deixou a tempestade queimar o resto. Siga o corredor até Arenária: o campo de prisioneiros não pode esperar.",
+  "arquivo": "audio/vozes/0b7ef1d96d8a.ogg",
+  "genero": "ambos",
+  "titulo": "COMANDO DA TEG",
+  "origem": "fase_rota_solar.gd:617"
+ },
+ {
+  "chave": "cfec5bba8fc3",
+  "personagem": "ayla_moreno",
+  "texto_falado": "Olhe para cima, Tenente! A frota da TEG está segurando os cruzadores da Armada para abrir caminho. Não desperdice!",
+  "arquivo": "audio/vozes/ayla_moreno/cfec5bba8fc3.ogg",
+  "genero": "homem",
+  "titulo": "ALA — {ALA}",
+  "origem": "fase_rota_solar.gd:629"
+ },
+ {
+  "chave": "cfec5bba8fc3",
+  "personagem": "caio_moreno",
+  "texto_falado": "Olhe para cima, Tenente! A frota da TEG está segurando os cruzadores da Armada para abrir caminho. Não desperdice!",
+  "arquivo": "audio/vozes/caio_moreno/cfec5bba8fc3.ogg",
+  "genero": "mulher",
+  "titulo": "ALA — {ALA}",
+  "origem": "fase_rota_solar.gd:629"
+ },
+ {
+  "chave": "58c242dd29ff",
+  "personagem": "computador",
+  "texto_falado": "Assinatura de plasma colossal à frente, com um sinal de controle da Armada preso a ela. Tenente, aquilo não é uma labareda: está nadando na nossa direção!",
+  "arquivo": "audio/vozes/58c242dd29ff.ogg",
+  "genero": "ambos",
+  "titulo": "SENSORES",
+  "origem": "fase_rota_solar.gd:647"
+ },
+ {
+  "chave": "89f74ba5b528",
+  "personagem": "ayla_moreno",
+  "texto_falado": "A grade de obsidiana caiu! O coração de magma está exposto, Tenente! Agora!",
+  "arquivo": "audio/vozes/ayla_moreno/89f74ba5b528.ogg",
+  "genero": "homem",
+  "titulo": "{ALA} — ALA DA TEG",
+  "origem": "fase_vulcao.gd:382"
+ },
+ {
+  "chave": "89f74ba5b528",
+  "personagem": "caio_moreno",
+  "texto_falado": "A grade de obsidiana caiu! O coração de magma está exposto, Tenente! Agora!",
+  "arquivo": "audio/vozes/caio_moreno/89f74ba5b528.ogg",
+  "genero": "mulher",
+  "titulo": "{ALA} — ALA DA TEG",
+  "origem": "fase_vulcao.gd:382"
+ },
+ {
+  "chave": "7d9502742858",
+  "personagem": "ayla_moreno",
+  "texto_falado": "Tenente, Ayla Moreno na escuta! Lá em cima a Armada caça tudo o que voa. Fique colado no rio de lava que eu cubro a sua retaguarda.",
+  "arquivo": "audio/vozes/ayla_moreno/7d9502742858.ogg",
+  "genero": "homem",
+  "titulo": "{ALA} — ALA DA TEG",
+  "origem": "fase_vulcao.gd:447"
+ },
+ {
+  "chave": "e12676f75fbb",
+  "personagem": "caio_moreno",
+  "texto_falado": "Tenente, Caio Moreno na escuta! Lá em cima a Armada caça tudo o que voa. Fique colada no rio de lava que eu cubro a sua retaguarda.",
+  "arquivo": "audio/vozes/caio_moreno/e12676f75fbb.ogg",
+  "genero": "mulher",
+  "titulo": "{ALA} — ALA DA TEG",
+  "origem": "fase_vulcao.gd:447"
+ },
+ {
+  "chave": "73c5996547f4",
+  "personagem": "ayla_moreno",
+  "texto_falado": "Caça da Armada abatido! Ele vai cair bem na nossa frente, Tenente. Desvie!",
+  "arquivo": "audio/vozes/ayla_moreno/73c5996547f4.ogg",
+  "genero": "homem",
+  "titulo": "{ALA} — ALA DA TEG",
+  "origem": "fase_vulcao.gd:456"
+ },
+ {
+  "chave": "73c5996547f4",
+  "personagem": "caio_moreno",
+  "texto_falado": "Caça da Armada abatido! Ele vai cair bem na nossa frente, Tenente. Desvie!",
+  "arquivo": "audio/vozes/caio_moreno/73c5996547f4.ogg",
+  "genero": "mulher",
+  "titulo": "{ALA} — ALA DA TEG",
+  "origem": "fase_vulcao.gd:456"
+ },
+ {
+  "chave": "fb97bcc99168",
+  "personagem": "vega",
+  "texto_falado": "Esquadra Fênix, aqui é Vega. Segurem a Armada no alto. Tenente, a sua guerra é lá embaixo: cada jaula aberta é um povo a mais do nosso lado.",
+  "arquivo": "audio/vozes/fb97bcc99168.ogg",
+  "genero": "ambos",
+  "titulo": "ALMIRANTE VEGA — COMANDO DA TEG",
+  "origem": "fase_vulcao.gd:468"
+ },
+ {
+  "chave": "85a5ba8d3ab1",
+  "personagem": "ayla_moreno",
+  "texto_falado": "Estão usando os Ígneos como escravos nas perfuratrizes. Quebre as jaulas, Tenente: eles sabem lutar!",
+  "arquivo": "audio/vozes/ayla_moreno/85a5ba8d3ab1.ogg",
+  "genero": "homem",
+  "titulo": "{ALA} — ALA DA TEG",
+  "origem": "fase_vulcao.gd:480"
+ },
+ {
+  "chave": "85a5ba8d3ab1",
+  "personagem": "caio_moreno",
+  "texto_falado": "Estão usando os Ígneos como escravos nas perfuratrizes. Quebre as jaulas, Tenente: eles sabem lutar!",
+  "arquivo": "audio/vozes/caio_moreno/85a5ba8d3ab1.ogg",
+  "genero": "mulher",
+  "titulo": "{ALA} — ALA DA TEG",
+  "origem": "fase_vulcao.gd:480"
+ },
+ {
+  "chave": "21b3a92cf34f",
+  "personagem": "ayla_moreno",
+  "texto_falado": "Tenente, os sensores enlouqueceram... tem algo GIGANTE se mexendo debaixo da lava!",
+  "arquivo": "audio/vozes/ayla_moreno/21b3a92cf34f.ogg",
+  "genero": "homem",
+  "titulo": "{ALA} — ALA DA TEG",
+  "origem": "fase_vulcao.gd:488"
+ },
+ {
+  "chave": "21b3a92cf34f",
+  "personagem": "caio_moreno",
+  "texto_falado": "Tenente, os sensores enlouqueceram... tem algo GIGANTE se mexendo debaixo da lava!",
+  "arquivo": "audio/vozes/caio_moreno/21b3a92cf34f.ogg",
+  "genero": "mulher",
+  "titulo": "{ALA} — ALA DA TEG",
+  "origem": "fase_vulcao.gd:488"
+ },
+ {
+  "chave": "ff45815a4dbe",
+  "personagem": "ayla_moreno",
+  "texto_falado": "Ele virou pedra fria! Os Ígneos estão saindo das jaulas, Tenente... e a Armada está recuando! Primeira vitória da guerra!",
+  "arquivo": "audio/vozes/ayla_moreno/ff45815a4dbe.ogg",
+  "genero": "homem",
+  "titulo": "{ALA} — ALA DA TEG",
+  "origem": "fase_vulcao.gd:515"
+ },
+ {
+  "chave": "ff45815a4dbe",
+  "personagem": "caio_moreno",
+  "texto_falado": "Ele virou pedra fria! Os Ígneos estão saindo das jaulas, Tenente... e a Armada está recuando! Primeira vitória da guerra!",
+  "arquivo": "audio/vozes/caio_moreno/ff45815a4dbe.ogg",
+  "genero": "mulher",
+  "titulo": "{ALA} — ALA DA TEG",
+  "origem": "fase_vulcao.gd:515"
+ },
+ {
+  "chave": "5c3933c90b91",
+  "personagem": "vega",
+  "texto_falado": "Nerídios, Verdanos, Ferrenses, Ígneos... Tenente, essas prisões têm gente de todos os mundos de Ártemis. Abra todas que puder!",
+  "arquivo": "audio/vozes/5c3933c90b91.ogg",
+  "genero": "ambos",
+  "titulo": "ALMIRANTE VEGA — COMANDO DA TEG",
+  "origem": "fase_zenite.gd:241"
+ },
+ {
+  "chave": "f77ada4f9c44",
+  "personagem": "lira",
+  "texto_falado": "Captei o transponder de Ayla Moreno! Fica no centro da Cidadela, a menos de mil metros. Os sinais vitais estão fracos... mas ela está viva!",
+  "arquivo": "audio/vozes/f77ada4f9c44.ogg",
+  "genero": "homem",
+  "titulo": "DRA. LIRA SOREN — CIÊNCIA DA TEG",
+  "origem": "fase_zenite.gd:250"
+ },
+ {
+  "chave": "3c6b2a0e61de",
+  "personagem": "lira",
+  "texto_falado": "Captei o transponder de Caio Moreno! Fica no centro da Cidadela, a menos de mil metros. Os sinais vitais estão fracos... mas ele está vivo!",
+  "arquivo": "audio/vozes/3c6b2a0e61de.ogg",
+  "genero": "mulher",
+  "titulo": "DRA. LIRA SOREN — CIÊNCIA DA TEG",
+  "origem": "fase_zenite.gd:250"
+ },
+ {
+  "chave": "c42251e20d9b",
+  "personagem": "ayla_moreno",
+  "texto_falado": "Lá está o Trono Supremo, Tenente. Juntos, como sempre: você pela esquerda, eu pela direita.",
+  "arquivo": "audio/vozes/ayla_moreno/c42251e20d9b.ogg",
+  "genero": "homem",
+  "titulo": "{ALA} — ALA DA TEG",
+  "origem": "fase_zenite.gd:286"
+ },
+ {
+  "chave": "c42251e20d9b",
+  "personagem": "caio_moreno",
+  "texto_falado": "Lá está o Trono Supremo, Tenente. Juntos, como sempre: você pela esquerda, eu pela direita.",
+  "arquivo": "audio/vozes/caio_moreno/c42251e20d9b.ogg",
+  "genero": "mulher",
+  "titulo": "{ALA} — ALA DA TEG",
+  "origem": "fase_zenite.gd:286"
+ },
+ {
+  "chave": "fd4ffa8ba183",
+  "personagem": "vega",
+  "texto_falado": "Lá está o Trono Supremo. A TEG inteira está com você, Tenente.",
+  "arquivo": "audio/vozes/fd4ffa8ba183.ogg",
+  "genero": "ambos",
+  "titulo": "ALMIRANTE VEGA — COMANDO DA TEG",
+  "origem": "fase_zenite.gd:286"
+ },
+ {
+  "chave": "603dc9332227",
+  "personagem": "vega",
+  "texto_falado": "Esquadra Fênix entrando na atmosfera de Zênite! Tenente, a frota inteira está com você.",
+  "arquivo": "audio/vozes/603dc9332227.ogg",
+  "genero": "ambos",
+  "titulo": "ALMIRANTE VEGA — COMANDO DA TEG",
+  "origem": "fase_zenite.gd:365"
+ },
+ {
+  "chave": "b249ecc8dbdd",
+  "personagem": "lira",
+  "texto_falado": "É ali! O Berço de Estase... Ayla Moreno está dentro do campo! Derrube os quatro geradores, Tenente — sem eles, o campo cai!",
+  "arquivo": "audio/vozes/b249ecc8dbdd.ogg",
+  "genero": "homem",
+  "titulo": "DRA. LIRA SOREN — CIÊNCIA DA TEG",
+  "origem": "fase_zenite.gd:413"
+ },
+ {
+  "chave": "4c8497e41fd5",
+  "personagem": "lira",
+  "texto_falado": "É ali! O Berço de Estase... Caio Moreno está dentro do campo! Derrube os quatro geradores, Tenente — sem eles, o campo cai!",
+  "arquivo": "audio/vozes/4c8497e41fd5.ogg",
+  "genero": "mulher",
+  "titulo": "DRA. LIRA SOREN — CIÊNCIA DA TEG",
+  "origem": "fase_zenite.gd:413"
+ },
+ {
+  "chave": "1ae67a4e0e69",
+  "personagem": "ayla_moreno",
+  "texto_falado": "Eles me mantiveram acordada no campo o tempo todo... Eu vi o Trono, Tenente. São três Imperadores — e a Coroa entre eles é o que sustenta tudo.",
+  "arquivo": "audio/vozes/ayla_moreno/1ae67a4e0e69.ogg",
+  "genero": "homem",
+  "titulo": "{ALA} — ALA DA TEG",
+  "origem": "fase_zenite.gd:461"
+ },
+ {
+  "chave": "983ee7af7f5c",
+  "personagem": "caio_moreno",
+  "texto_falado": "Eles me mantiveram acordado no campo o tempo todo... Eu vi o Trono, Tenente. São três Imperadores — e a Coroa entre eles é o que sustenta tudo.",
+  "arquivo": "audio/vozes/caio_moreno/983ee7af7f5c.ogg",
+  "genero": "mulher",
+  "titulo": "{ALA} — ALA DA TEG",
+  "origem": "fase_zenite.gd:461"
+ },
+ {
+  "chave": "ddb1cf444b43",
+  "personagem": "ayla_moreno",
+  "texto_falado": "Deixa comigo: sobrecarreguei o campo por dentro! Tenente... eu sabia que você vinha. Agora vamos derrubar esse Trono — juntos.",
+  "arquivo": "audio/vozes/ayla_moreno/ddb1cf444b43.ogg",
+  "genero": "homem",
+  "titulo": "{ALA} — ALA DA TEG",
+  "origem": "fase_zenite.gd:463"
+ },
+ {
+  "chave": "ddb1cf444b43",
+  "personagem": "caio_moreno",
+  "texto_falado": "Deixa comigo: sobrecarreguei o campo por dentro! Tenente... eu sabia que você vinha. Agora vamos derrubar esse Trono — juntos.",
+  "arquivo": "audio/vozes/caio_moreno/ddb1cf444b43.ogg",
+  "genero": "mulher",
+  "titulo": "{ALA} — ALA DA TEG",
+  "origem": "fase_zenite.gd:463"
+ },
+ {
+  "chave": "f516a42cd3c7",
+  "personagem": "ayla_moreno",
+  "texto_falado": "Tenente! Eu sabia que você vinha! Me dá cobertura enquanto os motores esquentam... Pronto. Agora vamos derrubar esse Trono — juntos!",
+  "arquivo": "audio/vozes/ayla_moreno/f516a42cd3c7.ogg",
+  "genero": "homem",
+  "titulo": "{ALA} — ALA DA TEG",
+  "origem": "fase_zenite.gd:465"
+ },
+ {
+  "chave": "f516a42cd3c7",
+  "personagem": "caio_moreno",
+  "texto_falado": "Tenente! Eu sabia que você vinha! Me dá cobertura enquanto os motores esquentam... Pronto. Agora vamos derrubar esse Trono — juntos!",
+  "arquivo": "audio/vozes/caio_moreno/f516a42cd3c7.ogg",
+  "genero": "mulher",
+  "titulo": "{ALA} — ALA DA TEG",
+  "origem": "fase_zenite.gd:465"
+ },
+ {
+  "chave": "49aa275d647c",
+  "personagem": "ayla_moreno",
+  "texto_falado": "Três alvos, Tenente: Kravos à esquerda, Nyxara à direita e Xerion no centro. Cada um tem o seu ataque — derrube um de cada vez!",
+  "arquivo": "audio/vozes/ayla_moreno/49aa275d647c.ogg",
+  "genero": "homem",
+  "titulo": "{ALA} — ALA DA TEG",
+  "origem": "fase_zenite.gd:492"
+ },
+ {
+  "chave": "49aa275d647c",
+  "personagem": "caio_moreno",
+  "texto_falado": "Três alvos, Tenente: Kravos à esquerda, Nyxara à direita e Xerion no centro. Cada um tem o seu ataque — derrube um de cada vez!",
+  "arquivo": "audio/vozes/caio_moreno/49aa275d647c.ogg",
+  "genero": "mulher",
+  "titulo": "{ALA} — ALA DA TEG",
+  "origem": "fase_zenite.gd:492"
+ },
+ {
+  "chave": "cf561324371e",
+  "personagem": "vega",
+  "texto_falado": "Três alvos, Tenente: derrube os Imperadores um de cada vez!",
+  "arquivo": "audio/vozes/cf561324371e.ogg",
+  "genero": "ambos",
+  "titulo": "ALMIRANTE VEGA — COMANDO DA TEG",
+  "origem": "fase_zenite.gd:492"
+ },
+ {
+  "chave": "6685a0b9a632",
+  "personagem": "ayla_moreno",
+  "texto_falado": "Kravos caiu! Chega de decretos! Faltam 2, Tenente!",
+  "arquivo": "audio/vozes/ayla_moreno/6685a0b9a632.ogg",
+  "genero": "homem",
+  "titulo": "{ALA} — ALA DA TEG",
+  "origem": "fase_zenite.gd:507"
+ },
+ {
+  "chave": "6685a0b9a632",
+  "personagem": "caio_moreno",
+  "texto_falado": "Kravos caiu! Chega de decretos! Faltam 2, Tenente!",
+  "arquivo": "audio/vozes/caio_moreno/6685a0b9a632.ogg",
+  "genero": "mulher",
+  "titulo": "{ALA} — ALA DA TEG",
+  "origem": "fase_zenite.gd:507"
+ },
+ {
+  "chave": "473cc7471353",
+  "personagem": "ayla_moreno",
+  "texto_falado": "Kravos caiu! Chega de decretos! Faltam 1, Tenente!",
+  "arquivo": "audio/vozes/ayla_moreno/473cc7471353.ogg",
+  "genero": "homem",
+  "titulo": "{ALA} — ALA DA TEG",
+  "origem": "fase_zenite.gd:507"
+ },
+ {
+  "chave": "473cc7471353",
+  "personagem": "caio_moreno",
+  "texto_falado": "Kravos caiu! Chega de decretos! Faltam 1, Tenente!",
+  "arquivo": "audio/vozes/caio_moreno/473cc7471353.ogg",
+  "genero": "mulher",
+  "titulo": "{ALA} — ALA DA TEG",
+  "origem": "fase_zenite.gd:507"
+ },
+ {
+  "chave": "44dd1a6428e6",
+  "personagem": "ayla_moreno",
+  "texto_falado": "Nyxara caiu! O eclipse acabou! Faltam 2, Tenente!",
+  "arquivo": "audio/vozes/ayla_moreno/44dd1a6428e6.ogg",
+  "genero": "homem",
+  "titulo": "{ALA} — ALA DA TEG",
+  "origem": "fase_zenite.gd:507"
+ },
+ {
+  "chave": "44dd1a6428e6",
+  "personagem": "caio_moreno",
+  "texto_falado": "Nyxara caiu! O eclipse acabou! Faltam 2, Tenente!",
+  "arquivo": "audio/vozes/caio_moreno/44dd1a6428e6.ogg",
+  "genero": "mulher",
+  "titulo": "{ALA} — ALA DA TEG",
+  "origem": "fase_zenite.gd:507"
+ },
+ {
+  "chave": "5e9750baee95",
+  "personagem": "ayla_moreno",
+  "texto_falado": "Nyxara caiu! O eclipse acabou! Faltam 1, Tenente!",
+  "arquivo": "audio/vozes/ayla_moreno/5e9750baee95.ogg",
+  "genero": "homem",
+  "titulo": "{ALA} — ALA DA TEG",
+  "origem": "fase_zenite.gd:507"
+ },
+ {
+  "chave": "5e9750baee95",
+  "personagem": "caio_moreno",
+  "texto_falado": "Nyxara caiu! O eclipse acabou! Faltam 1, Tenente!",
+  "arquivo": "audio/vozes/caio_moreno/5e9750baee95.ogg",
+  "genero": "mulher",
+  "titulo": "{ALA} — ALA DA TEG",
+  "origem": "fase_zenite.gd:507"
+ },
+ {
+  "chave": "603b8218a120",
+  "personagem": "ayla_moreno",
+  "texto_falado": "Xerion caiu! O Imperador de Ouro não é mais nada! Faltam 2, Tenente!",
+  "arquivo": "audio/vozes/ayla_moreno/603b8218a120.ogg",
+  "genero": "homem",
+  "titulo": "{ALA} — ALA DA TEG",
+  "origem": "fase_zenite.gd:507"
+ },
+ {
+  "chave": "603b8218a120",
+  "personagem": "caio_moreno",
+  "texto_falado": "Xerion caiu! O Imperador de Ouro não é mais nada! Faltam 2, Tenente!",
+  "arquivo": "audio/vozes/caio_moreno/603b8218a120.ogg",
+  "genero": "mulher",
+  "titulo": "{ALA} — ALA DA TEG",
+  "origem": "fase_zenite.gd:507"
+ },
+ {
+  "chave": "c7d01f99bff8",
+  "personagem": "ayla_moreno",
+  "texto_falado": "Xerion caiu! O Imperador de Ouro não é mais nada! Faltam 1, Tenente!",
+  "arquivo": "audio/vozes/ayla_moreno/c7d01f99bff8.ogg",
+  "genero": "homem",
+  "titulo": "{ALA} — ALA DA TEG",
+  "origem": "fase_zenite.gd:507"
+ },
+ {
+  "chave": "c7d01f99bff8",
+  "personagem": "caio_moreno",
+  "texto_falado": "Xerion caiu! O Imperador de Ouro não é mais nada! Faltam 1, Tenente!",
+  "arquivo": "audio/vozes/caio_moreno/c7d01f99bff8.ogg",
+  "genero": "mulher",
+  "titulo": "{ALA} — ALA DA TEG",
+  "origem": "fase_zenite.gd:507"
+ },
+ {
+  "chave": "15f26694a8ab",
+  "personagem": "ayla_moreno",
+  "texto_falado": "Um deles caiu! Faltam 2, Tenente!",
+  "arquivo": "audio/vozes/ayla_moreno/15f26694a8ab.ogg",
+  "genero": "homem",
+  "titulo": "{ALA} — ALA DA TEG",
+  "origem": "fase_zenite.gd:507"
+ },
+ {
+  "chave": "15f26694a8ab",
+  "personagem": "caio_moreno",
+  "texto_falado": "Um deles caiu! Faltam 2, Tenente!",
+  "arquivo": "audio/vozes/caio_moreno/15f26694a8ab.ogg",
+  "genero": "mulher",
+  "titulo": "{ALA} — ALA DA TEG",
+  "origem": "fase_zenite.gd:507"
+ },
+ {
+  "chave": "70c59704da9e",
+  "personagem": "ayla_moreno",
+  "texto_falado": "Um deles caiu! Faltam 1, Tenente!",
+  "arquivo": "audio/vozes/ayla_moreno/70c59704da9e.ogg",
+  "genero": "homem",
+  "titulo": "{ALA} — ALA DA TEG",
+  "origem": "fase_zenite.gd:507"
+ },
+ {
+  "chave": "70c59704da9e",
+  "personagem": "caio_moreno",
+  "texto_falado": "Um deles caiu! Faltam 1, Tenente!",
+  "arquivo": "audio/vozes/caio_moreno/70c59704da9e.ogg",
+  "genero": "mulher",
+  "titulo": "{ALA} — ALA DA TEG",
+  "origem": "fase_zenite.gd:507"
+ },
+ {
+  "chave": "05485b53a067",
+  "personagem": "vega",
+  "texto_falado": "Kravos caiu! Chega de decretos!",
+  "arquivo": "audio/vozes/05485b53a067.ogg",
+  "genero": "ambos",
+  "titulo": "ALMIRANTE VEGA — COMANDO DA TEG",
+  "origem": "fase_zenite.gd:507"
+ },
+ {
+  "chave": "9d286cb93779",
+  "personagem": "vega",
+  "texto_falado": "Nyxara caiu! O eclipse acabou!",
+  "arquivo": "audio/vozes/9d286cb93779.ogg",
+  "genero": "ambos",
+  "titulo": "ALMIRANTE VEGA — COMANDO DA TEG",
+  "origem": "fase_zenite.gd:507"
+ },
+ {
+  "chave": "ea175b28db56",
+  "personagem": "vega",
+  "texto_falado": "Xerion caiu! O Imperador de Ouro não é mais nada!",
+  "arquivo": "audio/vozes/ea175b28db56.ogg",
+  "genero": "ambos",
+  "titulo": "ALMIRANTE VEGA — COMANDO DA TEG",
+  "origem": "fase_zenite.gd:507"
+ },
+ {
+  "chave": "4350d7f6d6be",
+  "personagem": "ayla_moreno",
+  "texto_falado": "A Coroa está viva! É ela que sustenta o Trono — tudo no centro dela, Tenente! AGORA!",
+  "arquivo": "audio/vozes/ayla_moreno/4350d7f6d6be.ogg",
+  "genero": "homem",
+  "titulo": "{ALA} — ALA DA TEG",
+  "origem": "fase_zenite.gd:512"
+ },
+ {
+  "chave": "4350d7f6d6be",
+  "personagem": "caio_moreno",
+  "texto_falado": "A Coroa está viva! É ela que sustenta o Trono — tudo no centro dela, Tenente! AGORA!",
+  "arquivo": "audio/vozes/caio_moreno/4350d7f6d6be.ogg",
+  "genero": "mulher",
+  "titulo": "{ALA} — ALA DA TEG",
+  "origem": "fase_zenite.gd:512"
+ },
+ {
+  "chave": "e5f19a405f0d",
+  "personagem": "vega",
+  "texto_falado": "A Coroa despertou! Tudo no centro dela, Tenente!",
+  "arquivo": "audio/vozes/e5f19a405f0d.ogg",
+  "genero": "ambos",
+  "titulo": "ALMIRANTE VEGA — COMANDO DA TEG",
+  "origem": "fase_zenite.gd:512"
+ },
+ {
+  "chave": "7e5dcee8928a",
+  "personagem": "ayla_moreno",
+  "texto_falado": "Acabou... Tenente, o Trono caiu. Acabou de verdade. Vamos para casa.",
+  "arquivo": "audio/vozes/ayla_moreno/7e5dcee8928a.ogg",
+  "genero": "homem",
+  "titulo": "{ALA} — ALA DA TEG",
+  "origem": "fase_zenite.gd:517"
+ },
+ {
+  "chave": "7e5dcee8928a",
+  "personagem": "caio_moreno",
+  "texto_falado": "Acabou... Tenente, o Trono caiu. Acabou de verdade. Vamos para casa.",
+  "arquivo": "audio/vozes/caio_moreno/7e5dcee8928a.ogg",
+  "genero": "mulher",
+  "titulo": "{ALA} — ALA DA TEG",
+  "origem": "fase_zenite.gd:517"
+ },
+ {
+  "chave": "06b56acc84fe",
+  "personagem": "vega",
+  "texto_falado": "O Trono caiu! Os Imperadores Supremos caíram!",
+  "arquivo": "audio/vozes/06b56acc84fe.ogg",
+  "genero": "ambos",
+  "titulo": "ALMIRANTE VEGA — COMANDO DA TEG",
+  "origem": "fase_zenite.gd:517"
+ },
+ {
+  "chave": "3e17c36424a9",
+  "personagem": "computador",
+  "texto_falado": "Tudo liberado: todos os planetas, as rotas e a Galáxia X. Pouse em qualquer planeta ou entre em qualquer portal para uma incursão livre — sem missão, sem chefe, só explorar. No hangar (pausa) estão todas as peças, pinturas e propulsores. A nave não se perde: o simulador restaura o escudo.",
+  "arquivo": "audio/vozes/3e17c36424a9.ogg",
+  "genero": "ambos",
+  "titulo": "SIMULADOR DA TEG — MODO AVENTURA",
+  "origem": "navegacao.gd:81"
+ },
+ {
+  "chave": "765a98c7c6d2",
+  "personagem": "vega",
+  "texto_falado": "Tenente, aqui é a Vega, da Estação Aurora. Sua primeira missão pela TEG: Nerídia, o Planeta do Mar. Um tirano tomou o oceano e aprisionou o povo-coral. Aproxime-se e pouse para começar — Ayla Moreno cobre a sua retaguarda. E cuidado com os buracos negros: eles puxam a nave de muito longe.",
+  "arquivo": "audio/vozes/765a98c7c6d2.ogg",
+  "genero": "homem",
+  "titulo": "TRANSMISSÃO — ALMIRANTE VEGA",
+  "origem": "navegacao.gd:90"
+ },
+ {
+  "chave": "77fae2e7dce3",
+  "personagem": "vega",
+  "texto_falado": "Tenente, aqui é a Vega, da Estação Aurora. Sua primeira missão pela TEG: Nerídia, o Planeta do Mar. Um tirano tomou o oceano e aprisionou o povo-coral. Aproxime-se e pouse para começar — Caio Moreno cobre a sua retaguarda. E cuidado com os buracos negros: eles puxam a nave de muito longe.",
+  "arquivo": "audio/vozes/77fae2e7dce3.ogg",
+  "genero": "mulher",
+  "titulo": "TRANSMISSÃO — ALMIRANTE VEGA",
+  "origem": "navegacao.gd:90"
+ },
+ {
+  "chave": "4238f1e61de4",
+  "personagem": "vega",
+  "texto_falado": "Tenente, aqui é a Vega, da nave-hospital Esperança. A Aurora caiu, mas a TEG não. Ainda não achamos Ayla Moreno — se ela estiver viva, vamos encontrar. A Armada Suprema está ocupando os mundos de Ártemis, um por um. Siga pelo Corredor das Cinzas até Ígnea: onde houver um povo preso, haverá uma esquadra nossa lutando. Você vai na frente.",
+  "arquivo": "audio/vozes/4238f1e61de4.ogg",
+  "genero": "homem",
+  "titulo": "TRANSMISSÃO — ALMIRANTE VEGA",
+  "origem": "navegacao.gd:92"
+ },
+ {
+  "chave": "6f3026cfcc3d",
+  "personagem": "vega",
+  "texto_falado": "Tenente, aqui é a Vega, da nave-hospital Esperança. A Aurora caiu, mas a TEG não. Ainda não achamos Caio Moreno — se ele estiver vivo, vamos encontrar. A Armada Suprema está ocupando os mundos de Ártemis, um por um. Siga pelo Corredor das Cinzas até Ígnea: onde houver um povo preso, haverá uma esquadra nossa lutando. Você vai na frente.",
+  "arquivo": "audio/vozes/6f3026cfcc3d.ogg",
+  "genero": "mulher",
+  "titulo": "TRANSMISSÃO — ALMIRANTE VEGA",
+  "origem": "navegacao.gd:92"
+ },
+ {
+  "chave": "cb402cbd63b0",
+  "personagem": "computador",
+  "texto_falado": "A nave cruzou o horizonte de eventos! O sistema de salto de emergência tirou você de lá por um triz e levou a X-1 de volta ao último planeta.",
+  "arquivo": "audio/vozes/cb402cbd63b0.ogg",
+  "genero": "ambos",
+  "titulo": "RESGATE DE EMERGÊNCIA",
+  "origem": "navegacao.gd:950"
+ },
+ {
+  "chave": "2fb3afb13ddf",
+  "personagem": "narrador",
+  "texto_falado": "Sistema Ártemis. Sete mundos em volta de uma estrela antiga — e, entre eles, a Tropa de Exploração Galáctica: a TEG, que mapeia, socorre e mantém a paz.",
+  "arquivo": "audio/vozes/2fb3afb13ddf.ogg",
+  "genero": "ambos",
+  "titulo": "NARRADOR",
+  "origem": "prologo.gd:prologo/artemis"
+ },
+ {
+  "chave": "ef736f2c78d1",
+  "personagem": "narrador",
+  "texto_falado": "Até que as fornalhas de Ferrum acenderam sozinhas. O Grande Soldador forjou a Legião: um exército de máquinas que nunca dorme e nunca para de minerar.",
+  "arquivo": "audio/vozes/ef736f2c78d1.ogg",
+  "genero": "ambos",
+  "titulo": "NARRADOR",
+  "origem": "prologo.gd:prologo/ferrum"
+ },
+ {
+  "chave": "0c690747dcff",
+  "personagem": "narrador",
+  "texto_falado": "Mundo após mundo, tiranos tomaram o poder. No abismo de Nerídia, o titã Talassor ergueu seu tridente e se proclamou Rei dos Mares.",
+  "arquivo": "audio/vozes/0c690747dcff.ogg",
+  "genero": "ambos",
+  "titulo": "NARRADOR",
+  "origem": "prologo.gd:prologo/abismo"
+ },
+ {
+  "chave": "ff908e5c801e",
+  "personagem": "narrador",
+  "texto_falado": "Na Estação Aurora, a TEG estudava cada um deles: o Rei dos Mares, a Imperatriz da Colmeia, o Grande Soldador. Povos inteiros trancados em prisões.",
+  "arquivo": "audio/vozes/ff908e5c801e.ogg",
+  "genero": "ambos",
+  "titulo": "NARRADOR",
+  "origem": "prologo.gd:prologo/briefing"
+ },
+ {
+  "chave": "4575495be27f",
+  "personagem": "narrador",
+  "texto_falado": "Para o Comando, eram rebeliões isoladas. Ninguém perguntou de onde vinha tanto poder.",
+  "arquivo": "audio/vozes/4575495be27f.ogg",
+  "genero": "ambos",
+  "titulo": "NARRADOR",
+  "origem": "prologo.gd:prologo/briefing"
+ },
+ {
+  "chave": "03f3b4ec6b31",
+  "personagem": "narrador",
+  "texto_falado": "A Almirante Vega convocou a dupla de ases do Esquadrão Corvo: Tenente e Ayla Moreno. A ele, entregou o protótipo X-1.",
+  "arquivo": "audio/vozes/03f3b4ec6b31.ogg",
+  "genero": "homem",
+  "titulo": "NARRADOR",
+  "origem": "prologo.gd:prologo/aurora"
+ },
+ {
+  "chave": "3dfa094acc3d",
+  "personagem": "narrador",
+  "texto_falado": "A Almirante Vega convocou a dupla de ases do Esquadrão Corvo: Tenente e Caio Moreno. A ela, entregou o protótipo X-1.",
+  "arquivo": "audio/vozes/3dfa094acc3d.ogg",
+  "genero": "mulher",
+  "titulo": "NARRADOR",
+  "origem": "prologo.gd:prologo/aurora"
+ },
+ {
+  "chave": "7375092bb09a",
+  "personagem": "vega",
+  "texto_falado": "Tenente, a TEG conta com você. Nerídia primeiro — e traga aquele povo de volta à luz.",
+  "arquivo": "audio/vozes/7375092bb09a.ogg",
+  "genero": "ambos",
+  "titulo": "ALMIRANTE VEGA",
+  "origem": "prologo.gd:prologo/aurora"
+ },
+ {
+  "chave": "2636879edd85",
+  "personagem": "narrador",
+  "texto_falado": "Ferrum estava livre. Pela primeira vez em meses, a Estação Aurora comemorava — e o Comando dava a crise de Ártemis por encerrada.",
+  "arquivo": "audio/vozes/2636879edd85.ogg",
+  "genero": "ambos",
+  "titulo": "NARRADOR",
+  "origem": "prologo.gd:ataque/festa"
+ },
+ {
+  "chave": "e70190cfe13f",
+  "personagem": "narrador",
+  "texto_falado": "Então o céu se rasgou. Sobre Nerídia abriu-se uma fenda — e dela saiu uma frota que nenhum radar de Ártemis conhecia.",
+  "arquivo": "audio/vozes/e70190cfe13f.ogg",
+  "genero": "ambos",
+  "titulo": "NARRADOR",
+  "origem": "prologo.gd:ataque/fenda"
+ },
+ {
+  "chave": "e47c1e1263a0",
+  "personagem": "narrador",
+  "texto_falado": "A Armada Suprema atacou sem aviso. Em minutos, todas as bases da TEG em Ártemis estavam em chamas.",
+  "arquivo": "audio/vozes/e47c1e1263a0.ogg",
+  "genero": "ambos",
+  "titulo": "NARRADOR",
+  "origem": "prologo.gd:ataque/ataque"
+ },
+ {
+  "chave": "5260738a454f",
+  "personagem": "imperadores",
+  "texto_falado": "\"Tropa de Exploração Galáctica. Vocês derrubaram nossos tiranos e chamaram isso de paz.\"",
+  "arquivo": "audio/vozes/5260738a454f.ogg",
+  "genero": "ambos",
+  "titulo": "IMPERADORES SUPREMOS",
+  "origem": "prologo.gd:ataque/imperadores"
+ },
+ {
+  "chave": "f2731808723c",
+  "personagem": "imperadores",
+  "texto_falado": "\"O Rei dos Mares, a Colmeia, o Soldador: todos serviam a nós. Cada mundo desta galáxia nos pertence — e quem não se ajoelha, queima.\"",
+  "arquivo": "audio/vozes/f2731808723c.ogg",
+  "genero": "ambos",
+  "titulo": "IMPERADORES SUPREMOS",
+  "origem": "prologo.gd:ataque/imperadores"
+ },
+ {
+  "chave": "e65e62a01018",
+  "personagem": "narrador",
+  "texto_falado": "Os Imperadores Supremos. Por trás de cada tirano, sempre estiveram eles.",
+  "arquivo": "audio/vozes/e65e62a01018.ogg",
+  "genero": "ambos",
+  "titulo": "NARRADOR",
+  "origem": "prologo.gd:ataque/imperadores"
+ },
+ {
+  "chave": "856b0e2763f5",
+  "personagem": "vega",
+  "texto_falado": "Tenente, a Aurora está perdida! Saia daí agora — a Esperança vai recolher os sobreviventes!",
+  "arquivo": "audio/vozes/856b0e2763f5.ogg",
+  "genero": "ambos",
+  "titulo": "ALMIRANTE VEGA",
+  "origem": "prologo.gd:ataque/fuga"
+ },
+ {
+  "chave": "f71b148f0f14",
+  "personagem": "ayla_moreno",
+  "texto_falado": "Vai na frente, Tenente! Eu seguro os caças deles e te alcanço lá fora!",
+  "arquivo": "audio/vozes/ayla_moreno/f71b148f0f14.ogg",
+  "genero": "homem",
+  "titulo": "TENENTE {ALA}",
+  "origem": "prologo.gd:ataque/fuga"
+ },
+ {
+  "chave": "f71b148f0f14",
+  "personagem": "caio_moreno",
+  "texto_falado": "Vai na frente, Tenente! Eu seguro os caças deles e te alcanço lá fora!",
+  "arquivo": "audio/vozes/caio_moreno/f71b148f0f14.ogg",
+  "genero": "mulher",
+  "titulo": "TENENTE {ALA}",
+  "origem": "prologo.gd:ataque/fuga"
+ },
+ {
+  "chave": "b55eb430ef7b",
+  "personagem": "narrador",
+  "texto_falado": "Foi a última transmissão de Ayla Moreno. A Aurora caiu — e a guerra tinha começado.",
+  "arquivo": "audio/vozes/b55eb430ef7b.ogg",
+  "genero": "homem",
+  "titulo": "NARRADOR",
+  "origem": "prologo.gd:ataque/fuga"
+ },
+ {
+  "chave": "b023ca294a15",
+  "personagem": "narrador",
+  "texto_falado": "Foi a última transmissão de Caio Moreno. A Aurora caiu — e a guerra tinha começado.",
+  "arquivo": "audio/vozes/b023ca294a15.ogg",
+  "genero": "mulher",
+  "titulo": "NARRADOR",
+  "origem": "prologo.gd:ataque/fuga"
+ },
+ {
+  "chave": "0d391c57f427",
+  "personagem": "narrador",
+  "texto_falado": "O Trono Supremo despencou no abismo de Zênite. A Coroa se apagou — e, sem ela, a Armada inteira parou no ar, como uma marionete de cordas cortadas.",
+  "arquivo": "audio/vozes/0d391c57f427.ogg",
+  "genero": "ambos",
+  "titulo": "NARRADOR",
+  "origem": "prologo.gd:final/queda"
+ },
+ {
+  "chave": "b46ac4283ffe",
+  "personagem": "ayla_moreno",
+  "texto_falado": "Eu disse que te alcançava lá fora, lembra? Só não imaginei que seria você a vir me buscar.",
+  "arquivo": "audio/vozes/ayla_moreno/b46ac4283ffe.ogg",
+  "genero": "homem",
+  "titulo": "TENENTE {ALA}",
+  "origem": "prologo.gd:final/reencontro"
+ },
+ {
+  "chave": "b46ac4283ffe",
+  "personagem": "caio_moreno",
+  "texto_falado": "Eu disse que te alcançava lá fora, lembra? Só não imaginei que seria você a vir me buscar.",
+  "arquivo": "audio/vozes/caio_moreno/b46ac4283ffe.ogg",
+  "genero": "mulher",
+  "titulo": "TENENTE {ALA}",
+  "origem": "prologo.gd:final/reencontro"
+ },
+ {
+  "chave": "1351e452f4a3",
+  "personagem": "narrador",
+  "texto_falado": "Os dois ases do Esquadrão Corvo voavam juntos outra vez — agora sob o céu de outra galáxia.",
+  "arquivo": "audio/vozes/1351e452f4a3.ogg",
+  "genero": "ambos",
+  "titulo": "NARRADOR",
+  "origem": "prologo.gd:final/reencontro"
+ },
+ {
+  "chave": "32ff7cccb931",
+  "personagem": "narrador",
+  "texto_falado": "A frota da TEG voltou pelo Portal Antigo, levando para casa os povos de Ártemis. Nenhum mundo voltaria a se ajoelhar diante de um trono.",
+  "arquivo": "audio/vozes/32ff7cccb931.ogg",
+  "genero": "ambos",
+  "titulo": "NARRADOR",
+  "origem": "prologo.gd:final/retorno"
+ },
+ {
+  "chave": "4f9f00c7a158",
+  "personagem": "narrador",
+  "texto_falado": "Meses depois, na Estação Aurora reconstruída, a TEG inteira se reuniu.",
+  "arquivo": "audio/vozes/4f9f00c7a158.ogg",
+  "genero": "ambos",
+  "titulo": "NARRADOR",
+  "origem": "prologo.gd:final/cerimonia"
+ },
+ {
+  "chave": "0b17d56774b0",
+  "personagem": "vega",
+  "texto_falado": "Tenente. Tenente Ayla Moreno. Pela coragem além de qualquer dever, a TEG concede a vocês a Estrela de Ártemis.",
+  "arquivo": "audio/vozes/0b17d56774b0.ogg",
+  "genero": "homem",
+  "titulo": "ALMIRANTE VEGA",
+  "origem": "prologo.gd:final/cerimonia"
+ },
+ {
+  "chave": "4c5132be9306",
+  "personagem": "vega",
+  "texto_falado": "Tenente. Tenente Caio Moreno. Pela coragem além de qualquer dever, a TEG concede a vocês a Estrela de Ártemis.",
+  "arquivo": "audio/vozes/4c5132be9306.ogg",
+  "genero": "mulher",
+  "titulo": "ALMIRANTE VEGA",
+  "origem": "prologo.gd:final/cerimonia"
+ },
+ {
+  "chave": "5a63133b4b45",
+  "personagem": "narrador",
+  "texto_falado": "Dois pilotos, uma tropa — e um universo livre outra vez.",
+  "arquivo": "audio/vozes/5a63133b4b45.ogg",
+  "genero": "ambos",
+  "titulo": "NARRADOR",
+  "origem": "prologo.gd:final/cerimonia"
+ }
+]

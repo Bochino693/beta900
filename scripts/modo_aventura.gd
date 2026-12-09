@@ -16,7 +16,8 @@ const VEL_CRUZEIRO := 80.0
 const VEL_TURBO := 220.0
 const VEL_FREIO := 10.0
 const ACEL := 120.0
-const OLHOS := Vector3(0, 0.5, -0.75)
+## olhos do piloto: vêm do perfil de cabine da nave (Cabine.PERFIS)
+var olhos_cabine: Vector3 = Cabine.olhos()
 const ESCUDO_MAX := 100.0
 const RAIO_NAVE := 2.6
 const VEL_LASER := 750.0
@@ -185,10 +186,10 @@ func _criar_nave() -> void:
 	nave.name = "X1"
 	add_child(nave)
 	cabine = Cabine.new()
-	cabine.position = OLHOS
+	cabine.position = olhos_cabine
 	nave.add_child(cabine)
 	camera = Camera3D.new()
-	camera.position = OLHOS
+	camera.position = olhos_cabine
 	camera.fov = 80.0
 	camera.near = 0.05
 	camera.far = 16000.0
@@ -199,7 +200,7 @@ func _criar_nave() -> void:
 	luz.light_color = Color(0.4, 0.7, 1.0)
 	luz.light_energy = 0.35
 	luz.omni_range = 2.0
-	luz.position = OLHOS + Vector3(0, -0.2, -0.5)
+	luz.position = olhos_cabine + Vector3(0, -0.2, -0.5)
 	luz.shadow_enabled = false
 	nave.add_child(luz)
 
@@ -226,7 +227,7 @@ func _criar_mira() -> void:
 
 
 func _atualizar_mira() -> void:
-	var olhos := nave.global_transform * OLHOS
+	var olhos := nave.global_transform * olhos_cabine
 	var frente := -nave.global_transform.basis.z
 	var p := olhos + frente * DIST_MIRA_AV
 	_mira.global_position = p
@@ -538,7 +539,7 @@ func _atirar(delta: float) -> void:
 	_cd_tiro = 0.11
 	_lado_tiro = -_lado_tiro
 	var origem := nave.global_transform * Vector3(2.7 * _lado_tiro, -0.4, -1.5)
-	var foco := nave.global_transform * (OLHOS + Vector3(0, 0, -DIST_MIRA_AV))
+	var foco := nave.global_transform * (olhos_cabine + Vector3(0, 0, -DIST_MIRA_AV))
 	var dir := (foco - origem).normalized()
 	_criar_tiro(origem, dir * (VEL_LASER + velocidade), _dano_mult, true)
 	Game.sfx.tocar("laser", -12.0, 0.08)
@@ -816,7 +817,7 @@ func _atualizar_interface(delta: float) -> void:
 	_mat_dano.set_shader_parameter("intensidade", _dano_vis * 1.4 + critico * (0.6 + 0.4 * sin(tempo * 6.0)))
 	_mat_grav.set_shader_parameter("intensidade", _prox_gravidade * 1.3 if _estabilizador <= 0.0 else 0.0)
 	_mat_vel.set_shader_parameter("intensidade", clampf((velocidade - VEL_CRUZEIRO) / (VEL_TURBO - VEL_CRUZEIRO), 0.0, 1.0) * 0.75)
-	camera.fov = lerpf(camera.fov, 80.0 + clampf((velocidade - VEL_CRUZEIRO) / (VEL_TURBO - VEL_CRUZEIRO), 0.0, 1.0) * 12.0, 1.0 - exp(-3.0 * delta))
+	camera.fov = lerpf(camera.fov, Cabine.fov() + clampf((velocidade - VEL_CRUZEIRO) / (VEL_TURBO - VEL_CRUZEIRO), 0.0, 1.0) * 12.0, 1.0 - exp(-3.0 * delta))
 	if _tremor > 0.0:
 		camera.h_offset = randf_range(-1.0, 1.0) * _tremor * 0.02
 		camera.v_offset = randf_range(-1.0, 1.0) * _tremor * 0.02

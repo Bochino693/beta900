@@ -605,6 +605,8 @@ def malhar(modelo, bmin, bmax, passo, alvos, extra=None, suavizar=None, angulo_d
         if len(partes) > 1:
             maior = max(len(p.faces) for p in partes)
             m = trimesh.util.concatenate([p for p in partes if len(p.faces) >= max(24, maior * 0.004)])
+        if len(m.faces) == 0:
+            continue
         if nome in angulo_duro:
             m = trimesh.graph.smooth_shade(m, angle=math.radians(angulo_duro[nome]))
         else:

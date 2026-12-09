@@ -36,6 +36,8 @@ var _painel_msg: PanelContainer
 var _lbl_msg: Label
 var _msg_t := 0.0
 var _msg_dur := 0.0
+var _msg_ini := 0      # caracteres do título (aparece de uma vez)
+var _msg_voz := false  # a transmissão atual tem voz (o texto segue a fala)
 var _retrato: Retrato
 var _estelares: Label = null
 var _icone_est: Control
@@ -218,10 +220,14 @@ func atualizar(delta: float) -> void:
 		_abates.text = "ABATES %d" % fase.abates
 	if _painel_msg.visible:
 		_msg_t += delta
-		_lbl_msg.visible_characters = int(_msg_t * 55.0)
-		if _retrato.visible:
-			_retrato.falar(_lbl_msg.visible_characters < _lbl_msg.text.length())
-		if _msg_t > _msg_dur:
+		var falando := _msg_voz and Game.voz != null and Game.voz.falando_agora(self)
+		if falando:
+			# o texto aparece no ritmo da fala (do áudio ou do ritmo estimado)
+			_lbl_msg.visible_characters = _msg_ini + Game.voz.caracteres_visiveis(_lbl_msg.text.length() - _msg_ini)
+		else:
+			_lbl_msg.visible_characters = maxi(_lbl_msg.visible_characters, _msg_ini + int(_msg_t * 55.0)) if not _msg_voz else -1
+		# a caixa não fecha antes de a fala acabar
+		if _msg_t > _msg_dur and not falando:
 			_painel_msg.visible = false
 	_progresso.value = clampf(fase.distancia / fase.comprimento, 0.0, 1.0) * 100.0
 	if fase.chefe != null and is_instance_valid(fase.chefe):
@@ -322,16 +328,23 @@ func aviso_curto(msg: String, cor: Color = UI.COR_SUCESSO) -> void:
 
 
 ## Mensagem de rádio no canto (história, missão, falas).
+## Com voz (Game.voz), o texto aparece no ritmo da fala e a caixa só fecha
+## depois que a fala acaba; o retrato mexe a boca com a amplitude dela.
 func transmissao(titulo: String, texto: String, duracao: float = 12.0) -> void:
 	_lbl_msg.text = titulo + "\n" + texto
-	_lbl_msg.visible_characters = 0
+	_msg_ini = titulo.length() + 1
+	_lbl_msg.visible_characters = _msg_ini
 	var quem := Retrato.id_do_titulo(titulo)
 	_retrato.visible = quem != "" and _retrato.mostrar(quem, true)
-	_retrato.falar(_retrato.visible)
+	_retrato.falar(false)
+	var fala := Game.voz.falar(titulo, texto, self) if Game.voz != null else 0.0
+	_msg_voz = fala > 0.0
 	_msg_t = 0.0
-	_msg_dur = duracao
+	# tempo para ler depois que a fala termina
+	_msg_dur = maxf(duracao, fala + 2.0)
 	_painel_msg.visible = true
 	Game.sfx.tocar("alerta", -16.0, 0.0)
+	Game.sfx.tocar("radio_clique", -8.0, 0.0)
 
 
 func flash_dano() -> void:

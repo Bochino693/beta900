@@ -348,7 +348,8 @@ func trecho_livre_para_obstaculos(z0: float) -> bool:
 ## manche à vista); a EXTERNA fica logo atrás da nave, bem próxima.
 ## A escolha vale para as fases e para o mapa (Game.config["camera_nave"]).
 const CAMERAS := ["CABINE", "EXTERNA"]
-const OLHOS_CABINE := Vector3(0, 0.5, -0.75)
+## olhos do piloto: vêm do perfil de cabine da nave (Cabine.PERFIS)
+var olhos_cabine: Vector3 = Cabine.olhos()
 var modo_camera := 0
 var _cabine: Cabine = null
 var _cabine_t := 0.0
@@ -367,7 +368,7 @@ func _aplicar_modo_camera() -> void:
 	var cabine := modo_camera == 0
 	if cabine and _cabine == null:
 		_cabine = Cabine.new()
-		_cabine.position = OLHOS_CABINE
+		_cabine.position = olhos_cabine
 		jogador.pivo.add_child(_cabine)
 	if _cabine:
 		_cabine.visible = cabine
@@ -388,11 +389,11 @@ func _atualizar_camera(delta: float) -> void:
 			fov_base = 75.0
 		0:  # cabine: primeira pessoa, painel e mira à frente
 			var b := jogador.pivo.global_basis
-			var pos := jogador.pivo.global_transform * OLHOS_CABINE
+			var pos := jogador.pivo.global_transform * olhos_cabine
 			camera.global_position = pos
 			camera.global_basis = Basis.IDENTITY.slerp(b.orthonormalized(), 0.55)
 			rolagem = 0.0
-			fov_base = 80.0
+			fov_base = Cabine.fov()
 			_cabine_t += delta
 			if _cabine and _cabine.visible:
 				var alerta := clampf(1.0 - jogador.escudo / (jogador.escudo_max * 0.35), 0.0, 1.0)

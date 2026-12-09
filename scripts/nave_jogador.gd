@@ -527,7 +527,7 @@ func _montar_modulo_abissal() -> void:
 	_mat_campo = Shaders.material(nome, {"cor": cor, "intensidade": 1.0})
 	_mat_campo_int = Shaders.material("campo_pressao_interno", {"cor": cor, "intensidade": 0.8})
 	_mat_campo_int.render_priority = -1
-	var escala := Vector3(3.1, 1.35, 4.3)
+	var escala := Vector3(3.0, 1.75, 4.3)
 	var centro := Vector3(0, 0.1, 0.25)
 	for m in [_mat_campo_int, _mat_campo]:
 		var mi := Modelos.parte(_campo, envelope, m, centro, Vector3.ZERO, escala)
@@ -673,7 +673,7 @@ func _emissor_bolhas() -> GPUParticles3D:
 	pm.damping_max = 10.0
 	pm.gravity = Vector3(0, 1.6, 0)  # empuxo: as bolhas sobem
 	pm.scale_min = 0.035
-	pm.scale_max = 0.14
+	pm.scale_max = 0.1
 	var curva := Curve.new()
 	curva.add_point(Vector2(0.0, 0.35))
 	curva.add_point(Vector2(0.25, 1.0))
@@ -707,11 +707,11 @@ func _emissor_bolhas() -> GPUParticles3D:
 	m.disable_receive_shadows = true
 	# perto da lente a bolha some (nada de aros gigantes cobrindo a tela)
 	m.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_ALPHA
-	m.distance_fade_min_distance = 3.0
-	m.distance_fade_max_distance = 7.0
+	m.distance_fade_min_distance = 4.0
+	m.distance_fade_max_distance = 10.0
 	q.material = m
 	p.draw_pass_1 = q
-	p.amount = maxi(int(90 * Game.densidade()), 28)
+	p.amount = maxi(int(64 * Game.densidade()), 24)
 	p.lifetime = 1.1
 	p.local_coords = false
 	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

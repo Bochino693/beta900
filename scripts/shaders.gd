@@ -1033,7 +1033,9 @@ void vertex() {
 }
 void fragment() {
 	float nv = clamp(abs(dot(NORMAL, VIEW)), 0.0, 1.0);
-	float borda = pow(1.0 - nv, 5.0);
+	// só a silhueta rasante: o envelope é achatado e a câmera de perseguição
+	// o vê quase de raspão — expoente alto para não velar a nave inteira
+	float borda = pow(1.0 - nv, 9.0);
 	// onda de choque do golpe: um anel fino que se abre sobre o envelope
 	float ang = acos(clamp(dot(dir_obj, normalize(ponto_impacto)), -1.0, 1.0));
 	float frente_onda = (1.0 - impacto) * 2.6;
@@ -1042,12 +1044,12 @@ void fragment() {
 	// proa: ondulações finas que escorrem para trás quando a nave acelera
 	float proa = smoothstep(0.1, 0.85, -dir_obj.z) * avanco;
 	float riscas = pow(0.5 + 0.5 * sin(dir_obj.z * 38.0 + TIME * 14.0), 8.0) * proa;
-	float luz_k = borda * 0.16 + anel * 0.75 + clarao * 0.5 + riscas * 0.12 + proa * borda * 0.35;
+	float luz_k = borda * 0.08 + anel * 0.7 + clarao * 0.45 + riscas * 0.1 + proa * borda * 0.3;
 	vec3 luz = cor * luz_k * intensidade;
 #ifdef EXTERNO
-	float a = clamp(borda * 0.85 + anel * 0.45 + riscas * 0.12 + proa * 0.05, 0.0, 0.9) * clamp(intensidade, 0.0, 1.0);
+	float a = clamp(borda * 0.55 + anel * 0.4 + riscas * 0.1 + proa * 0.03, 0.0, 0.85) * clamp(intensidade, 0.0, 1.0);
 #ifdef REFRACAO
-	vec2 desl = NORMAL.xy * (borda * 0.035 + anel * 0.025 + riscas * 0.006) * intensidade;
+	vec2 desl = NORMAL.xy * (borda * 0.04 + anel * 0.025 + riscas * 0.006) * intensidade;
 	vec3 fundo = textureLod(tela, SCREEN_UV - desl, 0.0).rgb;
 	ALBEDO = fundo * a + luz;
 #else

@@ -35,6 +35,10 @@ var modo_arcade := false
 ## estiver ativa, concluido()/desbloqueado() respondem pela corrida, não pela história.
 var arcade_ativo := false
 var arcade: Dictionary = {}
+## Modo Aventura (simulador da TEG) em andamento: mapa com tudo liberado,
+## incursões livres nos planetas e rotas (sem missão) e hangar com todas as
+## peças — num inventário próprio, que não mexe nos jogos do Modo História.
+var aventura_ativa := false
 ## Cor da atmosfera do planeta em que a nave acabou de entrar (pouso no mapa);
 ## a fase começa descendo pelas nuvens dessa cor. Alfa 0 = sem descida.
 var entrada_atmosferica := Color(0, 0, 0, 0)
@@ -295,6 +299,11 @@ func registrar_host(no: Node) -> void:
 		iniciar_fase(str(args["fase"]), args.has("checkpoint"))
 	elif args.has("navegacao"):
 		ir_para_navegacao(str(args["navegacao"]))
+	elif args.has("explorar"):  # testes: --explorar=<fase> (incursão livre do simulador)
+		aventura_ativa = true
+		iniciar_exploracao(str(args["explorar"]))
+	elif args.has("espaco_profundo"):
+		ir_para_espaco_profundo()
 	elif args.has("aventura"):
 		ir_para_aventura()
 	elif args.has("vitrine"):
@@ -321,6 +330,7 @@ func registrar_host(no: Node) -> void:
 func ir_para_titulo() -> void:
 	_fechar_placar()
 	arcade_ativo = false
+	aventura_ativa = false
 	_trocar(func() -> Node: return TelaTitulo.new())
 
 
@@ -328,6 +338,7 @@ func ir_para_titulo() -> void:
 func ir_para_hangar(voltar_para: String = "titulo") -> void:
 	_fechar_placar()
 	arcade_ativo = false
+	aventura_ativa = voltar_para == "aventura"
 	Hangar.voltar_para = voltar_para
 	_trocar(func() -> Node: return Hangar.new())
 
@@ -347,11 +358,15 @@ func ir_para_cinematica(roteiro: String) -> void:
 ## Tela de escolha do piloto (Novo jogo).
 func ir_para_selecao() -> void:
 	arcade_ativo = false
+	aventura_ativa = false
 	_trocar(func() -> Node: return SelecaoPiloto.new())
 
 
 func ir_para_navegacao(local: String = "") -> void:
 	arcade_ativo = false
+	if aventura_ativa:
+		ir_para_mapa_aventura(local)
+		return
 	if local != "":
 		progresso["ultimo_local"] = local
 		salvar()
@@ -376,9 +391,52 @@ func _criar_navegacao() -> Node:
 	return n
 
 
+# -----------------------------------------------------------------------------
+#  Modo Aventura — o simulador da TEG
+#  Tudo liberado desde o começo, sem depender do Modo História: o mapa inteiro
+#  (planetas, rotas e a Galáxia X), as incursões livres e todas as peças do
+#  hangar. Incursão livre = o cenário da fase com a vida dela (inimigos, seres,
+#  obstáculos), pista sem fim, sem missão e sem chefe; a nave nunca é perdida
+#  (o simulador restaura o escudo). Sai-se pela pausa, de volta à órbita.
+# -----------------------------------------------------------------------------
 func ir_para_aventura() -> void:
+	_fechar_placar()
 	arcade_ativo = false
-	usar_piloto_mais_recente()
+	modo_arcade = false
+	aventura_ativa = true
+	usar_piloto_mais_recente()  # só o nome e o rosto do piloto; o inventário é do simulador
+	ir_para_mapa_aventura()
+
+
+## Mapa da galáxia do simulador (local = planeta onde a nave aparece).
+func ir_para_mapa_aventura(local: String = "") -> void:
+	aventura_ativa = true
+	arcade_ativo = false
+	if local != "":
+		geral["aventura_local"] = local
+		salvar()
+	_trocar(func() -> Node:
+		modo_arcade = false
+		var n := Navegacao.new()
+		n.local_inicial = str(geral.get("aventura_local", "neridia"))
+		return n)
+
+
+## Incursão livre no cenário da fase "id" (Modo Aventura).
+func iniciar_exploracao(id: String) -> void:
+	if not GameData.FASES.has(id):
+		push_error("Fase inexistente: " + id)
+		return
+	aventura_ativa = true
+	_trocar(func() -> Node:
+		modo_arcade = false
+		return GameData.criar_fase(id, false))
+
+
+## Voo livre no espaço profundo (a patrulha em primeira pessoa), dentro do simulador.
+func ir_para_espaco_profundo() -> void:
+	aventura_ativa = true
+	arcade_ativo = false
 	_trocar(func() -> Node: return ModoAventura.new())
 
 
@@ -386,6 +444,7 @@ func iniciar_fase(id: String, do_checkpoint: bool = false) -> void:
 	if not GameData.FASES.has(id):
 		push_error("Fase inexistente: " + id)
 		return
+	aventura_ativa = false
 	if slot_atual != "":
 		progresso["ultima_fase"] = id
 		salvar()
@@ -438,6 +497,7 @@ func inserir_ficha() -> void:
 
 
 func novo_arcade() -> void:
+	aventura_ativa = false
 	arcade = {"vidas": vidas_iniciais(), "pontos": 0, "concluidas": [], "local": "neridia",
 		"proxima_vida": 100000, "arena_pts": {}}
 	arcade_ativo = true
@@ -901,12 +961,16 @@ static func _recorde_geral(id: String) -> bool:
 
 
 func concluido(id: String) -> bool:
+	if aventura_ativa:
+		return false  # no simulador não há missão a cumprir
 	if arcade_ativo:
 		return (arcade.get("concluidas", []) as Array).has(id)
 	return (progresso["concluidos"] as Array).has(id)
 
 
 func desbloqueado(id: String) -> bool:
+	if aventura_ativa:
+		return true  # no simulador está tudo aberto
 	if arcade_ativo:
 		return liberado_na_historia(id)  # o mapa do arcade é o mapa da história
 	var req := GameData.requisito(id)
@@ -919,9 +983,9 @@ func desbloqueado(id: String) -> bool:
 #  modos usam o que a história já abriu:
 #   - ARCADE: o mapa é o mesmo da história; só dá para jogar as fases já
 #     abertas em algum jogo salvo (Nerídia, a primeira missão, sempre está).
-#   - AVENTURA: liberado ao concluir a primeira missão (Nerídia). Voa com a
-#     nave do piloto do jogo salvo mais recente: peças, pintura e propulsor
-#     do hangar; o mundo ao fundo é o último planeta libertado.
+#   - AVENTURA (exceção): é o simulador da TEG — vem com tudo liberado
+#     (mapa, incursões livres e todas as peças do hangar, num inventário
+#     próprio) e não mexe em nada dos jogos salvos.
 #   - HANGAR: cada piloto (jogo salvo) tem o seu; as peças pedem missões
 #     concluídas por aquele piloto e materiais das fases dele.
 # -----------------------------------------------------------------------------
@@ -942,7 +1006,7 @@ func liberado_na_historia(id: String) -> bool:
 
 
 func aventura_liberada() -> bool:
-	return concluidos_historia().has("neridia")
+	return true  # o simulador está sempre aberto
 
 
 ## Carrega o piloto do jogo salvo mais recente (a nave dele vai para o Arcade

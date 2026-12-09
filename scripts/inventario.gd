@@ -273,6 +273,16 @@ static var _rng_pronto := false
 # -----------------------------------------------------------------------------
 static func _estado() -> Dictionary:
 	var p: Dictionary = Game.progresso
+	if Game.aventura_ativa:
+		p = Game.geral  # o simulador tem o próprio hangar, com tudo liberado
+		if not p.get("inventario_aventura") is Dictionary:
+			p["inventario_aventura"] = {}
+		var ea: Dictionary = p["inventario_aventura"]
+		if not is_same(ea, _ultimo_estado):
+			_liberar_tudo(ea)
+			_normalizar(ea)
+			_ultimo_estado = ea
+		return ea
 	if not p.get("inventario") is Dictionary:
 		p["inventario"] = {}
 	var e: Dictionary = p["inventario"]
@@ -280,6 +290,14 @@ static func _estado() -> Dictionary:
 		_normalizar(e)
 		_ultimo_estado = e
 	return e
+
+
+## Inventário do simulador: todas as peças, pinturas e propulsores.
+static func _liberar_tudo(e: Dictionary) -> void:
+	e["itens"] = ITENS.keys()
+	e["pinturas"] = PINTURAS.keys()
+	e["motores"] = CORES_MOTOR.keys()
+	e["estelares"] = maxi(int(e.get("estelares", 0)), 999999)
 
 
 ## O JSON devolve números como float e pode vir de versões antigas: arruma tudo.
@@ -480,6 +498,8 @@ static func esta_equipado(id: String) -> bool:
 
 ## Requisito de progresso cumprido? (fase concluída)
 static func liberado(id: String) -> bool:
+	if Game.aventura_ativa:
+		return true
 	var req := requisito(id)
 	return req == "" or Game.concluido(req)
 

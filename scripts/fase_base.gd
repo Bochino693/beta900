@@ -62,6 +62,12 @@ var _seguidores: Array = []  # [Node3D, deslocamento z]
 var _vitoria_t := 0.0
 ## Modo Arcade (caça ao alvo): null no modo história.
 var arcade: Arcade = null
+## Incursão livre do Modo Aventura (simulador): pista sem fim, sem missão e sem
+## chefe. A linha do tempo da fase (inimigos, anéis, itens, perigos) se repete
+## a cada volta e a nave nunca é perdida.
+var exploracao := false
+var _ciclo := 0.0
+var _ciclo_base := 0.0
 
 
 # -----------------------------------------------------------------------------
@@ -104,6 +110,9 @@ func _ready() -> void:
 	if Game.modo_arcade:
 		comprimento = 1.0e9  # pista sem fim: a partida acaba pelo relógio
 		usar_checkpoint = false
+	exploracao = Game.aventura_ativa and not Game.modo_arcade
+	if exploracao:
+		usar_checkpoint = false
 	velocidade_base = float(dados["velocidade"])
 	velocidade_atual = velocidade_base
 	checkpoint_d = comprimento * 0.5
@@ -129,11 +138,16 @@ func _ready() -> void:
 	else:
 		_criar_eventos()
 	# revelação da história perto do fim (transmissão de um personagem)
-	if dados.has("revelacao") and arcade == null:
+	if dados.has("revelacao") and arcade == null and not exploracao:
 		_ev(comprimento * 0.74, _revelar)
 	_eventos.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return float(a["d"]) < float(b["d"]))
 	while _i_evento < _eventos.size() and float(_eventos[_i_evento]["d"]) < distancia_inicial + 40.0:
 		_i_evento += 1
+	if exploracao:
+		# a incursão não acaba: a linha do tempo recomeça a cada volta
+		_ciclo = comprimento
+		comprimento = 1.0e9
+		_checkpoint_avisado = true
 	trilho.position = Vector3(0, altura_trilho, -distancia)
 	if terreno:
 		terreno.seguir(trilho.position.z)
@@ -152,6 +166,12 @@ func _ready() -> void:
 	hud.mostrar_titulo(str(dados["nome"]).to_upper(), str(dados["subtitulo"]))
 	if usar_checkpoint:
 		hud.aviso("CHECKPOINT", UI.COR_SUCESSO, 1.5)
+	elif exploracao:
+		hud.aviso("INCURSÃO LIVRE — SEM MISSÃO", UI.COR_DESTAQUE, 3.0)
+		if jogador != null and jogador.modo_submarino:
+			await get_tree().create_timer(3.2).timeout
+			if is_inside_tree():
+				hud.transmissao("TRANSMISSÃO — ALMIRANTE VEGA", Game.txt(TEXTO_MODULO_ABISSAL), 10.0)
 	elif dados.has("missao"):
 		await get_tree().create_timer(3.2).timeout
 		if is_inside_tree() and estado == "jogando":
@@ -291,6 +311,14 @@ func _processar_eventos() -> void:
 	while _i_evento < _eventos.size() and float(_eventos[_i_evento]["d"]) <= distancia:
 		(_eventos[_i_evento]["f"] as Callable).call()
 		_i_evento += 1
+	# incursão livre: terminada a volta, a mesma vida da fase vem de novo
+	if exploracao and _ciclo > 0.0 and _i_evento >= _eventos.size() and distancia > _ciclo_base + _ciclo - 60.0:
+		_ciclo_base += _ciclo
+		for e in _eventos:
+			e["d"] = float(e["d"]) + _ciclo
+		_i_evento = 0
+		while _i_evento < _eventos.size() and float(_eventos[_i_evento]["d"]) < distancia + 40.0:
+			_i_evento += 1
 
 
 func _atualizar_trechos() -> void:
@@ -809,6 +837,11 @@ func _pausar() -> void:
 	_menu.botao("Continuar", _continuar)
 	var b := _menu.botao("Qualidade gráfica: " + Game.nome_qualidade(), Callable())
 	b.pressed.connect(_ciclar_qualidade_botao.bind(b))
+	if exploracao:
+		_menu.botao("Voltar à órbita (mapa do simulador)", Game.ir_para_mapa_aventura.bind(""))
+		_menu.botao("Hangar do simulador", Game.ir_para_hangar.bind("aventura"))
+		_menu.botao("Voltar ao título", Game.ir_para_titulo)
+		return
 	if arcade != null:
 		_menu.botao("Encerrar a corrida e voltar ao título", Game.ir_para_titulo)
 		return

@@ -65,7 +65,7 @@ var _retrato: Retrato
 
 
 func _ready() -> void:
-	ancora = Game.concluido("rota_cinturao")
+	ancora = Game.concluido("rota_cinturao") or Game.aventura_ativa
 	_criar_ambiente()
 	_criar_sistema()
 	_criar_nave()
@@ -75,7 +75,9 @@ func _ready() -> void:
 	Game.sfx.tocar_ambiente("espaco")
 	Input.mouse_mode = Input.MOUSE_MODE_HIDDEN
 	Game.qualidade_mudou.connect(_ao_mudar_qualidade)
-	if Game.arcade_ativo:
+	if Game.aventura_ativa:
+		_mostrar_transmissao("SIMULADOR DA TEG — MODO AVENTURA", "Tudo liberado: todos os planetas, as rotas e a Galáxia X. Pouse em qualquer planeta ou entre em qualquer portal para uma incursão livre — sem missão, sem chefe, só explorar. No hangar (pausa) estão todas as peças, pinturas e propulsores. A nave não se perde: o simulador restaura o escudo.")
+	elif Game.arcade_ativo:
 		var concl := (Game.arcade["concluidas"] as Array).size()
 		var total := Game.arenas_arcade().size()
 		if concl == 0:
@@ -242,8 +244,8 @@ void fragment() {
 """
 
 func _criar_galaxia_x() -> void:
-	var revelada := bool(Game.progresso.get("ataque_visto", false))
-	var aberto := Game.concluido("cristalis")
+	var revelada := bool(Game.progresso.get("ataque_visto", false)) or Game.aventura_ativa
+	var aberto := Game.concluido("cristalis") or Game.aventura_ativa
 	# a galáxia, muito além de Ártemis, na direção de Cristalis
 	var sh := Shader.new()
 	sh.code = SHADER_GALAXIA
@@ -357,6 +359,10 @@ static func _milhar(n: int) -> String:
 
 
 func _status_planeta(id: String) -> Array:
+	if Game.aventura_ativa:
+		if GameData.em_breve(id):
+			return ["EM CONSTRUÇÃO", UI.COR_APAGADA]
+		return ["INCURSÃO LIVRE", UI.COR_DESTAQUE]
 	if Game.arcade_ativo:
 		if GameData.em_breve(id):
 			return ["EM CONSTRUÇÃO", UI.COR_APAGADA]
@@ -659,7 +665,9 @@ func _atualizar_hud(delta: float) -> void:
 	var alvo: Dictionary = _alvos[_i_alvo]
 	var pos: Vector3 = alvo["pos"]
 	var dist := maxf(nave.position.distance_to(pos) - float(alvo["raio"]), 0.0)
-	if Game.arcade_ativo:
+	if Game.aventura_ativa:
+		_lbl_objetivo.text = "SIMULADOR DA TEG   •   MODO AVENTURA   •   TUDO LIBERADO"
+	elif Game.arcade_ativo:
 		_lbl_objetivo.text = "ARCADE   •   VIDAS %d   •   PONTOS %s   •   META %s" % [int(Game.arcade["vidas"]), _milhar(int(Game.arcade["pontos"])), _milhar(Game.meta_arcade())]
 	else:
 		_lbl_objetivo.text = "Próximo objetivo: " + GameData.nome_de(GameData.proximo_objetivo())
@@ -729,6 +737,12 @@ func _formatar_dist(d: float) -> String:
 
 func _descricao_alvo(alvo: Dictionary) -> String:
 	var id: String = alvo["id"]
+	if Game.aventura_ativa:
+		if GameData.em_breve(id):
+			return "Em construção"
+		if alvo["tipo"] == "planeta":
+			return str(GameData.PLANETAS[id]["titulo"]) + "  •  incursão livre"
+		return "Rota liberada — incursão livre"
 	if Game.arcade_ativo:
 		if GameData.em_breve(id):
 			return "Em construção"
@@ -757,6 +771,13 @@ func _texto_interacao() -> String:
 	if _interacao.is_empty():
 		return ""
 	var id: String = _interacao["id"]
+	if Game.aventura_ativa:
+		var nome_av := str(GameData.PLANETAS[id]["nome"]) if _interacao["tipo"] == "planeta" else str(GameData.ROTAS[id]["nome"])
+		if GameData.em_breve(id):
+			return "%s — em construção" % nome_av
+		if _interacao["tipo"] == "planeta":
+			return "[Y] INCURSÃO LIVRE EM %s\nSem missão — só explorar" % nome_av.to_upper()
+		return "[Y] INCURSÃO LIVRE NA ROTA: %s\nSem missão — só explorar" % nome_av.to_upper()
 	if Game.arcade_ativo:
 		var nome := str(GameData.PLANETAS[id]["nome"]) if _interacao["tipo"] == "planeta" else str(GameData.ROTAS[id]["nome"])
 		if GameData.em_breve(id):
@@ -1007,7 +1028,9 @@ func _alternar_camera() -> void:
 func _entrar() -> void:
 	var id: String = _interacao["id"]
 	var fase := str(GameData.PLANETAS[id]["fase"]) if _interacao["tipo"] == "planeta" else str(GameData.ROTAS[id]["fase"])
-	if Game.arcade_ativo:
+	if Game.aventura_ativa:
+		Game.geral["aventura_local"] = id if _interacao["tipo"] == "planeta" else str(GameData.ROTAS[id]["de"])
+	elif Game.arcade_ativo:
 		Game.arcade["local"] = id if _interacao["tipo"] == "planeta" else str(GameData.ROTAS[id]["de"])
 	elif _interacao["tipo"] == "planeta":
 		Game.progresso["ultimo_local"] = id
@@ -1018,7 +1041,9 @@ func _entrar() -> void:
 	_auto = false
 	Game.sfx.tocar("warp", -2.0, 0.0)
 	await get_tree().create_timer(0.5).timeout
-	if Game.arcade_ativo:
+	if Game.aventura_ativa:
+		Game.iniciar_exploracao(fase)
+	elif Game.arcade_ativo:
 		Game.iniciar_arcade(fase)
 	else:
 		Game.iniciar_fase(fase)
@@ -1026,7 +1051,7 @@ func _entrar() -> void:
 
 func _pausar() -> void:
 	get_tree().paused = true
-	_menu = MenuOverlay.new("PAUSA", "Mapa da Galáxia" + ("  •  Modo Arcade" if Game.arcade_ativo else ""))
+	_menu = MenuOverlay.new("PAUSA", "Mapa da Galáxia" + ("  •  Modo Arcade" if Game.arcade_ativo else ("  •  Simulador (Modo Aventura)" if Game.aventura_ativa else "")))
 	_menu.ao_cancelar = _continuar
 	add_child(_menu)
 	_menu.botao("Continuar", _continuar)
@@ -1034,7 +1059,10 @@ func _pausar() -> void:
 	c.pressed.connect(_ciclar_camera_botao.bind(c))
 	var q := _menu.botao("Qualidade gráfica: " + Game.nome_qualidade(), Callable())
 	q.pressed.connect(_ciclar_qualidade_botao.bind(q))
-	if not Game.arcade_ativo:
+	if Game.aventura_ativa:
+		_menu.botao("Hangar do simulador (tudo liberado)", Game.ir_para_hangar.bind("aventura"))
+		_menu.botao("Voo livre no espaço profundo", Game.ir_para_espaco_profundo)
+	elif not Game.arcade_ativo:
 		_menu.botao("Hangar", Game.ir_para_hangar.bind("navegacao"))
 	_menu.botao("Encerrar a corrida e voltar ao título" if Game.arcade_ativo else "Voltar ao título", Game.ir_para_titulo)
 	_menu.botao("Sair do jogo", get_tree().quit)
@@ -1255,7 +1283,9 @@ func _voo_pouso(delta: float) -> void:
 		_pouso["fim"] = true
 		var cor: Color = _pouso["cor"]
 		Game.entrada_atmosferica = Color(cor.r, cor.g, cor.b, 1.0)
-		if Game.arcade_ativo:
+		if Game.aventura_ativa:
+			Game.iniciar_exploracao(str(_pouso["fase"]))
+		elif Game.arcade_ativo:
 			Game.iniciar_arcade(str(_pouso["fase"]))
 		else:
 			Game.iniciar_fase(str(_pouso["fase"]))

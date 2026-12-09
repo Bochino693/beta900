@@ -1033,7 +1033,7 @@ void fragment() {
 	float f = pow(1.0 - nv, 2.4);
 	float e = min(min(bari.x, bari.y), bari.z);
 	float px = fwidth(e);
-	float aresta = 1.0 - smoothstep(px * 0.45, px * 1.5 + 0.006, e);
+	float aresta = 1.0 - smoothstep(px * 0.35, px * 1.2 + 0.003, e);
 	// faixas de pressão: correm da proa para a popa, mais rápidas com o turbo
 	float fluxo = sin(p_obj.z * 4.2 + TIME * (5.0 + avanco * 9.0) + sin(p_obj.x * 2.6 + TIME * 1.3) * 1.4);
 	float faixa = smoothstep(0.86, 1.0, fluxo * 0.5 + 0.5);
@@ -1043,16 +1043,17 @@ void fragment() {
 	float caustica = pow(clamp(c1 * c2 * 0.5 + 0.5, 0.0, 1.0), 6.0);
 	// onda de proa: a água se abre na frente da nave
 	float proa = smoothstep(0.2, -0.95, p_obj.z) * (0.3 + avanco * 0.9);
-	float brilho = aresta * (0.32 + faixa * 0.75 + caustica * 0.5) + f * (0.4 + proa) + faixa * 0.04
-			+ caustica * 0.06 + impacto * (0.25 + aresta * 1.6 + f);
+	// discreto: só as arestas finas e a silhueta denunciam o campo
+	float brilho = aresta * (0.07 + faixa * 0.3 + caustica * 0.18) + f * (0.14 + proa * 0.3) + faixa * f * 0.05
+			+ impacto * (0.2 + aresta * 1.4 + f * 0.8);
 	vec3 luz = cor * brilho * intensidade;
 #ifdef EXTERNO
-	float a = clamp(f * 1.35 + aresta * 0.35, 0.0, 0.92) * clamp(intensidade, 0.0, 1.0);
+	float a = clamp(f * 0.55 + aresta * 0.08, 0.0, 0.5) * clamp(intensidade, 0.0, 1.0);
 #ifdef REFRACAO
-	vec2 desl = NORMAL.xy * (0.003 + f * 0.03) * intensidade;
+	vec2 desl = NORMAL.xy * (0.002 + f * 0.018) * intensidade;
 	vec3 fundo = textureLod(tela, SCREEN_UV - desl, 0.0).rgb;
 	// a borda da redoma tinge e dobra o mundo atrás dela
-	ALBEDO = fundo * a * mix(vec3(1.0), cor * 1.25, 0.18 * f) + luz;
+	ALBEDO = fundo * a * mix(vec3(1.0), cor * 1.2, 0.1 * f) + luz;
 #else
 	ALBEDO = luz;
 	a = 0.0;
@@ -1075,16 +1076,22 @@ render_mode unshaded, blend_add, depth_draw_never, cull_disabled, shadows_disabl
 uniform vec3 cor : source_color = vec3(0.55, 0.9, 1.0);
 uniform float forca = 1.0;
 #RUIDO
+varying vec3 eixo;
+void vertex() {
+	eixo = normalize((MODELVIEW_MATRIX * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
+}
 void fragment() {
 	float s = 1.0 - UV.y;
 	float nv = clamp(abs(dot(NORMAL, VIEW)), 0.0, 1.0);
+	// visto de ponta (câmera atrás da nave) o cone vira um disco: apaga
+	float ponta = 1.0 - pow(abs(dot(VIEW, eixo)), 3.0) * 0.8;
 	float giro = UV.x * 9.0 + s * 2.2 + TIME * 0.6;
 	float estria = ruido3(vec3(giro, s * 5.0 - TIME * (7.0 + forca * 5.0), 0.0));
 	estria = smoothstep(0.35, 0.95, estria);
 	float espuma = ruido3(vec3(UV.x * 23.0, s * 11.0 - TIME * 13.0, 3.7));
 	float corpo = pow(nv, 0.8) * pow(1.0 - s, 1.6) * smoothstep(0.0, 0.06, s);
-	float k = corpo * (0.22 + estria * 0.7 + espuma * 0.25) * forca;
-	ALBEDO = mix(cor, vec3(0.92, 0.98, 1.0), estria * 0.6) * k * 1.5;
+	float k = corpo * ponta * (0.18 + estria * 0.6 + espuma * 0.2) * forca;
+	ALBEDO = mix(cor, vec3(0.9, 0.97, 1.0), estria * 0.5) * k * 0.75;
 }
 """
 

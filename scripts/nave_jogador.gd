@@ -70,6 +70,7 @@ var modo_submarino := false
 var _campo: Node3D = null
 var _mat_campo: ShaderMaterial = null
 var _mat_campo_int: ShaderMaterial = null
+var _campo_int: MeshInstance3D = null
 var _jatos: Array = []      # [MeshInstance3D, ShaderMaterial, comprimento]
 var _bolhas: Array = []     # GPUParticles3D, uma por bocal
 var _impacto_campo := 0.0
@@ -402,6 +403,9 @@ func curar(qtd: float) -> void:
 
 
 func morrer() -> void:
+	if fase.exploracao:
+		_restaurar_simulacao()
+		return
 	vivo = false
 	modelo.visible = false
 	escudo_visual.visible = false
@@ -510,12 +514,14 @@ func _montar_modulo_abissal() -> void:
 	_mat_campo = Shaders.material(nome, {"cor": cor, "intensidade": 1.0})
 	_mat_campo_int = Shaders.material("campo_pressao_interno", {"cor": cor, "intensidade": 0.55})
 	_mat_campo_int.render_priority = -1
-	var escala := Vector3(3.55, 1.45, 4.25)
-	var centro := Vector3(0, 0.05, 0.1)
+	var escala := Vector3(3.4, 1.25, 4.2)
+	var centro := Vector3(0, 0.08, 0.1)
 	for m in [_mat_campo_int, _mat_campo]:
 		var mi := Modelos.parte(_campo, casca, m, centro, Vector3.ZERO, escala)
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		mi.extra_cull_margin = 2.0
+		if m == _mat_campo_int:
+			_campo_int = mi
 	# hidrojatos no lugar das chamas (mesmo bocal, mesmo pai)
 	var cor_motor := Color(0.4, 0.85, 1.0)
 	var id_motor := Inventario.equipado("motor_cor")
@@ -528,9 +534,9 @@ func _montar_modulo_abissal() -> void:
 		var pai := ch.get_parent() as Node3D
 		var base := Vector3(ch.position.x, ch.position.y, ch.position.z - ch.scale.y * 0.5)
 		var raio := clampf(ch.scale.x * 0.6, 0.2, 0.45)
-		var comp := 3.4
+		var comp := 2.1
 		var cil := CylinderMesh.new()
-		cil.top_radius = raio * 2.6     # ponta larga, lá atrás (+Z)
+		cil.top_radius = raio * 1.75    # ponta mais larga, lá atrás (+Z)
 		cil.bottom_radius = raio * 0.95  # junto ao bocal
 		cil.height = 1.0
 		cil.radial_segments = 24
@@ -557,6 +563,8 @@ func _atualizar_modulo_abissal(delta: float) -> void:
 	var forca := multiplicador_velocidade()
 	# a redoma rola junto com o casco (a asa nunca fura o campo)
 	_campo.rotation.z = modelo.rotation.z
+	# a face de dentro só aparece na câmera de cabine (de fora ela dobraria a trama)
+	_campo_int.visible = not modelo.visible
 	_impacto_campo = maxf(0.0, _impacto_campo - delta * 2.2)
 	var avanco := clampf((forca - 1.0) / 0.65, 0.0, 1.0) + clampf(vel.length() / VEL_MAX, 0.0, 1.0) * 0.35
 	var respira := 0.88 + 0.12 * sin(_tempo * 1.7)
@@ -568,7 +576,7 @@ func _atualizar_modulo_abissal(delta: float) -> void:
 	for item in _jatos:
 		var j := item[0] as MeshInstance3D
 		var f := forca * (0.92 + randf() * 0.12)
-		var comp := 3.4 * f
+		var comp := 2.1 * (0.75 + f * 0.25) * (1.0 + (f - 1.0) * 0.6)
 		j.scale = Vector3(1, comp, 1)
 		j.position.z = (item[2] as Vector3).z + comp * 0.5
 		(item[1] as ShaderMaterial).set_shader_parameter("forca", clampf(f, 0.5, 1.7))
@@ -580,17 +588,17 @@ func _emissor_bolhas() -> GPUParticles3D:
 	var p := GPUParticles3D.new()
 	var pm := ParticleProcessMaterial.new()
 	pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
-	pm.emission_sphere_radius = 0.24
+	pm.emission_sphere_radius = 0.2
 	pm.direction = Vector3(0, 0, 1)
 	pm.spread = 16.0
-	pm.initial_velocity_min = 6.0
-	pm.initial_velocity_max = 13.0
-	pm.inherit_velocity_ratio = 0.82
+	pm.initial_velocity_min = 3.0
+	pm.initial_velocity_max = 7.0
+	pm.inherit_velocity_ratio = 0.96
 	pm.damping_min = 5.0
 	pm.damping_max = 10.0
-	pm.gravity = Vector3(0, 2.4, 0)  # empuxo: as bolhas sobem
-	pm.scale_min = 0.06
-	pm.scale_max = 0.26
+	pm.gravity = Vector3(0, 1.6, 0)  # empuxo: as bolhas sobem
+	pm.scale_min = 0.035
+	pm.scale_max = 0.14
 	var curva := Curve.new()
 	curva.add_point(Vector2(0.0, 0.35))
 	curva.add_point(Vector2(0.25, 1.0))
@@ -622,10 +630,14 @@ func _emissor_bolhas() -> GPUParticles3D:
 	m.albedo_texture = _textura_bolha()
 	m.albedo_color = Color(0.7, 0.92, 1.0)
 	m.disable_receive_shadows = true
+	# perto da lente a bolha some (nada de aros gigantes cobrindo a tela)
+	m.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_ALPHA
+	m.distance_fade_min_distance = 3.0
+	m.distance_fade_max_distance = 7.0
 	q.material = m
 	p.draw_pass_1 = q
 	p.amount = maxi(int(90 * Game.densidade()), 28)
-	p.lifetime = 1.4
+	p.lifetime = 1.1
 	p.local_coords = false
 	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	p.visibility_aabb = AABB(Vector3(-24, -24, -30), Vector3(48, 48, 90))
@@ -653,3 +665,20 @@ static func _textura_bolha() -> Texture2D:
 	img.generate_mipmaps()
 	_tex_bolha = ImageTexture.create_from_image(img)
 	return _tex_bolha
+
+
+## Modo Aventura: o simulador não deixa a nave se perder — escudo de volta,
+## alguns segundos de invulnerabilidade e a nave recentrada no corredor.
+func _restaurar_simulacao() -> void:
+	if _invulneravel > 1.0:
+		escudo = escudo_max  # (o buraco negro zera o escudo a cada quadro)
+		return
+	escudo = escudo_max
+	_invulneravel = 3.0
+	_impacto_campo = 1.0
+	vel = Vector2.ZERO
+	position.x = 0.0
+	position.y = 0.0
+	Efeitos.explosao(fase, global_position, 2.2, fase.tema)
+	fase.hud.aviso("SIMULAÇÃO — ESCUDO RESTAURADO", UI.COR_DESTAQUE, 2.0)
+	Game.sfx.tocar("warp", -6.0, 0.0)

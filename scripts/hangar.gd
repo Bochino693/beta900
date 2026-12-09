@@ -1166,7 +1166,9 @@ func _sair() -> void:
 		return
 	_saindo = true
 	Game.sfx.tocar("menu", -8.0, 0.0)
-	if voltar_para == "navegacao":
+	if voltar_para == "aventura":
+		Game.ir_para_mapa_aventura()
+	elif voltar_para == "navegacao":
 		Game.ir_para_navegacao("")
 	else:
 		Game.ir_para_titulo()

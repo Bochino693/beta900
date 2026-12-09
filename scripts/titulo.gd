@@ -253,7 +253,7 @@ func _menu_principal() -> void:
 		var r := Game.resumo_slot(str(ids[0]))
 		_botao("CONTINUAR — %s" % _curto(str(r["nome"]).to_upper(), 16), _com_credito.bind(Game.continuar_ultimo), _texto_slot(r, "ÚLTIMO JOGO"))
 		_botao("Jogos salvos (%d)" % ids.size(), _menu_jogos_salvos, "JOGOS SALVOS\n\nVeja os últimos jogos do Modo História — o nome de cada piloto, a fase onde parou e o progresso — e continue qualquer um deles.")
-		_botao("Hangar — %s" % _curto(str(r["nome"]).to_upper(), 16), _abrir_hangar.bind(str(ids[0])), "HANGAR DA X-1\n\nPinte a nave, troque a cor do propulsor e fabrique armas, escudos, motores, cascos e módulos com os estelares ✦ e os fragmentos recolhidos nas fases da campanha. A nave que você monta aqui é a que voa no Modo Aventura (peças e pintura) e no Arcade (pintura).\n\nJogo: %s" % str(r["nome"]))
+		_botao("Hangar — %s" % _curto(str(r["nome"]).to_upper(), 16), _abrir_hangar.bind(str(ids[0])), "HANGAR DA X-1\n\nPinte a nave, troque a cor do propulsor e fabrique armas, escudos, motores, cascos e módulos com os estelares ✦ e os fragmentos recolhidos nas fases da campanha. A pintura que você escolhe aqui também voa no Arcade. O Modo Aventura tem o próprio hangar, com tudo liberado.\n\nJogo: %s" % str(r["nome"]))
 		_botao("MODO HISTÓRIA — Novo jogo", _iniciar_historia, desc_hist + "\n\nUm jogo novo não apaga os outros: ele aparece na lista de jogos salvos.")
 	else:
 		_botao("MODO HISTÓRIA", _iniciar_historia, desc_hist)
@@ -263,26 +263,13 @@ func _menu_principal() -> void:
 	desc_arc += "\n\nFASES LIBERADAS: %d de %d. O mapa do Arcade é o mapa da sua história: cada planeta e rota que você abre no Modo História vira uma fase do Arcade." % [abertas, total]
 	desc_arc += "\n\n" + _texto_placar()
 	_botao("MODO ARCADE" if abertas >= total else "MODO ARCADE  (%d/%d fases)" % [abertas, total], Game.ir_para_arcade, desc_arc)
-	var rec := Game.recorde("aventura")
-	var desc_av := "MODO AVENTURA — PATRULHA LIVRE\n\nSó você dentro da cabine, no espaço infinito. Voe livremente em primeira pessoa, sobreviva a ondas de caças robóticos, campos de asteroides e buracos negros, colete energia e bata o seu recorde."
-	if Game.aventura_liberada():
-		var ids := Game.lista_slots()
-		var r := Game.resumo_slot(str(ids[0]))
-		desc_av += "\n\nNave: a do piloto %s — com as peças, a pintura e o propulsor do hangar." % str(r["nome"]).to_upper()
-		if rec > 0:
-			desc_av += "\n\nRecorde: %d pontos" % rec
-		_botao("MODO AVENTURA", _com_credito.bind(Game.ir_para_aventura), desc_av)
-	else:
-		desc_av += "\n\nBLOQUEADO — conclua a primeira missão do Modo História (Nerídia, o Planeta do Mar) para liberar a patrulha livre."
-		_botao("MODO AVENTURA  — BLOQUEADO", _aventura_bloqueada, desc_av)
+	var desc_av := "MODO AVENTURA — SIMULADOR DA TEG\n\nTudo liberado desde o começo: todos os planetas, as rotas e a Galáxia X, e todas as peças, pinturas e propulsores do hangar. Pouse em qualquer planeta ou entre em qualquer portal para uma incursão livre — sem missão e sem chefe, só explorar o cenário, a vida de cada mundo e os inimigos que patrulham. Pela pausa: hangar, voo livre no espaço profundo ou volta à órbita."
+	desc_av += "\n\nO simulador não mexe nos seus jogos do Modo História."
+	_botao("MODO AVENTURA", _com_credito.bind(Game.ir_para_aventura), desc_av)
 	_botao("Opções", _menu_opcoes, "Qualidade gráfica, tela cheia e volume.")
 	_botao("Controles", _menu_controles, "Veja os comandos do controle, do gabinete e do teclado.")
 	_botao("Sair", get_tree().quit, "")
 	_ajustar_lista()
-
-
-func _aventura_bloqueada() -> void:
-	Game.sfx.tocar("alerta", -8.0, 0.0)
 
 
 ## Abre o hangar do jogo salvo escolhido (o inventário é de cada jogo salvo).

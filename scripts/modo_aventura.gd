@@ -1,7 +1,8 @@
 class_name ModoAventura
 extends Node3D
 ## =============================================================================
-##  MODO AVENTURA — tudo acontece de dentro da cabine da X-1.
+##  MODO AVENTURA — VOO LIVRE NO ESPAÇO PROFUNDO (parte do simulador da TEG;
+##  entra-se pela pausa do mapa da Aventura). Tudo de dentro da cabine da X-1.
 ##  Espaço infinito gerado por setores (sempre o mesmo para as mesmas
 ##  coordenadas), com "origem flutuante" para manter a precisão em qualquer
 ##  distância. Sobreviva a ondas de caças robóticos, campos de asteroides e
@@ -169,9 +170,9 @@ func _criar_ambiente() -> void:
 	sol.directional_shadow_max_distance = 40.0
 	add_child(sol)
 	planeta_fundo = Planeta.new()
-	# ao fundo, o último mundo que o piloto libertou na história
-	var ultimo := Game.ultimo_planeta_libertado()
-	planeta_fundo.id = ultimo if ultimo != "" else "neridia"
+	# ao fundo, o último mundo visitado no simulador
+	var ultimo := str(Game.geral.get("aventura_local", "neridia"))
+	planeta_fundo.id = ultimo if GameData.PLANETAS.has(ultimo) else "neridia"
 	planeta_fundo.raio = 2600.0
 	planeta_fundo.segmentos = 128
 	planeta_fundo.velocidade_rotacao = 0.004
@@ -896,7 +897,8 @@ func _morrer() -> void:
 	else:
 		_menu.linha("Recorde: %d" % Game.recorde("aventura"), 22, UI.COR_APAGADA)
 	_menu.espaco(8)
-	_menu.botao("Jogar de novo", Game.ir_para_aventura)
+	_menu.botao("Jogar de novo", Game.ir_para_espaco_profundo)
+	_menu.botao("Voltar ao mapa do simulador", Game.ir_para_mapa_aventura.bind(""))
 	_menu.botao("Voltar ao título", Game.ir_para_titulo)
 
 
@@ -914,7 +916,8 @@ func _pausar() -> void:
 	_menu.botao("Continuar", _continuar)
 	var q := _menu.botao("Qualidade gráfica: " + Game.nome_qualidade(), Callable())
 	q.pressed.connect(_ciclar_qualidade_botao.bind(q))
-	_menu.botao("Recomeçar", Game.ir_para_aventura)
+	_menu.botao("Recomeçar", Game.ir_para_espaco_profundo)
+	_menu.botao("Voltar ao mapa do simulador", Game.ir_para_mapa_aventura.bind(""))
 	_menu.botao("Voltar ao título", Game.ir_para_titulo)
 	_menu.botao("Sair do jogo", get_tree().quit)
 

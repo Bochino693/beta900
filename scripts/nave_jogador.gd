@@ -71,10 +71,12 @@ var _campo: Node3D = null
 var _mat_campo: ShaderMaterial = null
 var _mat_campo_int: ShaderMaterial = null
 var _campo_int: MeshInstance3D = null
-var _jatos: Array = []      # [MeshInstance3D, ShaderMaterial, comprimento]
+var _jatos: Array = []      # [MeshInstance3D do bocal aceso, StandardMaterial3D, raio]
 var _bolhas: Array = []     # GPUParticles3D, uma por bocal
 var _impacto_campo := 0.0
 static var _tex_bolha: ImageTexture = null
+static var _env_malha: ArrayMesh = null
+var _campo_ext: MeshInstance3D = null
 
 
 func _ready() -> void:
@@ -397,7 +399,8 @@ func receber_dano(qtd: float, _ponto: Vector3 = Vector3.ZERO) -> void:
 	_sem_dano = 0.0
 	_invulneravel = 0.8
 	_mat_escudo.set_shader_parameter("intensidade", 2.2)
-	_impacto_campo = 1.0
+	if modo_submarino:
+		_golpe_no_campo(_ponto)
 	fase.tremer(0.7)
 	fase.hud.flash_dano()
 	Game.sfx.tocar("dano", -2.0)
@@ -513,56 +516,59 @@ func _entrada_automatica(delta: float) -> Vector2:
 #  Módulo abissal (fase do mar)
 # -----------------------------------------------------------------------------
 func _montar_modulo_abissal() -> void:
-	# redoma: segue a rolagem da nave, mas fica fora do modelo para continuar
-	# visível (por dentro) na câmera de cabine
+	# envelope de pressão: segue a rolagem da nave, mas fica fora do modelo
+	# para continuar valendo (por dentro) na câmera de cabine
 	_campo = Node3D.new()
 	_campo.name = "CampoPressao"
 	pivo.add_child(_campo)
-	var casca := Modelos.casca_facetada(3)
-	var cor := Color(0.32, 0.92, 1.0)
+	var envelope := _malha_envelope()
+	var cor := Color(0.36, 0.9, 1.0)
 	var nome := "campo_pressao" if Game.qualidade() >= 1 else "campo_pressao_simples"
 	_mat_campo = Shaders.material(nome, {"cor": cor, "intensidade": 1.0})
-	_mat_campo_int = Shaders.material("campo_pressao_interno", {"cor": cor, "intensidade": 0.55})
+	_mat_campo_int = Shaders.material("campo_pressao_interno", {"cor": cor, "intensidade": 0.8})
 	_mat_campo_int.render_priority = -1
-	var escala := Vector3(3.4, 1.25, 4.2)
-	var centro := Vector3(0, 0.08, 0.1)
+	var escala := Vector3(3.1, 1.35, 4.3)
+	var centro := Vector3(0, 0.1, 0.25)
 	for m in [_mat_campo_int, _mat_campo]:
-		var mi := Modelos.parte(_campo, casca, m, centro, Vector3.ZERO, escala)
+		var mi := Modelos.parte(_campo, envelope, m, centro, Vector3.ZERO, escala)
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		mi.extra_cull_margin = 2.0
 		if m == _mat_campo_int:
 			_campo_int = mi
-	# hidrojatos no lugar das chamas (mesmo bocal, mesmo pai)
+		else:
+			_campo_ext = mi
+	# hidrojatos: nada de cone de luz — só o bocal aceso e o rastro de bolhas
 	var cor_motor := Color(0.4, 0.85, 1.0)
 	var id_motor := Inventario.equipado("motor_cor")
 	if Inventario.CORES_MOTOR.has(id_motor):
 		cor_motor = Inventario.CORES_MOTOR[id_motor]["cor"]
-	var cor_jato := cor_motor.lerp(Color(0.75, 0.95, 1.0), 0.65)
+	var cor_jato := cor_motor.lerp(Color(0.75, 0.95, 1.0), 0.5)
 	for c in _chamas:
 		var ch := c as MeshInstance3D
 		ch.visible = false
 		var pai := ch.get_parent() as Node3D
 		var base := Vector3(ch.position.x, ch.position.y, ch.position.z - ch.scale.y * 0.5)
-		var raio := clampf(ch.scale.x * 0.6, 0.2, 0.45)
-		var comp := 2.1
-		var cil := CylinderMesh.new()
-		cil.top_radius = raio * 1.75    # ponta mais larga, lá atrás (+Z)
-		cil.bottom_radius = raio * 0.95  # junto ao bocal
-		cil.height = 1.0
-		cil.radial_segments = 24
-		cil.rings = 6
-		cil.cap_top = false
-		cil.cap_bottom = false
-		var mat := Shaders.material("hidrojato", {"cor": cor_jato, "forca": 1.0})
+		var raio := clampf(ch.scale.x * 0.5, 0.16, 0.36)
+		var bocal := SphereMesh.new()
+		bocal.radius = 1.0
+		bocal.height = 2.0
+		bocal.radial_segments = 20
+		bocal.rings = 10
+		var mat := StandardMaterial3D.new()
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		mat.disable_receive_shadows = true
+		mat.albedo_color = Color(cor_jato.r, cor_jato.g, cor_jato.b, 0.85)
+		mat.rim_enabled = false
 		var j := MeshInstance3D.new()
-		j.mesh = cil
+		j.mesh = bocal
 		j.material_override = mat
 		j.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		j.rotation_degrees = Vector3(90, 0, 0)
-		j.scale = Vector3(1, comp, 1)
-		j.position = base + Vector3(0, 0, comp * 0.5)
+		j.scale = Vector3(raio, raio, raio * 0.35)
+		j.position = base + Vector3(0, 0, 0.04)
 		pai.add_child(j)
-		_jatos.append([j, mat, base])
+		_jatos.append([j, mat, raio])
 		var b := _emissor_bolhas()
 		b.position = base + Vector3(0, 0, 0.35)
 		pai.add_child(b)
@@ -571,27 +577,86 @@ func _montar_modulo_abissal() -> void:
 
 func _atualizar_modulo_abissal(delta: float) -> void:
 	var forca := multiplicador_velocidade()
-	# a redoma rola junto com o casco (a asa nunca fura o campo)
+	# o envelope rola junto com o casco (a asa nunca fura o campo)
 	_campo.rotation.z = modelo.rotation.z
-	# a face de dentro só aparece na câmera de cabine (de fora ela dobraria a trama)
-	_campo_int.visible = not modelo.visible
-	_impacto_campo = maxf(0.0, _impacto_campo - delta * 2.2)
-	var avanco := clampf((forca - 1.0) / 0.65, 0.0, 1.0) + clampf(vel.length() / VEL_MAX, 0.0, 1.0) * 0.35
-	var respira := 0.88 + 0.12 * sin(_tempo * 1.7)
+	# a face de dentro só aparece na câmera de cabine
+	_campo_int.visible = fase.modo_camera == 0
+	_impacto_campo = maxf(0.0, _impacto_campo - delta * 1.6)
+	if Game.args.has("ver_golpe") and _impacto_campo <= 0.0:  # testes: golpes seguidos no campo
+		_golpe_no_campo(Vector3.ZERO)
+	var avanco := clampf((forca - 1.0) / 0.65, 0.0, 1.0)
 	_mat_campo.set_shader_parameter("avanco", avanco)
 	_mat_campo.set_shader_parameter("impacto", _impacto_campo)
-	_mat_campo.set_shader_parameter("intensidade", respira + _impacto_campo * 0.6)
+	_mat_campo.set_shader_parameter("intensidade", 1.0 + _impacto_campo * 0.4)
 	_mat_campo_int.set_shader_parameter("impacto", _impacto_campo)
 	_mat_campo_int.set_shader_parameter("avanco", avanco)
 	for item in _jatos:
 		var j := item[0] as MeshInstance3D
-		var f := forca * (0.92 + randf() * 0.12)
-		var comp := 2.1 * (0.75 + f * 0.25) * (1.0 + (f - 1.0) * 0.6)
-		j.scale = Vector3(1, comp, 1)
-		j.position.z = (item[2] as Vector3).z + comp * 0.5
-		(item[1] as ShaderMaterial).set_shader_parameter("forca", clampf(f, 0.5, 1.7))
+		var raio := float(item[2])
+		var f := clampf(forca * (0.94 + randf() * 0.08), 0.6, 1.7)
+		j.scale = Vector3(raio, raio, raio * 0.35) * (0.85 + f * 0.15)
+		var mat := item[1] as StandardMaterial3D
+		mat.albedo_color.a = clampf(0.45 + f * 0.35, 0.4, 1.0)
 	for b in _bolhas:
 		(b as GPUParticles3D).amount_ratio = clampf(0.45 + forca * 0.5, 0.3, 1.0)
+
+
+## Ponto do golpe no envelope (no espaço da malha) para a onda de choque.
+func _golpe_no_campo(ponto: Vector3) -> void:
+	_impacto_campo = 1.0
+	if _campo_ext == null or _mat_campo == null:
+		return
+	var d := Vector3(randf_range(-0.6, 0.6), randf_range(-0.2, 0.5), -1.0)
+	if ponto != Vector3.ZERO:
+		var local := _campo_ext.to_local(ponto)
+		if local.length() > 0.05:
+			d = local
+	d = d.normalized()
+	_mat_campo.set_shader_parameter("ponto_impacto", d)
+	_mat_campo_int.set_shader_parameter("ponto_impacto", d)
+
+
+## Envelope hidrodinâmico (gota): proa afinada, popa cheia, normais lisas
+## calculadas analiticamente — sem facetas, sem malha à vista.
+static func _malha_envelope() -> ArrayMesh:
+	if _env_malha != null:
+		return _env_malha
+	var esfera := SphereMesh.new()
+	esfera.radius = 1.0
+	esfera.height = 2.0
+	esfera.radial_segments = 56
+	esfera.rings = 28
+	var arr := esfera.get_mesh_arrays()
+	var vs: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+	var ns := PackedVector3Array()
+	ns.resize(vs.size())
+	for k in vs.size():
+		var v := vs[k]
+		# polo da esfera em Y → eixo da nave em Z (rotação, mantém o sentido das faces)
+		var z := clampf(v.y, -1.0, 1.0)
+		var radial := Vector2(v.x, -v.z)
+		var ang := radial.angle() if radial.length() > 0.00001 else 0.0
+		var r := _raio_envelope(z)
+		var h := 0.002
+		var dr := (_raio_envelope(minf(z + h, 1.0)) - _raio_envelope(maxf(z - h, -1.0))) / (minf(z + h, 1.0) - maxf(z - h, -1.0))
+		vs[k] = Vector3(cos(ang) * r, sin(ang) * r, z)
+		var n := Vector3(cos(ang), sin(ang), -dr)
+		if r < 0.0005 or absf(z) > 0.9995:
+			n = Vector3(0, 0, signf(z) if z != 0.0 else 1.0)
+		ns[k] = n.normalized()
+	arr[Mesh.ARRAY_VERTEX] = vs
+	arr[Mesh.ARRAY_NORMAL] = ns
+	arr[Mesh.ARRAY_TANGENT] = null
+	var m := ArrayMesh.new()
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	_env_malha = m
+	return m
+
+
+static func _raio_envelope(z: float) -> float:
+	var base := sqrt(maxf(1.0 - z * z, 0.0))
+	var t := clampf(-z, 0.0, 1.0)
+	return base * (1.0 - 0.34 * t * t * (3.0 - 2.0 * t))
 
 
 func _emissor_bolhas() -> GPUParticles3D:

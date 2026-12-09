@@ -197,7 +197,7 @@ static func cor_tiro(tipo: String) -> Color:
 		"plasma": return Color(0.4, 0.7, 1.0)
 		"bomba": return Color(1.0, 0.35, 0.2)
 		"bola": return Color(1.0, 0.45, 0.12)
-		"bola_roxa": return Color(0.9, 0.3, 1.0)
+		"bola_roxa": return Color(0.78, 0.2, 1.0)
 		"bola_verde": return Color(0.6, 1.0, 0.15)
 		"bola_azul": return Color(0.35, 0.85, 1.0)
 		"feixe": return Color(0.75, 0.95, 1.0)
@@ -215,6 +215,7 @@ static func _material(tipo: String) -> Material:
 		"plasma", "bomba", "bola_azul", "canhao", "armada": energia = 3.6
 		"feixe", "prisma": energia = 4.0
 		"bola_verde": energia = 2.9
+		"bola_roxa": energia = 2.1  # a nebulosa já é clara: brilho contido para não ofuscar a nave
 	var m := Shaders.material("tiro", {"cor": cor_tiro(tipo), "energia": energia})
 	_materiais[tipo] = m
 	return m

@@ -1013,6 +1013,10 @@ void fragment() {
 const CAMPO_PRESSAO := """
 shader_type spatial;
 render_mode unshaded, blend_premul_alpha, depth_draw_never, cull_back, shadows_disabled, fog_disabled;
+// Campo de pressão do módulo abissal: um envelope hidrodinâmico quase
+// invisível. Em repouso só dobra a água numa borda fina; aparece de verdade
+// quando leva um golpe (onda que corre a partir do ponto atingido) e na proa,
+// comprimindo a água, quando a nave acelera.
 #define REFRACAO
 #define EXTERNO
 #ifdef REFRACAO
@@ -1022,45 +1026,38 @@ uniform vec3 cor : source_color = vec3(0.3, 0.9, 1.0);
 uniform float intensidade = 1.0;
 uniform float avanco = 0.0;
 uniform float impacto = 0.0;
-varying vec3 bari;
-varying vec3 p_obj;
+uniform vec3 ponto_impacto = vec3(0.0, 0.0, -1.0);
+varying vec3 dir_obj;
 void vertex() {
-	bari = COLOR.rgb;
-	p_obj = VERTEX;
+	dir_obj = normalize(VERTEX + vec3(0.0001));
 }
 void fragment() {
 	float nv = clamp(abs(dot(NORMAL, VIEW)), 0.0, 1.0);
-	float f = pow(1.0 - nv, 2.4);
-	float e = min(min(bari.x, bari.y), bari.z);
-	float px = fwidth(e);
-	float aresta = 1.0 - smoothstep(px * 0.35, px * 1.2 + 0.003, e);
-	// faixas de pressão: correm da proa para a popa, mais rápidas com o turbo
-	float fluxo = sin(p_obj.z * 4.2 + TIME * (5.0 + avanco * 9.0) + sin(p_obj.x * 2.6 + TIME * 1.3) * 1.4);
-	float faixa = smoothstep(0.86, 1.0, fluxo * 0.5 + 0.5);
-	// cáusticas: a luz da superfície ondula na casca
-	float c1 = sin(p_obj.x * 7.0 + TIME * 1.9 + sin(p_obj.z * 5.0 - TIME * 1.1) * 2.0);
-	float c2 = sin(p_obj.z * 6.0 - TIME * 1.6 + sin(p_obj.y * 9.0 + TIME * 0.7) * 2.0);
-	float caustica = pow(clamp(c1 * c2 * 0.5 + 0.5, 0.0, 1.0), 6.0);
-	// onda de proa: a água se abre na frente da nave
-	float proa = smoothstep(0.2, -0.95, p_obj.z) * (0.3 + avanco * 0.9);
-	// discreto: só as arestas finas e a silhueta denunciam o campo
-	float brilho = aresta * (0.07 + faixa * 0.3 + caustica * 0.18) + f * (0.14 + proa * 0.3) + faixa * f * 0.05
-			+ impacto * (0.2 + aresta * 1.4 + f * 0.8);
-	vec3 luz = cor * brilho * intensidade;
+	float borda = pow(1.0 - nv, 5.0);
+	// onda de choque do golpe: um anel fino que se abre sobre o envelope
+	float ang = acos(clamp(dot(dir_obj, normalize(ponto_impacto)), -1.0, 1.0));
+	float frente_onda = (1.0 - impacto) * 2.6;
+	float anel = exp(-pow((ang - frente_onda) * 7.0, 2.0)) * impacto;
+	float clarao = exp(-ang * ang * 6.0) * impacto * impacto;
+	// proa: ondulações finas que escorrem para trás quando a nave acelera
+	float proa = smoothstep(0.1, 0.85, -dir_obj.z) * avanco;
+	float riscas = pow(0.5 + 0.5 * sin(dir_obj.z * 38.0 + TIME * 14.0), 8.0) * proa;
+	float luz_k = borda * 0.16 + anel * 0.75 + clarao * 0.5 + riscas * 0.12 + proa * borda * 0.35;
+	vec3 luz = cor * luz_k * intensidade;
 #ifdef EXTERNO
-	float a = clamp(f * 0.55 + aresta * 0.08, 0.0, 0.5) * clamp(intensidade, 0.0, 1.0);
+	float a = clamp(borda * 0.85 + anel * 0.45 + riscas * 0.12 + proa * 0.05, 0.0, 0.9) * clamp(intensidade, 0.0, 1.0);
 #ifdef REFRACAO
-	vec2 desl = NORMAL.xy * (0.002 + f * 0.018) * intensidade;
+	vec2 desl = NORMAL.xy * (borda * 0.035 + anel * 0.025 + riscas * 0.006) * intensidade;
 	vec3 fundo = textureLod(tela, SCREEN_UV - desl, 0.0).rgb;
-	// a borda da redoma tinge e dobra o mundo atrás dela
-	ALBEDO = fundo * a * mix(vec3(1.0), cor * 1.2, 0.1 * f) + luz;
+	ALBEDO = fundo * a + luz;
 #else
 	ALBEDO = luz;
 	a = 0.0;
 #endif
 	ALPHA = a;
 #else
-	ALBEDO = luz * 0.45;
+	// por dentro (câmera de cabine): só o golpe e a proa, nada de moldura
+	ALBEDO = cor * (anel * 0.5 + clarao * 0.3 + riscas * 0.05) * intensidade;
 #endif
 }
 """

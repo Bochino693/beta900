@@ -1,19 +1,39 @@
 class_name Sfx
 extends Node
 ## =============================================================================
-##  Áudio 100% procedural: efeitos e ambientes são sintetizados em código
-##  (nenhum arquivo de áudio necessário). Uso: Game.sfx.tocar("laser")
+##  Efeitos sonoros e ambientes. Os sons são arquivos OGG em res://audio/sfx/
+##  (48 kHz, estéreo, em camadas — gerados por ferramentas/som/gerar.py). Se
+##  algum arquivo faltar, a síntese procedural antiga (22 kHz, mono) entra como
+##  reserva, então o jogo nunca fica mudo.
+##  Uso: Game.sfx.tocar("laser")  ·  Game.sfx.tocar_ambiente("oceano")
+##       Game.sfx.iniciar_laco("motor")  ·  Game.sfx.parar_laco("motor")
+##  Barramentos: efeitos em "Efeitos", ambientes e laços em "Ambiente".
 ## =============================================================================
 
+const PASTA := "res://audio/sfx/"
 const TAXA := 22050
 const VOZES := 24
+## Efeitos de um disparo só (os nomes que o jogo usa em tocar()).
+const EFEITOS: Array[String] = [
+	"laser", "plasma", "laser_inimigo", "explosao", "explosao_grande", "bomba", "impacto", "dano",
+	"item", "anel", "menu", "confirmar", "checkpoint", "vitoria", "tink", "alerta", "warp", "giro",
+	"braam", "impacto_metal", "sopro", "brilho",
+	"trava_mira", "escudo", "canto_baleia", "rugido", "radio_clique", "interface", "mergulho",
+]
+## Efeitos em laço: tocam até parar_laco() (motor, reentrada, hidrojato, vento).
+const LACOS: Array[String] = ["motor", "reentrada", "hidrojato", "vento"]
+const AMBIENTES: Array[String] = ["espaco", "nebulosa", "solar", "oceano", "selva", "cidade", "vulcao", "gelo", "deserto", "cristal"]
+const VOLUME_AMBIENTE := -9.0
 
 var sons: Dictionary = {}
+var sons_laco: Dictionary = {}
 var _vozes: Array[AudioStreamPlayer] = []
 var _proxima := 0
 var _ambiente: AudioStreamPlayer
 var _ambiente_nome := ""
+var _ambiente_tween: Tween
 var _ambientes_cache: Dictionary = {}
+var _lacos: Dictionary = {}  ## nome -> AudioStreamPlayer tocando o laço
 var _rng := RandomNumberGenerator.new()
 var _ultimo_toque: Dictionary = {}
 
@@ -21,18 +41,30 @@ var _ultimo_toque: Dictionary = {}
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_rng.seed = 1234
+	Musica.criar_barramentos()
 	for i in VOZES:
 		var p := AudioStreamPlayer.new()
+		p.bus = &"Efeitos"
 		add_child(p)
 		_vozes.append(p)
 	_ambiente = AudioStreamPlayer.new()
+	_ambiente.bus = &"Ambiente"
 	_ambiente.volume_db = -60.0
 	add_child(_ambiente)
-	_gerar_efeitos()
+	for nome in EFEITOS:
+		var s := _carregar(nome, false)
+		sons[nome] = s if s != null else _reserva(nome)
+	for nome in LACOS:
+		var s := _carregar(nome, true)
+		sons_laco[nome] = s if s != null else _reserva(nome)
 
 
-## Toca um efeito. Evita empilhar o mesmo som no mesmo quadro.
+## Toca um efeito. Evita empilhar o mesmo som no mesmo quadro. Um nome de laço
+## (motor, reentrada...) liga o laço em vez de tocar uma vez.
 func tocar(nome: String, volume_db: float = 0.0, variacao: float = 0.06) -> void:
+	if sons_laco.has(nome):
+		iniciar_laco(nome, volume_db)
+		return
 	if not sons.has(nome):
 		return
 	var agora := Time.get_ticks_msec()
@@ -47,16 +79,81 @@ func tocar(nome: String, volume_db: float = 0.0, variacao: float = 0.06) -> void
 	p.play()
 
 
-## Troca o som ambiente em loop ("espaco", "oceano", "selva", "nebulosa", "cidade" ou "").
+## Liga um efeito em laço com fade de entrada. Se já estiver tocando, só ajusta
+## volume e tom (bom para o motor acompanhar o turbo: tom 0.8..1.3). Com "dono",
+## o laço para sozinho quando esse nó sai da árvore (troca de cena).
+func iniciar_laco(nome: String, volume_db: float = 0.0, fade: float = 0.4, tom: float = 1.0, dono: Node = null) -> void:
+	if not sons_laco.has(nome):
+		return
+	var p: AudioStreamPlayer = _lacos.get(nome)
+	if p == null:
+		p = AudioStreamPlayer.new()
+		p.bus = &"Ambiente"
+		p.stream = sons_laco[nome]
+		p.volume_db = -60.0
+		add_child(p)
+		_lacos[nome] = p
+		if dono != null:
+			dono.tree_exiting.connect(_parar_do_dono.bind(nome, p), CONNECT_ONE_SHOT)
+	p.pitch_scale = clampf(tom, 0.25, 4.0)
+	if p.has_meta("tween"):
+		var velho: Tween = p.get_meta("tween")
+		if velho != null and velho.is_valid():
+			velho.kill()
+	if not p.playing:
+		p.play(randf() * 0.5)
+	var tw := create_tween()
+	tw.tween_property(p, "volume_db", volume_db, maxf(fade, 0.01))
+	p.set_meta("tween", tw)
+
+
+## Ajusta volume e tom de um laço que já toca (sem fade).
+func ajustar_laco(nome: String, volume_db: float, tom: float = 1.0) -> void:
+	var p: AudioStreamPlayer = _lacos.get(nome)
+	if p != null and not (p.has_meta("tween") and (p.get_meta("tween") as Tween).is_valid()):
+		p.volume_db = volume_db
+		p.pitch_scale = clampf(tom, 0.25, 4.0)
+
+
+func parar_laco(nome: String, fade: float = 0.5) -> void:
+	var p: AudioStreamPlayer = _lacos.get(nome)
+	if p == null or not is_instance_valid(p):
+		return
+	_lacos.erase(nome)
+	if p.has_meta("tween"):
+		var velho: Tween = p.get_meta("tween")
+		if velho != null and velho.is_valid():
+			velho.kill()
+	var tw := create_tween()
+	tw.tween_property(p, "volume_db", -60.0, maxf(fade, 0.01))
+	tw.tween_callback(p.queue_free)
+
+
+func _parar_do_dono(nome: String, p: AudioStreamPlayer) -> void:
+	if _lacos.get(nome) == p:
+		parar_laco(nome, 0.25)
+
+
+## Para todos os laços (troca de cena, por exemplo).
+func parar_lacos(fade: float = 0.3) -> void:
+	for nome in _lacos.keys():
+		parar_laco(str(nome), fade)
+
+
+## Troca o som ambiente em loop (espaco, nebulosa, solar, oceano, selva, cidade,
+## vulcao, gelo, deserto, cristal) ou "" para silêncio.
 func tocar_ambiente(nome: String) -> void:
 	if nome == _ambiente_nome:
 		return
 	_ambiente_nome = nome
+	if _ambiente_tween != null and _ambiente_tween.is_valid():
+		_ambiente_tween.kill()
 	var tw := create_tween()
 	tw.tween_property(_ambiente, "volume_db", -60.0, 0.5)
 	tw.tween_callback(_trocar_ambiente.bind(nome))
 	if nome != "":
-		tw.tween_property(_ambiente, "volume_db", -9.0, 1.8)
+		tw.tween_property(_ambiente, "volume_db", VOLUME_AMBIENTE, 1.8)
+	_ambiente_tween = tw
 
 
 func _trocar_ambiente(nome: String) -> void:
@@ -67,33 +164,104 @@ func _trocar_ambiente(nome: String) -> void:
 	_ambiente.play()
 
 
+func _obter_ambiente(nome: String) -> AudioStream:
+	if _ambientes_cache.has(nome):
+		return _ambientes_cache[nome]
+	var s := _carregar(nome, true)
+	if s == null:
+		s = _ambiente_reserva(nome)
+	_ambientes_cache[nome] = s
+	return s
+
+
+## Carrega res://audio/sfx/<nome>.ogg (null se não houver).
+func _carregar(nome: String, laco: bool) -> AudioStream:
+	var caminho := PASTA + nome + ".ogg"
+	if not ResourceLoader.exists(caminho):
+		return null
+	var s := load(caminho) as AudioStream
+	if s is AudioStreamOggVorbis:
+		(s as AudioStreamOggVorbis).loop = laco
+		(s as AudioStreamOggVorbis).loop_offset = 0.0
+	return s
+
+
 # -----------------------------------------------------------------------------
-#  Síntese
+#  Reserva: a síntese procedural (usada só se faltar o arquivo OGG)
 # -----------------------------------------------------------------------------
-func _gerar_efeitos() -> void:
-	sons["laser"] = _varredura(1900.0, 420.0, 0.14, 0.5, 0.12)
-	sons["plasma"] = _varredura(1100.0, 180.0, 0.2, 0.7, 0.2)
-	sons["laser_inimigo"] = _varredura(760.0, 220.0, 0.18, 0.35, 0.05)
-	sons["explosao"] = _explosao(0.7, 0.9, 60.0)
-	sons["explosao_grande"] = _explosao(1.9, 1.0, 42.0)
-	sons["bomba"] = _explosao(2.6, 1.0, 32.0)
-	sons["impacto"] = _explosao(0.1, 0.55, 140.0)
-	sons["dano"] = _dano()
-	sons["item"] = _arpejo([660.0, 880.0, 1320.0, 1760.0], 0.06)
-	sons["anel"] = _arpejo([990.0, 1480.0], 0.07)
-	sons["menu"] = _arpejo([880.0], 0.04)
-	sons["confirmar"] = _arpejo([660.0, 990.0], 0.06)
-	sons["checkpoint"] = _arpejo([523.0, 659.0, 784.0, 1046.0], 0.1)
-	sons["vitoria"] = _arpejo([523.0, 659.0, 784.0, 1046.0, 784.0, 1046.0, 1318.0], 0.13)
-	sons["tink"] = _arpejo([2600.0], 0.035)
-	sons["alerta"] = _alerta()
-	sons["warp"] = _warp()
-	sons["giro"] = _sopro(0.42)
-	# abertura e cinemáticas
-	sons["braam"] = _explosao(3.2, 1.0, 34.0)
-	sons["impacto_metal"] = _explosao(0.35, 0.75, 95.0)
-	sons["sopro"] = _sopro(0.7)
-	sons["brilho"] = _arpejo([1320.0, 1760.0, 2637.0, 3520.0], 0.05)
+func _reserva(nome: String) -> AudioStreamWAV:
+	match nome:
+		"laser": return _varredura(1900.0, 420.0, 0.14, 0.5, 0.12)
+		"plasma": return _varredura(1100.0, 180.0, 0.2, 0.7, 0.2)
+		"laser_inimigo": return _varredura(760.0, 220.0, 0.18, 0.35, 0.05)
+		"explosao": return _explosao(0.7, 0.9, 60.0)
+		"explosao_grande": return _explosao(1.9, 1.0, 42.0)
+		"bomba": return _explosao(2.6, 1.0, 32.0)
+		"impacto": return _explosao(0.1, 0.55, 140.0)
+		"dano": return _dano()
+		"item": return _arpejo([660.0, 880.0, 1320.0, 1760.0], 0.06)
+		"anel": return _arpejo([990.0, 1480.0], 0.07)
+		"menu": return _arpejo([880.0], 0.04)
+		"confirmar": return _arpejo([660.0, 990.0], 0.06)
+		"checkpoint": return _arpejo([523.0, 659.0, 784.0, 1046.0], 0.1)
+		"vitoria": return _arpejo([587.0, 740.0, 880.0, 1175.0, 880.0, 1175.0, 1480.0], 0.13)
+		"tink": return _arpejo([2600.0], 0.035)
+		"alerta": return _alerta()
+		"warp": return _warp()
+		"giro": return _sopro(0.42)
+		"braam": return _explosao(3.2, 1.0, 34.0)
+		"impacto_metal": return _explosao(0.35, 0.75, 95.0)
+		"sopro": return _sopro(0.7)
+		"brilho": return _arpejo([1320.0, 1760.0, 2637.0, 3520.0], 0.05)
+		"trava_mira": return _arpejo([1568.0, 2093.0], 0.05)
+		"escudo": return _varredura(300.0, 1250.0, 0.45, 0.15, 0.0)
+		"canto_baleia": return _varredura(160.0, 260.0, 2.2, 0.0, 0.0)
+		"rugido": return _explosao(1.6, 0.8, 48.0)
+		"radio_clique": return _explosao(0.09, 0.3, 900.0)
+		"interface": return _arpejo([1760.0], 0.02)
+		"mergulho": return _mergulho()
+		"motor": return _laco_ruido(0.03, 55.0, 0.5)
+		"reentrada": return _laco_ruido(0.08, 41.0, 0.8)
+		"hidrojato": return _laco_ruido(0.012, 70.0, 0.35)
+		"vento": return _amb_vento(false)
+	return _arpejo([880.0], 0.04)
+
+
+## Reserva do mergulho: estouro de água abafado e bolhas graves que somem.
+func _mergulho() -> AudioStreamWAV:
+	var dur := 1.5
+	var n := int(dur * TAXA)
+	var a := PackedFloat32Array()
+	a.resize(n)
+	var lp := 0.0
+	for i in n:
+		var k := float(i) / n
+		var corte := lerpf(0.5, 0.03, sqrt(minf(1.0, k * 3.0)))
+		lp += (_rng.randf_range(-1.0, 1.0) - lp) * corte
+		a[i] = lp * 1.6 * minf(1.0, float(i) / 40.0) * pow(1.0 - k, 1.6)
+	for b in 26:
+		var u := pow(_rng.randf(), 1.5)
+		var ini := int((0.05 + u * 1.2) * TAXA)
+		var f0 := _rng.randf_range(150.0, 480.0)
+		var tam := int(0.05 * TAXA)
+		for i in tam:
+			if ini + i >= n:
+				break
+			var t := float(i) / TAXA
+			var kk := float(i) / tam
+			a[ini + i] += sin(TAU * f0 * (1.0 + kk * 0.8) * t) * (1.0 - kk) * 0.12 * (1.0 - u)
+	return _para_wav(a)
+
+
+## Reserva dos laços: ruído escuro com um ronco grave, fechando sem estalo.
+func _laco_ruido(corte: float, tom: float, vol: float) -> AudioStreamWAV:
+	var dur := 4.0
+	var n := int(dur * TAXA)
+	var a := _ruido_em_loop(n, corte)
+	for i in n:
+		var t := float(i) / TAXA
+		a[i] = (a[i] * 3.0 + sin(TAU * tom * t) * 0.25) * vol
+	return _para_wav(a, true)
 
 
 func _para_wav(a: PackedFloat32Array, loop: bool = false) -> AudioStreamWAV:
@@ -231,11 +399,9 @@ func _sopro(dur: float) -> AudioStreamWAV:
 
 
 # -----------------------------------------------------------------------------
-#  Ambientes em loop (gerados na primeira vez que são pedidos)
+#  Reserva: ambientes sintetizados (só se faltar o OGG)
 # -----------------------------------------------------------------------------
-func _obter_ambiente(nome: String) -> AudioStreamWAV:
-	if _ambientes_cache.has(nome):
-		return _ambientes_cache[nome]
+func _ambiente_reserva(nome: String) -> AudioStreamWAV:
 	var w: AudioStreamWAV
 	match nome:
 		"oceano":
@@ -258,7 +424,6 @@ func _obter_ambiente(nome: String) -> AudioStreamWAV:
 			w = _amb_solar()
 		_:
 			w = _amb_espaco(1.0)
-	_ambientes_cache[nome] = w
 	return w
 
 

@@ -88,6 +88,9 @@ func _ready() -> void:
 	modo_submarino = fase.tema == "oceano" or str(fase.dados.get("tipo", "")) == "oceano"
 	if modo_submarino:
 		_montar_modulo_abissal()
+		Game.sfx.iniciar_laco("hidrojato", -7.0, 0.8, 1.0, self)
+	else:
+		Game.sfx.iniciar_laco("motor", -15.0, 0.6, 1.0, self)
 	# escudo visível ao levar dano
 	# campo de energia facetado, justo ao formato da nave (não uma bolha)
 	_mat_escudo = Shaders.material("escudo_facetado", {"cor": Color(0.4, 0.85, 1.0), "intensidade": 0.0})
@@ -225,8 +228,13 @@ func _physics_process(delta: float) -> void:
 	if Game.args.has("ver_escudo"):  # testes: escudo sempre aceso
 		_mat_escudo.set_shader_parameter("intensidade", 1.2)
 	_animar_chamas()
+	# o ronco do propulsor acompanha o turbo e o freio
+	var f_som := multiplicador_velocidade()
 	if modo_submarino:
 		_atualizar_modulo_abissal(delta)
+		Game.sfx.ajustar_laco("hidrojato", -7.0 + (f_som - 1.0) * 7.0, 0.85 + f_som * 0.15)
+	else:
+		Game.sfx.ajustar_laco("motor", -15.0 + (f_som - 1.0) * 9.0, 0.8 + f_som * 0.2)
 	_atualizar_miras()
 
 
@@ -407,6 +415,8 @@ func morrer() -> void:
 		_restaurar_simulacao()
 		return
 	vivo = false
+	Game.sfx.parar_laco("motor", 0.3)
+	Game.sfx.parar_laco("hidrojato", 0.3)
 	modelo.visible = false
 	escudo_visual.visible = false
 	mira.visible = false

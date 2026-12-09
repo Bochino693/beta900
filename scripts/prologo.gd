@@ -219,6 +219,7 @@ func _ready() -> void:
 	_camera.make_current()
 	_montar_interface()
 	Game.sfx.tocar_ambiente("espaco")
+	Game.musica.tocar({"prologo": "prologo", "ataque": "cinematica", "final": "zenite"}.get(roteiro, "prologo"))
 	# depuração: --plano=N começa direto no plano N
 	_ir_para(clampi(int(Game.args.get("plano", "0")), 0, _planos.size() - 1))
 
@@ -2394,6 +2395,7 @@ func _mostrar_cartao() -> void:
 #  Créditos finais (depois do cartão "FIM"): sobem pela tela e voltam ao título
 # -----------------------------------------------------------------------------
 func _creditos() -> void:
+	Game.musica.tocar("creditos", 2.5)
 	var camada := CanvasLayer.new()
 	camada.layer = 41
 	add_child(camada)

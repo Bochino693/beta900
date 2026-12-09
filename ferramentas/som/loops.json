@@ -1,0 +1,134 @@
+{
+ "arcade": {
+  "bpm": 150,
+  "dur": 102.4,
+  "inicio": 0.0,
+  "loop": true
+ },
+ "arenaria": {
+  "bpm": 96,
+  "dur": 112.5,
+  "inicio": 2.5,
+  "loop": true
+ },
+ "aventura": {
+  "bpm": 108,
+  "dur": 106.667,
+  "inicio": 0.0,
+  "loop": true
+ },
+ "chefe": {
+  "bpm": 156,
+  "dur": 98.462,
+  "inicio": 0.0,
+  "loop": true
+ },
+ "chefe_final": {
+  "bpm": 140,
+  "dur": 109.714,
+  "inicio": 0.0,
+  "loop": true
+ },
+ "cinematica": {
+  "bpm": 100,
+  "dur": 105.6,
+  "inicio": 0.0,
+  "loop": true
+ },
+ "creditos": {
+  "bpm": 84,
+  "dur": 137.143,
+  "inicio": 0.0,
+  "loop": true
+ },
+ "cristalis": {
+  "bpm": 92,
+  "dur": 114.783,
+  "inicio": 0.0,
+  "loop": true
+ },
+ "derrota": {
+  "bpm": 66,
+  "dur": 10.362,
+  "inicio": 0.0,
+  "loop": false
+ },
+ "ferrum": {
+  "bpm": 120,
+  "dur": 96.0,
+  "inicio": 0.0,
+  "loop": true
+ },
+ "glacialis": {
+  "bpm": 112,
+  "dur": 102.857,
+  "inicio": 0.0,
+  "loop": true
+ },
+ "ignea": {
+  "bpm": 84,
+  "dur": 108.571,
+  "inicio": 5.714292,
+  "loop": true
+ },
+ "mapa": {
+  "bpm": 76,
+  "dur": 113.684,
+  "inicio": 0.0,
+  "loop": true
+ },
+ "neridia": {
+  "bpm": 88,
+  "dur": 114.545,
+  "inicio": 5.454542,
+  "loop": true
+ },
+ "portal": {
+  "bpm": 132,
+  "dur": 101.818,
+  "inicio": 0.0,
+  "loop": true
+ },
+ "prologo": {
+  "bpm": 72,
+  "dur": 113.333,
+  "inicio": 6.666667,
+  "loop": true
+ },
+ "rota": {
+  "bpm": 140,
+  "dur": 109.714,
+  "inicio": 0.0,
+  "loop": true
+ },
+ "rota_guerra": {
+  "bpm": 146,
+  "dur": 105.205,
+  "inicio": 0.0,
+  "loop": true
+ },
+ "titulo": {
+  "bpm": 96,
+  "dur": 110.0,
+  "inicio": 10.0,
+  "loop": true
+ },
+ "verdania": {
+  "bpm": 104,
+  "dur": 101.538,
+  "inicio": 0.0,
+  "loop": true
+ },
+ "vitoria": {
+  "bpm": 120,
+  "dur": 9.075,
+  "inicio": 0.0,
+  "loop": false
+ },
+ "zenite": {
+  "bpm": 124,
+  "dur": 108.387,
+  "inicio": 0.0,
+  "loop": true
+ }
+}

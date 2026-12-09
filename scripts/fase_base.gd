@@ -733,6 +733,7 @@ func explodir_bomba(pos: Vector3) -> void:
 func _iniciar_chefe() -> void:
 	estado = "chefe"
 	Game.sfx.tocar("alerta", 0.0, 0.0)
+	Game.musica.chefe(id_fase == "zenite")
 	hud.aviso("!! ALERTA !!", UI.COR_PERIGO, 2.0)
 	hud.mostrar_titulo(str(dados["chefe"]), str(dados.get("imperador", "")), 3.0)
 	if dados.has("fala"):
@@ -752,6 +753,7 @@ func _ao_derrotar_chefe() -> void:
 		if c is Inimigo:
 			(c as Inimigo).morrer(false)
 	Game.sfx.tocar("vitoria", -2.0, 0.0)
+	Game.musica.vitoria()
 	hud.mostrar_titulo("%s VENCIDO!" % str(dados["chefe"]), "Sua majestade caiu" if dados.has("povo") else str(dados["nome"]), 2.5)
 	await get_tree().create_timer(4.0).timeout
 	_mostrar_resultado()
@@ -800,6 +802,7 @@ func _ao_morrer() -> void:
 		arcade.nave_destruida()
 		return
 	estado = "derrota"
+	Game.musica.derrota()
 	hud.esconder_chefe()
 	Engine.time_scale = 0.35
 	await get_tree().create_timer(1.3, true, false, true).timeout
@@ -1023,6 +1026,8 @@ func _iniciar_descida(cor: Color) -> void:
 	_descida_camada.add_child(veu)
 	jogador.travar_tiro(DESCIDA_T * 0.8)
 	Game.sfx.tocar("sopro", -4.0 if not _descida_mar else -8.0, 0.0)
+	if not _descida_mar:
+		Game.sfx.iniciar_laco("reentrada", -6.0, 0.2, 1.0, self)
 
 
 func _atualizar_descida(delta: float) -> void:
@@ -1050,6 +1055,7 @@ func _atualizar_descida(delta: float) -> void:
 		_descida_t = -1.0
 		_descida_k = 0.0
 		trilho.position.y = altura_trilho
+		Game.sfx.parar_laco("reentrada", 0.9)
 		if _descida_camada:
 			_descida_camada.queue_free()
 			_descida_camada = null

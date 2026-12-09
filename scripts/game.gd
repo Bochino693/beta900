@@ -18,6 +18,7 @@ const NOMES_QUALIDADE: Array[String] = ["Baixa", "Média", "Alta", "Ultra"]
 var host: Node = null
 var cena_atual: Node = null
 var sfx: Sfx = null
+var musica: Musica = null
 var progresso: Dictionary = {}
 ## Jogos salvos do Modo História: id -> progresso (nome do piloto, fases, onde parou).
 var slots: Dictionary = {}
@@ -77,6 +78,9 @@ func _ready() -> void:
 	sfx = Sfx.new()
 	sfx.name = "Sfx"
 	add_child(sfx)
+	musica = Musica.new()
+	musica.name = "Musica"
+	add_child(musica)
 	_criar_fade()
 	if args.has("perf"):
 		# mede o tempo dos scripts: do sinal de início do quadro até o Game,
@@ -331,6 +335,7 @@ func ir_para_titulo() -> void:
 	_fechar_placar()
 	arcade_ativo = false
 	aventura_ativa = false
+	musica.tocar("titulo")
 	_trocar(func() -> Node: return TelaTitulo.new())
 
 
@@ -340,6 +345,7 @@ func ir_para_hangar(voltar_para: String = "titulo") -> void:
 	arcade_ativo = false
 	aventura_ativa = voltar_para == "aventura"
 	Hangar.voltar_para = voltar_para
+	musica.tocar("titulo" if voltar_para == "titulo" else "mapa")
 	_trocar(func() -> Node: return Hangar.new())
 
 
@@ -359,6 +365,7 @@ func ir_para_cinematica(roteiro: String) -> void:
 func ir_para_selecao() -> void:
 	arcade_ativo = false
 	aventura_ativa = false
+	musica.tocar("titulo")
 	_trocar(func() -> Node: return SelecaoPiloto.new())
 
 
@@ -382,6 +389,7 @@ func ir_para_navegacao(local: String = "") -> void:
 		salvar()
 		ir_para_cinematica("final")
 		return
+	musica.tocar("mapa")
 	_trocar(_criar_navegacao)
 
 
@@ -415,6 +423,7 @@ func ir_para_mapa_aventura(local: String = "") -> void:
 	if local != "":
 		geral["aventura_local"] = local
 		salvar()
+	musica.tocar("aventura")
 	_trocar(func() -> Node:
 		modo_arcade = false
 		var n := Navegacao.new()
@@ -428,6 +437,7 @@ func iniciar_exploracao(id: String) -> void:
 		push_error("Fase inexistente: " + id)
 		return
 	aventura_ativa = true
+	musica.tocar(Musica.faixa_da_fase(id))
 	_trocar(func() -> Node:
 		modo_arcade = false
 		return GameData.criar_fase(id, false))
@@ -437,6 +447,7 @@ func iniciar_exploracao(id: String) -> void:
 func ir_para_espaco_profundo() -> void:
 	aventura_ativa = true
 	arcade_ativo = false
+	musica.tocar("aventura")
 	_trocar(func() -> Node: return ModoAventura.new())
 
 
@@ -448,6 +459,7 @@ func iniciar_fase(id: String, do_checkpoint: bool = false) -> void:
 	if slot_atual != "":
 		progresso["ultima_fase"] = id
 		salvar()
+	musica.tocar(Musica.faixa_da_fase(id))
 	_trocar(func() -> Node:
 		modo_arcade = false
 		return GameData.criar_fase(id, do_checkpoint))
@@ -518,6 +530,7 @@ func ir_para_mapa_arcade(local: String = "") -> void:
 		novo_arcade()
 	if local != "":
 		arcade["local"] = local
+	musica.tocar("arcade")
 	_trocar(func() -> Node:
 		modo_arcade = false
 		var n := Navegacao.new()
@@ -532,6 +545,7 @@ func iniciar_arcade(id: String) -> void:
 		return
 	if not arcade_ativo:
 		novo_arcade()
+	musica.tocar("arcade")
 	_trocar(func() -> Node:
 		modo_arcade = true
 		return GameData.criar_fase(id, false))
@@ -1397,6 +1411,7 @@ func aplicar_janela() -> void:
 
 func aplicar_volume() -> void:
 	AudioServer.set_bus_volume_db(0, linear_to_db(clampf(float(config["volume"]), 0.0001, 1.0)))
+	Musica.aplicar_volumes(config)
 
 
 func ciclar_volume() -> void:

@@ -1270,8 +1270,10 @@ func _voo_pouso(delta: float) -> void:
 	var w := clampf((t - POUSO_T1) / POUSO_T2, 0.0, 1.0)
 	var calor := sin(clampf(w * 1.15, 0.0, 1.0) * PI) * (1.0 if w < 0.85 else (1.0 - w) / 0.15)
 	(_pouso["plasma"] as ShaderMaterial).set_shader_parameter("forca", clampf(calor, 0.0, 1.0))
-	camera.h_offset = randf_range(-1.0, 1.0) * calor * 0.006 * esc * 40.0
-	camera.v_offset = randf_range(-1.0, 1.0) * calor * 0.006 * esc * 40.0
+	# na cabine o olho não pode sair do canopi: tremor bem menor
+	var k_tremor := 0.006 * esc * (2.0 if _modo_cabine else 40.0)
+	camera.h_offset = randf_range(-1.0, 1.0) * calor * k_tremor
+	camera.v_offset = randf_range(-1.0, 1.0) * calor * k_tremor
 	if w > 0.0 and not bool(_pouso["sopro"]):
 		_pouso["sopro"] = true
 		Game.sfx.tocar("sopro", -2.0, 0.0)

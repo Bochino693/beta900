@@ -2772,197 +2772,476 @@ def soldador_macarico():
 
 
 # =============================================================================
-#  CABINE DA X-1 (interior, vista em primeira pessoa). Metros; origem nos
-#  olhos do piloto, olhando para -Z. Telas nos pivôs CAB_TELAS (a Cabine põe
-#  barras, textos e o radar como filhos); manche no pivô CAB_MANCHE.
+#  CABINE DA X-1 — cabine panorâmica de caça moderno (vista em primeira
+#  pessoa). Metros; origem nos olhos do piloto, olhando para -Z, +X à direita.
+#  Canopi em bolha facetada: colunas dianteiras bem abertas para os lados,
+#  arco alto (só uma moldura fina no alto da tela) e o centro da vista limpo.
+#  Painel baixo e largo (borda da viseira ~19° abaixo do centro da vista), em
+#  facetas que abraçam o piloto: radar no centro com a placa do emblema da TEG
+#  em cima, duas telas multifunção, duas telas externas e as asas com chaves;
+#  consoles laterais com o manche lateral (direita) e a manete (esquerda).
+#  Telas, vidro do canopi e emblema entram no jogo (ModelosNaves.cabine_interior
+#  e Cabine) nos referenciais que cabine_referenciais() imprime (copie para
+#  ModelosNaves.TELAS se mudar a geometria).
 # =============================================================================
-CAB_TELAS = {"tela_esq": ((-0.4, -0.34, -0.7), (-30, 10, 0), (0.34, 0.2)),
-             "tela_dir": ((0.4, -0.34, -0.7), (-30, -10, 0), (0.34, 0.2)),
-             "tela_cen": ((0.0, -0.33, -0.74), (-30, 0, 0), (0.26, 0.22))}
-CAB_MANCHE = (0.0, -0.62, -0.38)
-CAB_CAMPOS = ["estrutura", "painel", "acento", "metal", "tela", "borracha", "cinto", "luz_verde", "luz_ambar",
-              "luz_vermelha", "luz_azul"]
+CAB_TAU = 28.0          # inclinação das faces do painel (topo afastado do piloto)
+CAB_ALFA = 26.0         # caimento do tampo da viseira para a frente (some atrás da borda)
+CAB_LABIO_Y = -0.245    # altura da borda da viseira
+CAB_VIS_E = 0.03        # espessura da viseira na borda
+CAB_RECUO = 0.018       # faces do painel recuadas sob a viseira
+CAB_FUNDO_Y = -0.68     # base do painel (fora da vista)
+CAB_X_LADO = 0.88       # parede lateral da cabine
+_CAB_LABIO_D = [(0.165, -0.735), (0.425, -0.685), (0.625, -0.585), (0.735, -0.455)]
+CAB_LABIO = [(-x, z) for (x, z) in reversed(_CAB_LABIO_D)] + _CAB_LABIO_D
+CAB_FACE = {"asa_e": 0, "ext_e": 1, "mfd_e": 2, "centro": 3, "mfd_d": 4, "ext_d": 5, "asa_d": 6}
+# telas: faceta, centro (u, v) no plano da faceta, tamanho (l, a). O vidro da
+# tela fica CAB_TELA_W à frente da face (moldura saliente CAB_MOLDURA_W, com rebaixo).
+CAB_TELA_W = 0.006
+CAB_MOLDURA_W = 0.01
+CAB_TELAS = {"tela_cen": ("centro", (0.0, -0.188), (0.155, 0.155)),
+             "tela_esq": ("mfd_e", (0.0, -0.096), (0.21, 0.15)),
+             "tela_dir": ("mfd_d", (0.0, -0.096), (0.21, 0.15)),
+             "tela_sis": ("ext_e", (0.0, -0.088), (0.165, 0.125)),
+             "tela_nav": ("ext_d", (0.0, -0.088), (0.165, 0.125))}
+CAB_EMBLEMA = ("centro", (0.0, -0.05), 0.078)   # placa octogonal; o emblema vai CAB_PLACA_W à frente
+CAB_PLACA_W = 0.0092
+CAB_MANCHE = (0.5, -0.43, -0.4)      # pivô do manche lateral (direita)
+CAB_MANETE = (-0.5, -0.42, -0.385)   # pivô da manete (esquerda)
+CAB_CONSOLE_Y = -0.43                # tampo dos consoles laterais
+# canopi (lado direito; o esquerdo é o espelho). O vidro (no jogo) passa por fora.
+CAB_COLUNA = [(0.80, -0.30, -0.715), (0.79, -0.03, -0.675), (0.745, 0.19, -0.595), (0.655, 0.36, -0.495)]
+CAB_ARCO = [(0.655, 0.36, -0.495), (0.43, 0.40, -0.505), (0.0, 0.41, -0.51)]
+CAB_SOLEIRA = [(0.80, -0.30, -0.715), (0.845, -0.285, -0.35), (0.85, -0.27, 0.15)]
+CAB_TRILHO = [(0.655, 0.36, -0.495), (0.6, 0.45, -0.15), (0.5, 0.47, 0.2)]
+CAB_BASE_VIDRO = [(0.80, -0.30, -0.715), (0.55, -0.40, -0.95), (0.0, -0.42, -1.05)]
+CAB_CAMPOS = ["estrutura", "painel", "painel_claro", "acento", "metal", "borracha", "branco", "luz_verde",
+              "luz_ambar", "luz_vermelha", "luz_azul", "luz_branca"]
+_CAB_UP = np.array([0.0, 1.0, 0.0])
+_CAB_RX90 = rot_euler(x=90)          # eixo Y local -> Z (para prismas deitados na face)
 
 
-def cabine_moldura():
-    """Moldura do vidro (colunas chanfradas, arcos, longarina), dutos e cabos
-    no teto e a antepara atrás do piloto."""
-    m = Duro(CAB_CAMPOS)
-    S, P, A, M = "estrutura", "painel", "acento", "metal"
+def _cab_seg(i):
+    """Segmento i da borda da viseira (planta), na altura da borda.
+    Devolve a, b, X (ao longo) e nh (horizontal, para o piloto)."""
+    a = np.array([CAB_LABIO[i][0], CAB_LABIO_Y, CAB_LABIO[i][1]])
+    b = np.array([CAB_LABIO[i + 1][0], CAB_LABIO_Y, CAB_LABIO[i + 1][1]])
+    X = unit(b - a)
+    return a, b, X, np.array([-X[2], 0.0, X[0]])
+
+
+def _cab_pontas(i):
+    """Planos das pontas do segmento i: meia-esquadria vertical nas juntas
+    (as faces vizinhas se encontram nela sem degrau); nas asas, a parede."""
+    a, b, X, nh = _cab_seg(i)
+    n = len(CAB_LABIO) - 1
+    ini = (-unit(_cab_seg(i - 1)[2] + X), a) if i > 0 else ((-1.0, 0.0, 0.0), (-CAB_X_LADO, 0.0, 0.0))
+    fim = (unit(_cab_seg(i + 1)[2] + X), b) if i < n - 1 else ((1.0, 0.0, 0.0), (CAB_X_LADO, 0.0, 0.0))
+    return [ini, fim]
+
+
+def _cab_tampo(i):
+    """Tampo da viseira: contém a borda e cai para a frente (CAB_ALFA, mais
+    que o raio de visão), então some atrás da borda."""
+    a, b, X, nh = _cab_seg(i)
+    al = math.radians(CAB_ALFA)
+    return (_CAB_UP * math.cos(al) - nh * math.sin(al), a)
+
+
+def _cab_chanfro(p1, p2, d):
+    """Plano de chanfro plano (45° entre as duas faces) na aresta comum de
+    dois semiespaços (normal para fora, ponto), cortando d para dentro."""
+    n1 = unit(p1[0])
+    n2 = unit(p2[0])
+    h = n1.dot(np.array(p1[1], float)) + n2.dot(np.array(p2[1], float))
+    s = n1 + n2
+    L = np.linalg.norm(s)
+    u = s / L
+    return (u, u * (h / L - d))
+
+
+def _cab_convexo(m, campo, planos, c, meia, rot=None, k=0.0):
+    """Sólido convexo: caixa envolvente cortada pelos semiespaços."""
+    m.caixa(campo, c, meia, rot=rot, op=TEMP_INICIO)
+    for n, q in planos:
+        m.plano(campo, n, q, op=TEMP_INTERSECTAR)
+    m.gravar(campo, k)
+
+
+def cabine_faceta(face):
+    """Referencial da faceta do painel: origem no meio da aresta de cima da
+    face (sob a viseira), X ao longo da borda, Y subindo pela face (que se
+    inclina para longe do piloto), Z saindo da face para o piloto."""
+    i = CAB_FACE[face] if isinstance(face, str) else face
+    a, b, X, nh = _cab_seg(i)
+    t = math.radians(CAB_TAU)
+    Z = nh * math.cos(t) + _CAB_UP * math.sin(t)
+    Y = np.cross(Z, X)
+    O = (a + b) * 0.5 - nh * CAB_RECUO
+    O[1] = CAB_LABIO_Y - CAB_VIS_E
+    return O, np.stack([X, Y, Z], axis=1), float(np.linalg.norm(b - a))
+
+
+def _cab_euler(R):
+    """Ângulos (graus, ordem YXZ do Godot) de uma base sem rolagem."""
+    Z = R[:, 2]
+    return (-math.degrees(math.asin(np.clip(Z[1], -1, 1))), math.degrees(math.atan2(Z[0], Z[2])), 0.0)
+
+
+def cabine_referenciais(imprimir=False):
+    """Pivôs das telas (no plano do vidro, +Z para o piloto), da placa do
+    emblema e da faixa de alerta, para o jogo."""
+    out = {}
+    for nome, (face, (u, v), tam) in CAB_TELAS.items():
+        O, R, _ = cabine_faceta(face)
+        out[nome] = (O + R @ np.array([u, v, CAB_TELA_W]), _cab_euler(R), tam)
+    face, (u, v), tam = CAB_EMBLEMA
+    O, R, _ = cabine_faceta(face)
+    out["emblema"] = (O + R @ np.array([u, v, CAB_PLACA_W]), _cab_euler(R), (tam, tam))
+    a, b, X, nh = _cab_seg(CAB_FACE["centro"])
+    out["alerta"] = ((a + b) * 0.5 - nh * 0.0025 - _CAB_UP * (CAB_VIS_E * 0.5), (0.0, 0.0, 0.0), (0.25, 0.008))
+    if imprimir:
+        for k, (p, r, t) in out.items():
+            print('    "%s": [Vector3(%.4f, %.4f, %.4f), Vector3(%.2f, %.2f, 0), Vector2(%.3f, %.3f)],'
+                  % (k, p[0], p[1], p[2], r[0], r[1], t[0], t[1]))
+    return out
+
+
+def _cab_moldura_tela(m, u, v, w_, h_, teclas_lado, teclas_baixo):
+    """Moldura saliente de tela (no referencial da faceta): rebaixo do vidro,
+    teclas de função em volta, parafusos e filete de identificação."""
+    P2, M, B = "painel_claro", "metal", "branco"
+    bw, bh = w_ * 0.5 + 0.02, h_ * 0.5 + 0.018
+    W = CAB_MOLDURA_W
+    m.bloco(P2, (u, v, W * 0.5 - 0.003), (bw, bh, W * 0.5 + 0.003), ch=0.003)
+    m.caixa(P2, (u, v, CAB_TELA_W + 0.01), (w_ * 0.5 + 0.0015, h_ * 0.5 + 0.0015, 0.01), op=SUBTRAIR)
+    for j in range(teclas_baixo):
+        x = u + (j - (teclas_baixo - 1) * 0.5) * (w_ / teclas_baixo)
+        m.bloco(M, (x, v - h_ * 0.5 - 0.009, W + 0.001), (0.0068, 0.0042, 0.0025), ch=0.0012)
     for s in (-1, 1):
-        cols = [((0.62 * s, -0.28, -0.78), (0.34 * s, 0.42, -0.98), 0.05, 0.075),
-                ((0.34 * s, 0.42, -0.98), (0.36 * s, 0.55, 0.2), 0.045, 0.065),
-                ((0.62 * s, -0.28, -0.78), (0.82 * s, -0.12, 0.25), 0.055, 0.08),
-                ((0.82 * s, -0.12, 0.25), (0.36 * s, 0.55, 0.2), 0.05, 0.075)]
-        for (a, b, w, h) in cols:
-            a, b = np.array(a), np.array(b)
-            nrm = unit(np.cross(b - a, (0, 0, 1)) if abs(unit(b - a)[2]) < 0.9 else np.cross(b - a, (1, 0, 0)))
-            m.viga(S, a, b, w, h, normal=tuple(nrm), ch=0.012)
-            for t in np.linspace(0.12, 0.88, 6):
-                p = a + (b - a) * t
-                m.prisma_n(M, p - np.array([0, 0, 0]) + unit(np.cross(unit(b - a), nrm)) * 0.0, 6, 0.008, 0.042,
-                           rot=sdf.base_y(np.cross(unit(b - a), nrm)))
-        # gussets nos cantos
-        m.bloco(S, (0.6 * s, -0.27, -0.76), (0.05, 0.05, 0.05), ch=0.012)
-        m.bloco(S, (0.35 * s, 0.42, -0.97), (0.045, 0.04, 0.045), ch=0.01)
-        m.bloco(S, (0.8 * s, -0.12, 0.24), (0.05, 0.05, 0.05), ch=0.012)
-        # cabo ao longo da soleira
-        m.cabo("borracha", [(0.63 * s, -0.33, -0.7), (0.74 * s, -0.24, -0.2), (0.81 * s, -0.18, 0.2)], 0.012)
-        for t in (0.25, 0.5, 0.75):
-            p = np.array([0.63 * s, -0.33, -0.7]) * (1 - t) + np.array([0.81 * s, -0.18, 0.2]) * t
-            m.bloco(M, p + np.array([0, 0.0, 0]), (0.018, 0.02, 0.012), ch=0.004)
-    m.viga(S, (-0.34, 0.42, -0.98), (0.34, 0.42, -0.98), 0.04, 0.06, normal=(0, 0.3, 1), ch=0.01)
-    # longarina do teto com dutos, cabos e presilhas
-    a, b = np.array([0.0, 0.5, -0.6]), np.array([0.0, 0.6, 0.25])
-    m.viga(S, a, b, 0.09, 0.045, normal=(0, 1, -0.1), ch=0.01)
-    d = unit(b - a)
-    for s in (-1, 1):
-        m.haste(M, a + np.array([0.05 * s, -0.035, 0]), b + np.array([0.05 * s, -0.035, 0]), 0.011)
-    m.prisma_n(P, (a + b) * 0.5 + np.array([0, -0.05, 0]), 6, 0.018, np.linalg.norm(b - a) * 0.5, rot=sdf.base_y(d))
-    for t in np.linspace(0.08, 0.92, 7):
-        p = a + (b - a) * t
-        m.bloco(M, p + np.array([0, -0.04, 0]), (0.07, 0.012, 0.01), ch=0.003, rot=base((1, 0, 0), (0, 1, -0.1)))
-    m.bloco(P, a + (b - a) * 0.15 + np.array([0, -0.06, 0]), (0.06, 0.02, 0.04), ch=0.008)
-    m.caixa("luz_ambar", a + (b - a) * 0.15 + np.array([0, -0.081, 0]), (0.04, 0.003, 0.02))
-    # antepara traseira (atrás da cabeça), com grelha e dutos
-    m.bloco(P, (0, 0.05, 0.32), (0.62, 0.48, 0.03), ch=0.01)
-    m.grelha(P, (0, 0.2, 0.29), (1, 0, 0), (0, 1, 0), 6, 0.025, 0.3, 0.008, 0.012)
-    for s in (-1, 1):
-        m.haste(M, (0.5 * s, -0.4, 0.27), (0.5 * s, 0.45, 0.27), 0.022)
-        m.haste("borracha", (0.42 * s, -0.4, 0.28), (0.42 * s, 0.45, 0.28), 0.014)
-    return Peca("moldura", m, (-0.95, -0.5, -1.1), (0.95, 0.68, 0.4), 0.005,
-                {"estrutura": 9000, "painel": 4000, "metal": 4500, "borracha": 1500, "luz_ambar": 60},
-                suav=0, angulo=30, h_conv=0.006)
+        for j in range(teclas_lado):
+            y = v + (j - (teclas_lado - 1) * 0.5) * (h_ / (teclas_lado + 0.6))
+            m.bloco(M, (u + s * (w_ * 0.5 + 0.01), y, W + 0.001), (0.0042, 0.0062, 0.0025), ch=0.0012)
+        for y in (v - bh + 0.0055, v + bh - 0.0055):
+            m.prisma_n(M, (u + s * (bw - 0.0055), y, W + 0.0004), 6, 0.0032, 0.0014, ch=0.0006, rot=_CAB_RX90)
+    m.bloco(B, (u - w_ * 0.5 + 0.022, v + h_ * 0.5 + 0.009, W + 0.0003), (0.02, 0.0016, 0.0008))
 
 
-def _tela_frame(nome):
-    pos, rot, tam = CAB_TELAS[nome]
-    return np.array(pos, float), rot_euler(*rot), tam
+def _cab_botao(m, campo, p, r, alto, luz=None):
+    """Botão giratório octogonal na face (eixo Z local), com marca acesa."""
+    m.prisma_n("painel_claro", (p[0], p[1], 0.003), 8, r * 1.35, 0.003, ch=0.0012, rot=_CAB_RX90)
+    m.prisma_n(campo, (p[0], p[1], 0.006 + alto * 0.5), 8, r, alto * 0.5, ch=r * 0.25, rot=_CAB_RX90)
+    if luz:
+        m.caixa(luz, (p[0], p[1] + r * 0.55, 0.006 + alto + 0.0004), (r * 0.12, r * 0.32, 0.0006))
+
+
+def _cab_chave(m, p, cor):
+    """Chave de alavanca com guarda e lâmpada de estado (na face)."""
+    P2, M = "painel_claro", "metal"
+    m.bloco(P2, (p[0], p[1], 0.003), (0.011, 0.016, 0.004), ch=0.0015)
+    m.viga(M, (p[0], p[1], 0.006), (p[0], p[1] + 0.008, 0.02), 0.0042, 0.0042, normal=(1, 0, 0), ch=0.0009)
+    for s in (-1, 1):
+        m.bloco(P2, (p[0] + s * 0.0085, p[1] + 0.002, 0.012), (0.0016, 0.012, 0.007), ch=0.0008)
+    m.caixa(cor, (p[0], p[1] - 0.024, 0.0045), (0.006, 0.0028, 0.0012))
+    m.caixa("branco", (p[0], p[1] + 0.024, 0.0042), (0.007, 0.0012, 0.0006))
 
 
 def cabine_painel():
-    """Painel principal: carcaça facetada, viseira anti-reflexo, três telas
-    em molduras com parafusos e teclas, faixa de alerta e grelhas."""
+    """Painel principal: facetas inclinadas em meia-esquadria sob a viseira
+    (borda com chanfros, faixa laranja e a fenda da luz de alerta), molduras
+    das cinco telas com teclas de função, placa octogonal do emblema da TEG
+    com filetes laranja e brancos, lâmpadas, botões, chaves e grelhas."""
     m = Duro(CAB_CAMPOS)
-    S, P, A, M, T = "estrutura", "painel", "acento", "metal", "tela"
-    pc, Rc, _ = _tela_frame("tela_cen")
-    # carcaça no referencial da tela central (face traseira = plano das telas)
-    m.entrar(pc, Rc)
-    m.bloco(P, (0, -0.04, -0.13), (0.72, 0.17, 0.13), ch=0.02,
-            cortes=[(unit((1, 0, -0.45)), (0.72, 0, -0.02)), (unit((-1, 0, -0.45)), (-0.72, 0, -0.02))])
-    m.bloco(P, (0, -0.24, -0.02), (0.6, 0.05, 0.1), ch=0.015)
-    # viseira anti-reflexo
-    m.bloco(P, (0, 0.135, -0.05), (0.64, 0.014, 0.1), ch=0.006, rot=rot_euler(x=-12))
-    m.bloco(A, (0, 0.122, 0.052), (0.62, 0.006, 0.006))
-    # grelhas e fileira de botões na borda inferior
-    m.grelha(P, (0, -0.2, 0.0), (1, 0, 0), (0, 1, 0), 3, 0.018, 0.36, 0.006, 0.01)
-    for i in range(10):
-        x = -0.58 + i * 0.129
-        if abs(x) < 0.2:
-            continue
-        m.caixa(P, (x, -0.175, 0.002), (0.018, 0.012, 0.004))
-        m.caixa(["luz_verde", "luz_ambar", "luz_azul", "luz_vermelha"][i % 4], (x, -0.175, 0.006), (0.012, 0.007, 0.002))
-    m.sair()
-    # telas: molduras salientes com rebaixo, parafusos e teclas laterais
-    for nome in CAB_TELAS:
-        p, R, (sx, sy) = _tela_frame(nome)
-        m.entrar(p, R)
-        m.bloco(P, (0, 0, -0.022), (sx * 0.5 + 0.024, sy * 0.5 + 0.022, 0.02), ch=0.006)
-        m.caixa(P, (0, 0, 0.0), (sx * 0.5 + 0.002, sy * 0.5 + 0.002, 0.008), op=SUBTRAIR)
-        m.caixa(T, (0, 0, -0.008), (sx * 0.5, sy * 0.5, 0.002))
-        m.parafusos(M, [(x, y, -0.002) for x in (-sx * 0.5 - 0.014, sx * 0.5 + 0.014) for y in (-sy * 0.5 - 0.012, sy * 0.5 + 0.012)],
-                    r=0.004, h=0.002, normal=(0, 0, 1))
-        for j in range(4):
-            y = -sy * 0.3 + j * sy * 0.2
-            m.caixa(M, (sx * 0.5 + 0.014 if nome != "tela_esq" else -sx * 0.5 - 0.014, y, -0.001), (0.007, 0.01, 0.003))
-        m.caixa(A, (0, sy * 0.5 + 0.017, -0.002), (sx * 0.3, 0.002, 0.002))
+    P, P2, A, M, B = "painel", "painel_claro", "acento", "metal", "branco"
+    n = len(CAB_LABIO) - 1
+    for i in range(n):
+        a, b, X, nh = _cab_seg(i)
+        O, R, L = cabine_faceta(i)
+        Rs = np.stack([X, _CAB_UP, nh], axis=1)
+        mid = (a + b) * 0.5
+        ext = 0.26 if i in (0, n - 1) else 0.04
+        pontas = _cab_pontas(i)
+        tampo = _cab_tampo(i)
+        # corpo: face inclinada recuada, tampo caído, fundo e costas
+        face = (R[:, 2], O)
+        _cab_convexo(m, P, [face, tampo, ((0, -1.0, 0), (0, CAB_FUNDO_Y, 0)), (-nh, O - nh * 0.2)] + pontas,
+                     mid + _CAB_UP * ((CAB_FUNDO_Y - CAB_LABIO_Y) * 0.5), (L * 0.5 + ext, 0.25, 0.3), rot=Rs)
+        # viseira: borda saliente com as duas quinas chanfradas
+        frente = (nh, a)
+        baixo = ((0, -1.0, 0), a - _CAB_UP * CAB_VIS_E)
+        _cab_convexo(m, P, [frente, tampo, baixo, (-nh, a - nh * 0.1)] + pontas +
+                     [_cab_chanfro(frente, tampo, 0.0045), _cab_chanfro(frente, baixo, 0.003)],
+                     mid - nh * 0.05, (L * 0.5 + ext, 0.06, 0.08), rot=Rs)
+        # frente da borda: faixa laranja (no centro, a fenda da luz de alerta)
+        m.entrar(mid, Rs)
+        if i == CAB_FACE["centro"]:
+            m.caixa(P, (0, -CAB_VIS_E * 0.5, 0.0), (0.126, 0.0047, 0.0045), op=SUBTRAIR)
+            for s in (-1, 1):
+                m.bloco(A, (s * 0.148, -CAB_VIS_E * 0.5, 0.0006), (0.012, 0.003, 0.0015), ch=0.0008)
+        else:
+            ue = 0.0 if ext < 0.1 else (ext - 0.04) * 0.5 * (1 if i == n - 1 else -1)
+            m.bloco(A, (ue, -CAB_VIS_E * 0.5, 0.0006), (L * 0.5 - 0.012 + abs(ue), 0.003, 0.0015), ch=0.0008)
         m.sair()
-    # coluna inferior (entre os joelhos) com chaves
-    m.bloco(P, (0, -0.68, -0.72), (0.2, 0.18, 0.12), ch=0.02, cortes=[(unit((0, 0.4, 1)), (0, -0.6, -0.62))])
-    for i, x in enumerate((-0.12, -0.04, 0.04, 0.12)):
-        m.haste(M, (x, -0.62, -0.61), (x, -0.6, -0.58), 0.005)
-        m.caixa(P, (x, -0.625, -0.62), (0.014, 0.01, 0.008))
-    m.grelha(P, (0, -0.76, -0.6), (1, 0, 0), (0, 1, 0), 4, 0.02, 0.28, 0.006, 0.01)
-    return Peca("painel", m, (-0.8, -0.88, -1.02), (0.8, -0.12, -0.45), 0.0035,
-                {"painel": 16000, "acento": 300, "metal": 2500, "tela": 300, "luz_verde": 120, "luz_ambar": 120,
-                 "luz_azul": 120, "luz_vermelha": 120}, suav=0, angulo=30, h_conv=0.004)
+        # detalhes no plano da face (u ao longo, v subindo, w para o piloto)
+        m.entrar(O, R)
+        for s in (-1, 1):   # parafusos nas pontas da face, logo abaixo da viseira
+            m.prisma_n(M, (s * (L * 0.5 - 0.016), -0.012, 0.0008), 6, 0.0032, 0.0014, ch=0.0007, rot=_CAB_RX90)
+        m.sulco(P, (-L * 0.5, -0.29, 0.0), (L * 0.5, -0.29, 0.0), (0, 0, 1), largura=0.005, prof=0.004)
+        if i == CAB_FACE["centro"]:
+            (_, (u, ve), tam) = CAB_EMBLEMA
+            # placa do emblema: octógono claro sobre aro laranja, filetes de libré
+            m.prisma_n(A, (u, ve, 0.0025), 8, tam * 0.5 + 0.0075, 0.0035, ch=0.0015, rot=_CAB_RX90)
+            m.prisma_n(P2, (u, ve, 0.0045), 8, tam * 0.5 + 0.0025, 0.004, ch=0.002, rot=_CAB_RX90)
+            for s in (-1, 1):
+                x0 = tam * 0.5 + 0.016
+                m.bloco(A, (s * (x0 + 0.03), ve + 0.006, 0.0012), (0.03, 0.0034, 0.0022), ch=0.0009,
+                        cortes=[((s * 0.7071, -0.7071, 0), (s * 0.024, 0.0034, 0.0))])
+                m.bloco(B, (s * (x0 + 0.024), ve - 0.0035, 0.0012), (0.024, 0.0016, 0.0022), ch=0.0006)
+                m.prisma_n(M, (s * (x0 - 0.007), ve + 0.0013, 0.0012), 6, 0.0032, 0.0016, ch=0.0007, rot=_CAB_RX90)
+            # radar: moldura, botões de alcance e teclas
+            (_, (u, v), (w_, h_)) = CAB_TELAS["tela_cen"]
+            _cab_moldura_tela(m, u, v, w_, h_, 3, 0)
+            for s in (-1, 1):
+                _cab_botao(m, M, (s * 0.128, v - h_ * 0.5 + 0.004), 0.0085, 0.01, "luz_azul" if s < 0 else "luz_verde")
+                _cab_botao(m, M, (s * 0.128, v + h_ * 0.5 - 0.016), 0.0065, 0.008)
+            m.grelha(P, (0.0, -0.33, 0.0), (1, 0, 0), (0, 1, 0), 4, 0.011, 0.17, 0.0045, 0.006)
+        for nome, (face, (u, v), (w_, h_)) in CAB_TELAS.items():
+            if CAB_FACE[face] != i or nome == "tela_cen":
+                continue
+            mfd = face.startswith("mfd")
+            _cab_moldura_tela(m, u, v, w_, h_, 4 if mfd else 3, 5 if mfd else 4)
+            yb = v - h_ * 0.5 - 0.018 - 0.016
+            if mfd:   # fileira de lâmpadas de estado sob a tela
+                cores = ["luz_verde", P2, "luz_ambar", "luz_azul", P2, "luz_verde"]
+                for j, c in enumerate(cores):
+                    x = u + (j - 2.5) * 0.031
+                    m.bloco(P2, (x, yb, 0.0025), (0.012, 0.0055, 0.0035), ch=0.0012)
+                    m.caixa(c, (x, yb, 0.0062), (0.0095, 0.0034, 0.0008))
+                m.grelha(P, (u, yb - 0.04, 0.0), (1, 0, 0), (0, 1, 0), 3, 0.011, w_ * 0.8, 0.0045, 0.006)
+            else:     # botões e chave protegida sob a tela externa
+                _cab_botao(m, M, (u - 0.05, yb - 0.004), 0.0085, 0.011, "luz_ambar")
+                _cab_botao(m, M, (u - 0.015, yb - 0.004), 0.0085, 0.011, "luz_verde")
+                _cab_chave(m, (u + 0.04, yb - 0.006), "luz_vermelha")
+        if i in (0, n - 1):   # asas: bateria de chaves e grelha
+            for j in range(3):
+                _cab_chave(m, (-0.05 + j * 0.03, -0.06, 0.0), ["luz_verde", "luz_verde", "luz_ambar"][j])
+            m.bloco(P2, (0.0, -0.13, 0.002), (0.07, 0.022, 0.004), ch=0.0015)
+            m.grelha(P2, (0.0, -0.13, 0.006), (1, 0, 0), (0, 1, 0), 3, 0.01, 0.12, 0.0045, 0.005)
+        m.sair()
+    cabine_referenciais(imprimir=True)
+    return Peca("painel", m, (-0.92, -0.72, -0.98), (0.92, -0.2, -0.15), 0.003,
+                {"painel": 14000, "painel_claro": 6500, "acento": 900, "metal": 2800, "branco": 300,
+                 "luz_verde": 160, "luz_ambar": 120, "luz_azul": 100, "luz_vermelha": 60},
+                suav=0, angulo=30, h_conv=0.004)
 
 
-def cabine_console():
-    """Console lateral direito (espelhado): teclado, chaves de alavanca,
-    botões acesos, manete (só no esquerdo seria igual) e grelhas."""
+def _cab_viga(m, campo, a, b, larg, prof, ch, ext=0.0, frisos=True, parafusos=0.075):
+    """Viga de a até b com a face larga voltada para os olhos (a origem).
+    frisos: canaleta cortada ao longo da face com filete laranja embutido e
+    fileiras de parafusos dos dois lados."""
+    a = np.array(a, float)
+    b = np.array(b, float)
+    d = unit(b - a)
+    a2, b2 = a - d * ext, b + d * ext
+    mid = (a2 + b2) * 0.5
+    e = -mid
+    nrm = unit(e - d * e.dot(d))
+    R = base(d, nrm)
+    L = float(np.linalg.norm(b2 - a2))
+    m.bloco(campo, mid, (L * 0.5, prof * 0.5, larg * 0.5), ch=ch, rot=R)
+    if frisos:
+        m.entrar(mid, R)
+        Lc = L * 0.5 - ext - 0.022
+        if Lc > 0.02:
+            m.caixa(campo, (0, prof * 0.5, 0), (Lc, 0.0045, larg * 0.16), op=SUBTRAIR)
+            m.caixa("acento", (0, prof * 0.5 - 0.0035, 0), (Lc - 0.004, 0.0025, larg * 0.16 - 0.0028))
+            if parafusos:
+                k = max(1, int(Lc * 2 / parafusos))
+                for j in range(k + 1):
+                    x = -Lc + 2 * Lc * j / k
+                    for s in (-1, 1):
+                        m.prisma_n("metal", (x, prof * 0.5 + 0.0008, s * larg * 0.34), 6, 0.0038, 0.0016,
+                                   ch=0.0007)
+        m.sair()
+    return mid, R, L
+
+
+def _cab_polilinha(m, campo, pts, larg, prof, ch, s=1, **kw):
+    pts = [np.array(p, float) * np.array([s, 1, 1]) for p in pts]
+    for i in range(len(pts) - 1):
+        _cab_viga(m, campo, pts[i], pts[i + 1], larg, prof, ch, ext=min(larg, prof) * 0.5, **kw)
+
+
+def _cab_ancora(p, d):
+    """Base com Y para os olhos e X ao longo de d, no ponto p."""
+    e = -np.array(p, float)
+    return base(d, unit(e - d * e.dot(d)))
+
+
+def cabine_coluna():
+    """Coluna dianteira direita do canopi (a esquerda é o espelho): perfil
+    chanfrado em três lances com canaleta, filete laranja e parafusos;
+    cantoneira com o arco, pé robusto com lâmpada e alça emborrachada."""
     m = Duro(CAB_CAMPOS)
-    P, A, M = "painel", "acento", "metal"
-    m.entrar((0.78, -0.45, -0.25), rot_euler(z=12))
-    m.bloco(P, (0, 0, 0), (0.15, 0.11, 0.45), ch=0.02, cortes=[(unit((0, 0.6, -1)), (0, 0.08, -0.42))])
-    m.bloco(A, (-0.152, 0.07, 0.0), (0.004, 0.012, 0.43))
-    # teclado 4x6
-    for i in range(6):
-        for j in range(4):
-            m.caixa(P, (-0.06 + j * 0.035, 0.114, -0.3 + i * 0.035), (0.013, 0.006, 0.013))
-            m.caixa(M, (-0.06 + j * 0.035, 0.121, -0.3 + i * 0.035), (0.011, 0.002, 0.011))
-    # chaves de alavanca com guardas
-    for i in range(5):
-        z = -0.02 + i * 0.05
-        m.caixa(P, (-0.05, 0.113, z), (0.014, 0.004, 0.014))
-        m.haste(M, (-0.05, 0.115, z), (-0.05, 0.145, z - 0.012), 0.004)
-        m.caixa(["luz_verde", "luz_ambar", "luz_vermelha", "luz_azul", "luz_verde"][i], (0.03, 0.115, z), (0.01, 0.004, 0.012))
-    m.bloco(P, (0.0, 0.12, 0.1), (0.075, 0.008, 0.008), ch=0.002)
-    m.bloco(P, (0.0, 0.12, -0.04), (0.075, 0.008, 0.008), ch=0.002)
-    # botões giratórios octogonais
-    for z in (0.3, 0.37):
-        m.prisma_n(M, (-0.03, 0.12, z), 8, 0.014, 0.01, ch=0.003, fase=math.pi / 8)
-        m.prisma_n(P, (0.04, 0.12, z), 8, 0.012, 0.012, ch=0.003, fase=math.pi / 8)
-    m.grelha(P, (-0.15, -0.03, 0.1), (0, 0, 1), (0, 1, 0), 5, 0.025, 0.4, 0.008, 0.012)
+    S, A, M, Bo = "estrutura", "acento", "metal", "borracha"
+    _cab_polilinha(m, S, CAB_COLUNA, 0.064, 0.085, 0.013)
+    # cantoneira coluna/arco
+    p3 = np.array(CAB_COLUNA[-1])
+    bis = unit(unit(p3 - np.array(CAB_COLUNA[-2])) + unit(np.array(CAB_ARCO[1]) - p3))
+    Rg = _cab_ancora(p3, bis)
+    m.bloco(S, p3 - Rg[:, 1] * 0.004, (0.07, 0.05, 0.045), ch=0.012, rot=Rg)
+    m.entrar(p3 - Rg[:, 1] * 0.004, Rg)
+    for x in (-0.048, 0.048):
+        m.prisma_n(M, (x, 0.0505, 0.0), 6, 0.0045, 0.0018, ch=0.0008)
+    m.caixa(S, (0.0, 0.05, 0.0), (0.03, 0.004, 0.009), op=SUBTRAIR)
+    m.caixa("luz_branca", (0.0, 0.0475, 0.0), (0.027, 0.0015, 0.0062))
     m.sair()
-    return Peca("console_d", m, (0.55, -0.7, -0.76), (1.0, -0.25, 0.25), 0.003,
-                {"painel": 9000, "acento": 150, "metal": 3500, "luz_verde": 80, "luz_ambar": 50, "luz_vermelha": 40,
-                 "luz_azul": 40}, espelho="console_e", suav=0, angulo=30, h_conv=0.004)
+    # pé da coluna: bloco chanfrado que nasce da parede lateral
+    p0 = np.array(CAB_COLUNA[0])
+    dpil = unit(np.array(CAB_COLUNA[1]) - p0)
+    Rp = _cab_ancora(p0, dpil)
+    c = p0 - dpil * 0.05 - Rp[:, 1] * 0.012
+    m.bloco(S, c, (0.1, 0.062, 0.052), ch=0.016, rot=Rp)
+    m.entrar(c, Rp)
+    for x in (-0.075, 0.0):
+        for z in (-0.03, 0.03):
+            m.prisma_n(M, (x, 0.0625, z), 6, 0.0045, 0.0018, ch=0.0008)
+    m.caixa(S, (-0.037, 0.062, 0.0), (0.026, 0.004, 0.012), op=SUBTRAIR)
+    m.caixa("luz_ambar", (-0.037, 0.0595, 0.0), (0.023, 0.0015, 0.0085))
+    m.sair()
+    # alça (lado de dentro do lance de baixo): dois apoios e a barra emborrachada
+    q0 = np.array(CAB_COLUNA[1])
+    q1 = np.array(CAB_COLUNA[2])
+    d = unit(q1 - q0)
+    nrm = _cab_ancora((q0 + q1) * 0.5, d)[:, 1]
+    pa = q0 + d * 0.06 + nrm * 0.0425
+    pb = q0 + d * 0.17 + nrm * 0.0425
+    for p in (pa, pb):
+        m.viga(M, p, p + nrm * 0.032, 0.014, 0.012, normal=tuple(d), ch=0.003)
+    m.viga(Bo, pa + nrm * 0.032 - d * 0.008, pb + nrm * 0.032 + d * 0.008, 0.018, 0.016, normal=tuple(nrm), ch=0.004)
+    return Peca("coluna_d", m, (0.5, -0.5, -0.86), (0.96, 0.47, -0.38), 0.003,
+                {"estrutura": 3600, "acento": 400, "metal": 900, "borracha": 150, "luz_branca": 30, "luz_ambar": 30},
+                espelho="coluna_e", suav=0, angulo=30, h_conv=0.005)
 
 
-def cabine_assento():
-    """Borda do assento e cintos (vistos embaixo, ao olhar para baixo)."""
+def cabine_arco():
+    """Arco do canopi: atravessa alto, logo acima da vista (só a borda de
+    baixo aparece no alto da tela), com canaleta, filete laranja e parafusos."""
     m = Duro(CAB_CAMPOS)
-    P, M, B, Ci = "painel", "metal", "borracha", "cinto"
     for s in (-1, 1):
-        m.bloco(B, (0.24 * s, -0.74, -0.05), (0.06, 0.07, 0.24), ch=0.02, rot=rot_euler(z=-8 * s))
-        m.bloco(P, (0.31 * s, -0.8, -0.05), (0.02, 0.09, 0.27), ch=0.006)
-        # cinto abdominal até a fivela
-        m.viga(Ci, (0.27 * s, -0.69, 0.05), (0.05 * s, -0.66, -0.18), 0.045, 0.006, normal=(0, 1, 0.2))
-        m.viga(Ci, (0.2 * s, -0.52, 0.18), (0.04 * s, -0.63, -0.17), 0.045, 0.006, normal=(0, 0.3, -1))
-    m.bloco(B, (0, -0.8, -0.2), (0.22, 0.05, 0.08), ch=0.02)
-    m.prisma_n(M, (0, -0.64, -0.19), 8, 0.035, 0.012, ch=0.004, rot=rot_euler(x=70), fase=math.pi / 8)
-    m.prisma_n("luz_vermelha", (0, -0.632, -0.192), 8, 0.012, 0.006, rot=rot_euler(x=70), fase=math.pi / 8)
-    return Peca("assento", m, (-0.4, -0.92, -0.35), (0.4, -0.45, 0.3), 0.004,
-                {"painel": 1500, "metal": 600, "borracha": 3000, "cinto": 1500, "luz_vermelha": 40},
-                suav=0, angulo=30, h_conv=0.005)
+        _cab_polilinha(m, "estrutura", CAB_ARCO[:2], 0.06, 0.075, 0.012, s=s)
+    p1 = np.array(CAB_ARCO[1])
+    _cab_viga(m, "estrutura", p1 * np.array([-1, 1, 1.0]), p1, 0.06, 0.075, 0.012, ext=0.03)
+    return Peca("arco", m, (-0.74, 0.27, -0.6), (0.74, 0.5, -0.4), 0.003,
+                {"estrutura": 1600, "acento": 260, "metal": 400}, suav=0, angulo=30, h_conv=0.005)
+
+
+def cabine_banheira():
+    """Lado direito da banheira (o esquerdo é o espelho): soleira com filete,
+    trilho de cima, base do para-brisa e parede lateral com nervuras."""
+    m = Duro(CAB_CAMPOS)
+    S, P = "estrutura", "painel"
+    _cab_polilinha(m, S, CAB_SOLEIRA, 0.06, 0.07, 0.012, parafusos=0)
+    _cab_polilinha(m, S, CAB_TRILHO, 0.05, 0.065, 0.01, frisos=False)
+    _cab_polilinha(m, S, CAB_BASE_VIDRO, 0.05, 0.06, 0.01, frisos=False)
+    x = CAB_X_LADO
+    m.bloco(P, (x + 0.02, -0.45, -0.22), (0.02, 0.17, 0.52), ch=0.008)
+    for y in (-0.33, -0.5):
+        m.viga(S, (x, y, -0.7), (x, y, 0.28), 0.025, 0.02, normal=(-1, 0, 0), ch=0.005)
+    for z in (-0.55, -0.25, 0.05):
+        m.viga(S, (x, -0.29, z), (x, -0.6, z), 0.03, 0.018, normal=(-1, 0, 0), ch=0.005)
+    return Peca("banheira_d", m, (-0.01, -0.66, -1.12), (0.95, 0.52, 0.3), 0.005,
+                {"estrutura": 1600, "painel": 400, "acento": 100}, espelho="banheira_e", suav=0, angulo=30,
+                h_conv=0.006)
+
+
+def cabine_console(s):
+    """Console lateral (s = 1 direita, com a base do manche; s = -1 esquerda,
+    com a fenda da manete): tampo chanfrado, teclado, botões e filete laranja."""
+    m = Duro(CAB_CAMPOS)
+    P, P2, A, M, Bo = "painel", "painel_claro", "acento", "metal", "borracha"
+    y0 = CAB_CONSOLE_Y
+    xi, xo = 0.44 * s, (CAB_X_LADO + 0.01) * s
+    cx = (xi + xo) * 0.5
+    hw = abs(xo - xi) * 0.5
+    m.bloco(P, (cx, y0 - 0.12, -0.14), (hw, 0.12, 0.5), ch=0.012,
+            cortes=[((-s * 0.7071, 0.7071, 0.0), (-s * hw + s * 0.02, 0.12, 0.0))])
+    m.bloco(A, (xi + s * 0.008, y0 - 0.03, -0.14), (0.0025, 0.004, 0.48), ch=0.001)
+    m.sulco(P, (cx, y0, -0.62), (cx, y0, 0.34), (0, 1, 0), largura=0.004, prof=0.003)
+    piv = np.array(CAB_MANCHE if s > 0 else CAB_MANETE) * np.array([1, 0, 1.0]) + np.array([0, y0, 0])
+    if s > 0:
+        # base do manche: placa com coifa de borracha em degraus
+        m.bloco(P2, piv + np.array([0, 0.002, 0]), (0.05, 0.006, 0.055), ch=0.003)
+        for j in range(3):
+            m.prisma_n(Bo, piv + np.array([0, 0.008 + j * 0.006, 0]), 8, 0.034 - j * 0.007, 0.003, ch=0.0015)
+    else:
+        # fenda da manete com trilhos
+        m.bloco(P2, piv + np.array([0, 0.003, 0]), (0.035, 0.006, 0.1), ch=0.003)
+        m.caixa(P2, piv + np.array([0, 0.006, 0]), (0.008, 0.01, 0.085), op=SUBTRAIR)
+        for x in (-0.018, 0.018):
+            m.bloco(M, piv + np.array([x, 0.0095, 0]), (0.003, 0.0015, 0.09), ch=0.0008)
+    # teclado e botões à frente/atrás da mão
+    kz = piv[2] + 0.13
+    for i in range(3):
+        for j in range(3):
+            p = np.array([piv[0] + (j - 1) * 0.024 * s, y0 + 0.003, kz + i * 0.024])
+            m.bloco(P2, p, (0.009, 0.004, 0.009), ch=0.0015)
+            m.caixa(M if (i + j) % 3 else "luz_verde", p + np.array([0, 0.0042, 0]), (0.0065, 0.0008, 0.0065))
+    for j, cor in enumerate(["luz_ambar", "luz_verde", "luz_azul"]):
+        p = np.array([piv[0] + 0.06 * s, y0 + 0.004, piv[2] - 0.06 + j * 0.03])
+        m.prisma_n(M, p, 8, 0.008, 0.005, ch=0.0015)
+        m.caixa(cor, p + np.array([0, 0.0052, 0.004]), (0.0012, 0.0006, 0.003))
+    m.grelha(P, (cx, y0, piv[2] - 0.13), (1, 0, 0), (0, 0, 1), 4, 0.012, 0.2, 0.0045, 0.006)
+    nome = "console_d" if s > 0 else "console_e"
+    lo = (min(xi, xo) - 0.03, y0 - 0.26, -0.68)
+    hi = (max(xi, xo) + 0.03, y0 + 0.04, 0.4)
+    return Peca(nome, m, lo, hi, 0.0035,
+                {"painel": 2200, "painel_claro": 1000, "acento": 120, "metal": 700, "borracha": 450,
+                 "luz_verde": 80, "luz_ambar": 30, "luz_azul": 30},
+                suav=0, angulo=30, h_conv=0.004)
 
 
 def cabine_manche():
-    """Manche (no pivô): coifa sanfonada, haste octogonal e empunhadura
-    facetada com gatilho, chapéu e botão vermelho."""
+    """Manche lateral (no pivô): haste octogonal, colar, empunhadura
+    ergonômica facetada com sulcos dos dedos, apoio do polegar, cabeça com
+    faixa laranja, chapéu de 4 vias, botão vermelho e gatilho."""
     m = Duro(CAB_CAMPOS)
-    P, M, B, A = "painel", "metal", "borracha", "acento"
-    f8 = math.pi / 8
-    m.prisma_n(P, (0, -0.02, 0), 8, 0.07, 0.02, ch=0.006, fase=f8)
-    for i in range(5):
-        m.prisma_n(B, (0, 0.01 + i * 0.016, 0), 8, 0.05 - i * 0.006, 0.007, ch=0.003, fase=f8)
-    m.prisma_n(M, (0, 0.1, 0), 8, 0.013, 0.06, ch=0.003, fase=f8)
-    m.prisma_n(M, (0, 0.16, 0), 8, 0.02, 0.008, ch=0.003, fase=f8)
-    # empunhadura facetada
-    m.bloco(B, (0, 0.215, 0.005), (0.026, 0.05, 0.03), ch=0.009,
-            cortes=[(unit((0, 0.3, -1)), (0, 0.22, -0.025)), (unit((0, 0.2, 1)), (0, 0.22, 0.03))])
-    for y in (0.185, 0.205, 0.225):
-        m.caixa(B, (0, y, -0.03), (0.03, 0.004, 0.008), op=SUBTRAIR)
-    m.bloco(P, (0, 0.27, 0.0), (0.028, 0.014, 0.034), ch=0.006)
-    m.bloco(A, (0.0, 0.272, 0.0), (0.03, 0.004, 0.036), ch=0.002)
-    # gatilho, chapéu e botão
-    m.bloco(M, (0, 0.225, -0.038), (0.008, 0.016, 0.006), ch=0.002, rot=rot_euler(x=15))
-    m.prisma_n(M, (-0.012, 0.287, -0.01), 6, 0.006, 0.006, ch=0.002)
-    m.prisma_n("luz_vermelha", (0.012, 0.288, 0.006), 8, 0.007, 0.005, ch=0.002, fase=f8)
-    return Peca("manche", m, (-0.09, -0.05, -0.09), (0.09, 0.31, 0.09), 0.0018,
-                {"painel": 1800, "metal": 1500, "borracha": 2500, "acento": 200, "luz_vermelha": 40},
-                origem=CAB_MANCHE, suav=0, angulo=30, h_conv=0.003)
+    P, P2, A, M, Bo = "painel", "painel_claro", "acento", "metal", "borracha"
+    inc = rot_euler(x=-12)
+    m.prisma_n(M, (0, 0.03, 0), 8, 0.0105, 0.03, ch=0.002)
+    m.prisma_n(P2, (0, 0.058, 0), 8, 0.017, 0.006, ch=0.002)
+    m.entrar((0, 0.06, 0), inc)
+    m.bloco(Bo, (0, 0.045, 0.0), (0.019, 0.045, 0.024), ch=0.007,
+            cortes=[(unit((0, 0.25, -1)), (0, 0.045, -0.016)), (unit((0, -0.3, 1)), (0, -0.045, 0.02))])
+    for y in (0.018, 0.036, 0.054):
+        m.caixa(Bo, (0, y, -0.024), (0.022, 0.0032, 0.004), op=SUBTRAIR)
+    m.bloco(P2, (-0.02, 0.07, -0.004), (0.006, 0.004, 0.016), ch=0.0015)
+    m.bloco(P, (0, 0.1, -0.004), (0.021, 0.013, 0.028), ch=0.006)
+    m.bloco(A, (0, 0.086, -0.003), (0.0195, 0.003, 0.0255), ch=0.001)
+    m.prisma_n(M, (-0.008, 0.1135, -0.012), 6, 0.0048, 0.0032, ch=0.001)
+    m.prisma_n("luz_vermelha", (0.009, 0.1135, -0.002), 8, 0.0042, 0.0026, ch=0.0008)
+    m.bloco(M, (0, 0.062, -0.03), (0.0075, 0.012, 0.0042), ch=0.0015, rot=rot_euler(x=15))
+    m.sair()
+    return Peca("manche", m, (-0.06, -0.01, -0.07), (0.06, 0.2, 0.06), 0.0016,
+                {"painel": 900, "painel_claro": 500, "metal": 900, "borracha": 1600, "acento": 150,
+                 "luz_vermelha": 40}, origem=CAB_MANCHE, suav=0, angulo=30, h_conv=0.003)
+
+
+def cabine_manete():
+    """Manete (no pivô; gira em X com a velocidade): eixo octogonal, braço
+    chanfrado e punho facetado com botões e faixa laranja."""
+    m = Duro(CAB_CAMPOS)
+    P, P2, A, M = "painel", "painel_claro", "acento", "metal"
+    m.prisma_n(M, (0, 0, 0), 8, 0.012, 0.02, ch=0.002, rot=rot_euler(z=90))
+    m.bloco(M, (0, 0.05, 0), (0.0065, 0.05, 0.009), ch=0.002)
+    m.bloco(P, (0.008, 0.112, 0.0), (0.024, 0.017, 0.024), ch=0.006,
+            cortes=[(unit((0, 1, 0.5)), (0, 0.012, 0.0))])
+    m.bloco(A, (0.008, 0.098, 0.0), (0.0235, 0.0028, 0.0235), ch=0.001)
+    m.bloco(P2, (0.034, 0.11, 0.0), (0.004, 0.012, 0.016), ch=0.0015)
+    m.prisma_n("luz_verde", (-0.002, 0.127, -0.012), 8, 0.004, 0.0025, ch=0.0008)
+    m.prisma_n(M, (0.016, 0.126, -0.012), 6, 0.0045, 0.003, ch=0.001)
+    return Peca("manete", m, (-0.05, -0.03, -0.05), (0.06, 0.15, 0.05), 0.0016,
+                {"painel": 700, "painel_claro": 300, "metal": 700, "acento": 120, "luz_verde": 30},
+                origem=CAB_MANETE, suav=0, angulo=30, h_conv=0.003)
 
 
 # =============================================================================
@@ -3139,7 +3418,8 @@ PECAS = {
     "armada_cruzador": lambda: [armada_cruzador()],
     "estacao": lambda: [estacao_nucleo(), estacao_raio(), estacao_anel(), estacao_anel(True), estacao_painel(),
                         estacao_painel(True)],
-    "cabine": lambda: [cabine_moldura(), cabine_painel(), cabine_console(), cabine_assento(), cabine_manche()],
+    "cabine": lambda: [cabine_coluna(), cabine_arco(), cabine_banheira(), cabine_painel(), cabine_console(1),
+                       cabine_console(-1), cabine_manche(), cabine_manete()],
     "alvo": lambda: [alvo_corpo(), alvo_emissor()],
     "alvo_blindado": lambda: [alvo_blindado_corpo(), alvo_blindado_emissor(), alvo_blindado_placas()],
     "portal": lambda: [portal_segmento(), portal_propulsor()],
@@ -3174,7 +3454,8 @@ FUSAO = {
     "teg_caca": {"corpo": ["corpo", "asa_d", "asa_e"]},
     "armada_caca": {"corpo": ["corpo", "asa_d", "asa_e"]},
     "soldador": {"tronco": ["tronco", "ombreira_d", "ombreira_e", "propulsor_d", "propulsor_e", "cabeca"]},
-    "cabine": {"cockpit": ["moldura", "painel", "console_d", "console_e", "assento"]},
+    "cabine": {"cockpit": ["coluna_d", "coluna_e", "arco", "banheira_d", "banheira_e", "painel", "console_d",
+                           "console_e"]},
 }
 
 

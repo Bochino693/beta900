@@ -414,8 +414,16 @@ func _atualizar_camera(delta: float) -> void:
 		camera.look_at(foco, Vector3.UP)
 		camera.fov = 60.0
 	if _tremor > 0.0:
-		camera.h_offset = randf_range(-1.0, 1.0) * _tremor * 0.5
-		camera.v_offset = randf_range(-1.0, 1.0) * _tremor * 0.5
+		if modo_camera == 0:
+			# cabine: a cabeça chacoalha (fração de grau, milímetros); meio metro
+			# de deslocamento jogaria a câmera para fora do canopi
+			camera.rotate_object_local(Vector3.RIGHT, randf_range(-1.0, 1.0) * _tremor * 0.012)
+			camera.rotate_object_local(Vector3.UP, randf_range(-1.0, 1.0) * _tremor * 0.012)
+			camera.h_offset = randf_range(-1.0, 1.0) * _tremor * 0.006
+			camera.v_offset = randf_range(-1.0, 1.0) * _tremor * 0.006
+		else:
+			camera.h_offset = randf_range(-1.0, 1.0) * _tremor * 0.5
+			camera.v_offset = randf_range(-1.0, 1.0) * _tremor * 0.5
 		_tremor = maxf(0.0, _tremor - delta * 2.2)
 	else:
 		camera.h_offset = 0.0

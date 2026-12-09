@@ -968,51 +968,186 @@ static func soldador(hd: Dictionary) -> Node3D:
 
 
 # -----------------------------------------------------------------------------
-#  CABINE DA X-1 (interior em primeira pessoa)
+#  CABINE DA X-1 (interior em primeira pessoa) — cabine panorâmica de caça
+#  moderno esculpida em naves.py (cabine_*). Origem nos olhos do piloto,
+#  frente = -Z (metros). Os pivôs abaixo vêm de cabine_referenciais() do
+#  naves.py: [posição, rotação (graus), tamanho]; nas telas o pivô fica no
+#  plano do vidro, com +Z para o piloto.
 # -----------------------------------------------------------------------------
 const TELAS := {
-	"tela_esq": [Vector3(-0.4, -0.34, -0.7), Vector3(-30, 10, 0)],
-	"tela_dir": [Vector3(0.4, -0.34, -0.7), Vector3(-30, -10, 0)],
-	"tela_cen": [Vector3(0.0, -0.33, -0.74), Vector3(-30, 0, 0)],
+	"tela_cen": [Vector3(0.0000, -0.4382, -0.6594), Vector3(-28.00, 0.00, 0), Vector2(0.155, 0.155)],
+	"tela_esq": [Vector3(-0.2889, -0.3569, -0.6782), Vector3(-28.00, 10.89, 0), Vector2(0.210, 0.150)],
+	"tela_dir": [Vector3(0.2889, -0.3569, -0.6782), Vector3(-28.00, -10.89, 0), Vector2(0.210, 0.150)],
+	"tela_sis": [Vector3(-0.5122, -0.3499, -0.6094), Vector3(-28.00, 26.57, 0), Vector2(0.165, 0.125)],
+	"tela_nav": [Vector3(0.5122, -0.3499, -0.6094), Vector3(-28.00, -26.57, 0), Vector2(0.165, 0.125)],
+	"emblema": [Vector3(0.0000, -0.3148, -0.7214), Vector3(-28.00, 0.00, 0), Vector2(0.078, 0.078)],
+	"alerta": [Vector3(0.0000, -0.2600, -0.7375), Vector3(0.00, 0.00, 0), Vector2(0.250, 0.008)],
 }
+const CAB_MANCHE := Vector3(0.5, -0.43, -0.4)      # manche lateral (direita)
+const CAB_MANETE := Vector3(-0.5, -0.42, -0.385)   # manete (esquerda)
+# contorno do canopi (lado direito; o esquerdo é o espelho), igual ao naves.py
+const CAB_COLUNA := [Vector3(0.80, -0.30, -0.715), Vector3(0.79, -0.03, -0.675), Vector3(0.745, 0.19, -0.595),
+		Vector3(0.655, 0.36, -0.495)]
+const CAB_ARCO := [Vector3(0.655, 0.36, -0.495), Vector3(0.43, 0.40, -0.505), Vector3(0.0, 0.41, -0.51)]
+const CAB_SOLEIRA := [Vector3(0.80, -0.30, -0.715), Vector3(0.845, -0.285, -0.35), Vector3(0.85, -0.27, 0.15)]
+const CAB_TRILHO := [Vector3(0.655, 0.36, -0.495), Vector3(0.6, 0.45, -0.15), Vector3(0.5, 0.47, 0.2)]
+const CAB_BASE_VIDRO := [Vector3(0.80, -0.30, -0.715), Vector3(0.55, -0.40, -0.95), Vector3(0.0, -0.42, -1.05)]
+
+## Vidro do canopi: quase invisível. Soma só um reflexo de Fresnel nos ângulos
+## rasos (as facetas da bolha aparecem de leve perto das colunas e do arco) e
+## um brilho frio das telas acesas na base do para-brisa. Aditivo: não escurece
+## a vista nem precisa de ordenação.
+const VIDRO_CABINE := """
+shader_type spatial;
+render_mode unshaded, blend_add, depth_draw_never, cull_disabled, shadows_disabled;
+uniform vec3 cor : source_color = vec3(0.55, 0.75, 1.0);
+uniform float forca = 0.16;
+varying vec3 p_obj;
+void vertex() {
+	p_obj = VERTEX;
+}
+void fragment() {
+	float nv = abs(dot(normalize(NORMAL), normalize(VIEW)));
+	float fres = pow(1.0 - nv, 4.0);
+	float baixo = 1.0 - smoothstep(-0.36, 0.0, p_obj.y);
+	ALBEDO = cor * forca * (fres + baixo * 0.07);
+}
+"""
 
 
 static func _mats_cabine() -> Dictionary:
 	if _mats.has("cabine"):
 		return _mats["cabine"]
-	var tela := StandardMaterial3D.new()
-	tela.albedo_color = Color(0.012, 0.02, 0.03)
-	tela.roughness = 0.08
-	tela.metallic = 0.2
-	tela.emission_enabled = true
-	tela.emission = Color(0.05, 0.15, 0.25)
-	tela.emission_energy_multiplier = 0.25
+	var vidro := ShaderMaterial.new()
+	vidro.shader = Shader.new()
+	vidro.shader.code = VIDRO_CABINE
 	var d := {
-		"estrutura": _casco(Color(0.5, 0.52, 0.55), {"cor_metal": Color(0.8, 0.8, 0.82), "metal": 0.7, "rugos": 0.35,
-				"desgaste": 0.6, "sujeira": 0.5, "paineis": 0.0}),
-		"painel": _casco(Color(0.085, 0.09, 0.1), {"cor_metal": Color(0.45, 0.46, 0.48), "metal": 0.3, "rugos": 0.62,
-				"desgaste": 0.5, "sujeira": 0.45, "paineis": 0.0}),
-		"acento": _casco(Color(1.0, 0.4, 0.07), {"metal": 0.15, "rugos": 0.45, "desgaste": 0.6, "paineis": 0.0}),
-		"metal": _metal(Color(0.68, 0.7, 0.73)),
-		"tela": tela,
-		"borracha": _casco(Color(0.035, 0.035, 0.04), {"metal": 0.0, "rugos": 0.9, "desgaste": 0.2, "sujeira": 0.3,
+		# interior grafite (antirreflexo), estrutura do canopi em metal escuro,
+		# filetes laranja e branco de serviço da TEG
+		# (nave nova e bem cuidada: pouco desgaste e pouca fuligem; de perto,
+		# mais que isso vira manchas nas faces grandes)
+		"estrutura": _casco(Color(0.2, 0.21, 0.23), {"cor_metal": Color(0.56, 0.57, 0.6), "metal": 0.6, "rugos": 0.42,
+				"desgaste": 0.3, "sujeira": 0.2, "paineis": 0.0, "variacao": 0.03}),
+		"painel": _casco(Color(0.075, 0.08, 0.088), {"cor_metal": Color(0.4, 0.41, 0.43), "metal": 0.25, "rugos": 0.66,
+				"desgaste": 0.18, "sujeira": 0.16, "paineis": 0.0, "variacao": 0.03}),
+		"painel_claro": _casco(Color(0.16, 0.165, 0.178), {"cor_metal": Color(0.5, 0.51, 0.53), "metal": 0.35,
+				"rugos": 0.52, "desgaste": 0.3, "sujeira": 0.16, "paineis": 0.0, "variacao": 0.02}),
+		"acento": _casco(Color(1.0, 0.42, 0.08), {"metal": 0.2, "rugos": 0.42, "desgaste": 0.45, "sujeira": 0.2,
+				"paineis": 0.0, "emissao_base": 0.08}),
+		"metal": _metal(Color(0.6, 0.62, 0.65)),
+		"borracha": _casco(Color(0.03, 0.03, 0.035), {"metal": 0.0, "rugos": 0.88, "desgaste": 0.15, "sujeira": 0.25,
 				"paineis": 0.0}),
-		"cinto": _casco(Color(0.75, 0.28, 0.05), {"metal": 0.0, "rugos": 0.85, "desgaste": 0.3, "sujeira": 0.5,
-				"paineis": 0.0}),
-		"luz_verde": Modelos.brilho(Color(0.2, 1.0, 0.4), 3.0),
-		"luz_ambar": Modelos.brilho(Color(1.0, 0.65, 0.1), 3.0),
-		"luz_vermelha": Modelos.brilho(Color(1.0, 0.15, 0.1), 3.0),
-		"luz_azul": Modelos.brilho(Color(0.25, 0.7, 1.0), 3.0),
+		"branco": _casco(Color(0.86, 0.87, 0.89), {"metal": 0.1, "rugos": 0.45, "desgaste": 0.35, "sujeira": 0.2,
+				"paineis": 0.0, "emissao_base": 0.05}),
+		"luz_verde": Modelos.brilho(Color(0.2, 1.0, 0.45), 3.0),
+		"luz_ambar": Modelos.brilho(Color(1.0, 0.62, 0.12), 3.0),
+		"luz_vermelha": Modelos.brilho(Color(1.0, 0.16, 0.1), 3.0),
+		"luz_azul": Modelos.brilho(Color(0.25, 0.72, 1.0), 3.0),
+		"luz_branca": Modelos.brilho(Color(0.95, 0.97, 1.0), 1.2),
+		"vidro": vidro,
 	}
 	_mats["cabine"] = d
 	return d
 
 
+## Ponto da polilinha no parâmetro t (0..1, pelo comprimento).
+static func _ao_longo(pts: Array, t: float) -> Vector3:
+	var total := 0.0
+	for i in range(pts.size() - 1):
+		total += (pts[i + 1] as Vector3).distance_to(pts[i])
+	var alvo := clampf(t, 0.0, 1.0) * total
+	for i in range(pts.size() - 1):
+		var a: Vector3 = pts[i]
+		var b: Vector3 = pts[i + 1]
+		var l := a.distance_to(b)
+		if alvo <= l or i == pts.size() - 2:
+			return a.lerp(b, clampf(alvo / maxf(l, 1e-6), 0.0, 1.0))
+		alvo -= l
+	return pts[-1]
+
+
+static func _espelho(pts: Array) -> Array:
+	var out: Array = []
+	for p in pts:
+		out.append(Vector3(-(p as Vector3).x, (p as Vector3).y, (p as Vector3).z))
+	return out
+
+
+## Retalho de Coons entre quatro bordas (baixo, cima: u; esquerda, direita: v),
+## em facetas planas nu x nv, empurrado "folga" para fora dos olhos (o vidro
+## passa por trás da estrutura, que esconde as bordas).
+static func _retalho(st: SurfaceTool, baixo: Array, cima: Array, esq: Array, dir: Array, nu: int, nv: int,
+		folga: float) -> void:
+	var p00 := _ao_longo(baixo, 0.0)
+	var p10 := _ao_longo(baixo, 1.0)
+	var p01 := _ao_longo(cima, 0.0)
+	var p11 := _ao_longo(cima, 1.0)
+	var g: Array = []
+	for j in nv + 1:
+		var v := float(j) / nv
+		var linha: Array = []
+		for i in nu + 1:
+			var u := float(i) / nu
+			var p := (_ao_longo(baixo, u) * (1.0 - v) + _ao_longo(cima, u) * v + _ao_longo(esq, v) * (1.0 - u)
+					+ _ao_longo(dir, v) * u - (p00 * (1.0 - u) * (1.0 - v) + p10 * u * (1.0 - v) + p01 * (1.0 - u) * v
+					+ p11 * u * v))
+			linha.append(p * (1.0 + folga / maxf(p.length(), 0.01)))
+		g.append(linha)
+	for j in nv:
+		for i in nu:
+			var a: Vector3 = g[j][i]
+			var b: Vector3 = g[j][i + 1]
+			var c: Vector3 = g[j + 1][i + 1]
+			var d: Vector3 = g[j + 1][i]
+			for tri in [[a, b, c], [a, c, d]]:
+				var t0: Vector3 = tri[0]
+				var n: Vector3 = ((tri[1] as Vector3) - t0).cross((tri[2] as Vector3) - t0).normalized()
+				for p in tri:
+					st.set_normal(n)
+					st.add_vertex(p)
+
+
+## Bolha facetada do canopi: para-brisa entre as colunas, o arco e a base, e os
+## vidros laterais entre coluna, soleira e trilho (malha em cache).
+static func _vidro_canopi() -> ArrayMesh:
+	if _mats.has("vidro_canopi"):
+		return _mats["vidro_canopi"]
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	# para-brisa: de -X para +X (u) e da base até o arco (v)
+	var baixo: Array = _espelho(CAB_BASE_VIDRO)
+	var bd: Array = CAB_BASE_VIDRO.duplicate()
+	bd.reverse()
+	baixo += bd.slice(1)
+	var cima: Array = _espelho(CAB_ARCO)
+	var ad: Array = CAB_ARCO.duplicate()
+	ad.reverse()
+	cima += ad.slice(1)
+	_retalho(st, baixo, cima, _espelho(CAB_COLUNA), CAB_COLUNA, 8, 4, 0.045)
+	# vidros laterais: da coluna para trás (u), da soleira ao trilho (v)
+	for s in [-1.0, 1.0]:
+		var col: Array = CAB_COLUNA if s > 0.0 else _espelho(CAB_COLUNA)
+		var sol: Array = CAB_SOLEIRA if s > 0.0 else _espelho(CAB_SOLEIRA)
+		var tri: Array = CAB_TRILHO if s > 0.0 else _espelho(CAB_TRILHO)
+		_retalho(st, sol, tri, col, [sol[-1], tri[-1]], 3, 3, 0.04)
+	var m := st.commit()
+	_mats["vidro_canopi"] = m
+	return m
+
+
+static func _pivo_tela(pai: Node3D, nome: String) -> Node3D:
+	var t := _pivo(pai, nome.to_pascal_case(), TELAS[nome][0])
+	t.rotation_degrees = TELAS[nome][1]
+	return t
+
+
 ## Interior da cabine (origem nos olhos do piloto, frente = -Z). Metas:
-## "manche" (gira com a entrada) e "tela_esq", "tela_dir", "tela_cen"
-## (pivôs no plano das telas, +Z para o piloto: a Cabine põe barras e textos
-## como filhos). Devolve null se o .glb não tiver as peças.
-## 2 chamadas: cabine inteira + manche.
+## "manche" (gira com a entrada), "manete" (gira com a velocidade), "tela_esq",
+## "tela_dir", "tela_cen", "tela_sis", "tela_nav" (pivôs no plano do vidro,
+## +Z para o piloto; a Cabine põe o conteúdo), "tam_<tela>" (Vector2) e
+## "alerta" (pivô da fenda da luz de alerta na borda da viseira). Devolve null
+## se o .glb não tiver as peças. Chamadas: cabine + manche + manete + vidro +
+## emblema (as telas e textos ficam com a Cabine). Sem sombras projetadas.
 static func cabine_interior() -> Node3D:
 	var hd := Modelos.malhas_glb(GLB)
 	if not _tem(hd, "cabine_cockpit"):
@@ -1021,13 +1156,38 @@ static func cabine_interior() -> Node3D:
 	r.name = "CabineInterior"
 	var m := _mats_cabine()
 	_encaixar(r, hd, "cabine_cockpit", m)
-	var manche := _pivo(r, "Manche", Vector3(0, -0.62, -0.38))
+	var manche := _pivo(r, "Manche", CAB_MANCHE)
 	_encaixar(manche, hd, "cabine_manche", m)
 	r.set_meta("manche", manche)
-	for nome in TELAS:
-		var t := _pivo(r, String(nome).capitalize().replace(" ", ""), TELAS[nome][0])
-		t.rotation_degrees = TELAS[nome][1]
-		r.set_meta(nome, t)
+	if _tem(hd, "cabine_manete"):
+		var manete := _pivo(r, "Manete", CAB_MANETE)
+		_encaixar(manete, hd, "cabine_manete", m)
+		r.set_meta("manete", manete)
+	# vidro do canopi
+	var vidro := MeshInstance3D.new()
+	vidro.name = "Vidro"
+	vidro.mesh = _vidro_canopi()
+	vidro.material_override = m["vidro"]
+	r.add_child(vidro)
+	# placa do emblema da TEG, retroiluminada
+	var emb := Modelos.emblema_teg(TELAS["emblema"][2].x, 0.45)
+	emb.position = TELAS["emblema"][0]
+	emb.rotation_degrees = TELAS["emblema"][1]
+	r.add_child(emb)
+	for nome in ["tela_esq", "tela_dir", "tela_cen", "tela_sis", "tela_nav", "alerta"]:
+		r.set_meta(nome, _pivo_tela(r, nome))
+		r.set_meta("tam_" + nome, TELAS[nome][2])
+	# luz interna discreta: as telas e a iluminação do painel (sem sombras)
+	var luz := OmniLight3D.new()
+	luz.name = "LuzPainel"
+	luz.position = Vector3(0.0, -0.2, -0.46)
+	luz.light_color = Color(0.62, 0.82, 1.0)
+	luz.light_energy = 0.35
+	luz.omni_range = 0.95
+	luz.omni_attenuation = 1.4
+	luz.light_specular = 0.3
+	r.add_child(luz)
+	Modelos.desligar_sombras(r)
 	return r
 
 

@@ -1,178 +1,380 @@
 class_name Cabine
 extends Node3D
 ## =============================================================================
-##  Interior da cabine da X-1 (visão em primeira pessoa): estrutura do vidro,
-##  painel com telas brilhantes, radar, barras de escudo/turbo, velocímetro,
-##  manche que acompanha o controle. (A mira fica lá fora, no ponto de
-##  convergência dos canhões — ver NaveJogador.)
+##  Interior da cabine da X-1 (visão em primeira pessoa): canopi panorâmico de
+##  caça moderno, painel baixo e largo com cinco telas desenhadas por shader
+##  (sistemas, velocidade, radar, status da nave com o emblema da TEG e
+##  navegação), placa do emblema da TEG, luz de alerta na borda da viseira,
+##  manche lateral que acompanha o controle e manete que acompanha a
+##  velocidade. (A mira fica lá fora, no ponto de convergência dos canhões —
+##  ver NaveJogador.)
 ##  O nó fica na posição dos olhos do piloto, olhando para -Z (medidas em metros).
 ## =============================================================================
 
 const MAX_CONTATOS := 32
-const RAIO_RADAR := 0.085
+const TIPOS_CONTATO := {"inimigo": 0.0, "item": 1.0, "buraco": 2.0, "planeta": 3.0, "portal": 4.0}
+enum { SISTEMAS, VELOCIDADE, RADAR, STATUS, NAV }
 
-var _barra_escudo: MeshInstance3D
-var _barra_energia: MeshInstance3D
-var _barra_vel: MeshInstance3D
+## Telas da cabine: vidro escuro com o conteúdo desenhado em vetor (nítido em
+## qualquer distância), sem textura. p em metros a partir do centro da tela.
+const TELA_SHADER := """
+shader_type spatial;
+render_mode unshaded, cull_back, shadows_disabled;
+uniform int modo = 0;
+uniform vec2 tam = vec2(0.21, 0.15);
+uniform float val_a = 1.0;
+uniform float val_b = 1.0;
+uniform float alerta = 0.0;
+uniform vec2 entrada = vec2(0.0);
+uniform float fase = 0.0;
+uniform float liga = 1.0;
+uniform vec4 contatos[32];
+uniform int n_contatos = 0;
+#EMBLEMA
+const vec3 CIANO = vec3(0.3, 0.85, 1.0);
+const vec3 AMBAR = vec3(1.0, 0.62, 0.15);
+const vec3 VERDE = vec3(0.35, 1.0, 0.6);
+const vec3 VERMELHO = vec3(1.0, 0.2, 0.12);
+const vec3 LARANJA = vec3(1.0, 0.45, 0.1);
+
+float cobre(float d, float px) {
+	return 1.0 - smoothstep(-px, px, d);
+}
+float caixa(vec2 p, vec2 b) {
+	vec2 d = abs(p) - b;
+	return length(max(d, 0.0)) + min(max(d.x, d.y), 0.0);
+}
+// barra em segmentos (enche da esquerda para a direita)
+vec3 barra(vec2 p, vec2 c, vec2 meia, float v, vec3 cor, float px) {
+	vec2 q = p - c;
+	float dentro = cobre(caixa(q, meia), px);
+	float n = 24.0;
+	float t = (q.x + meia.x) / (2.0 * meia.x);
+	float i = floor(t * n);
+	float f = fract(t * n);
+	float vao = smoothstep(0.1, 0.22, f) * (1.0 - smoothstep(0.86, 0.98, f));
+	float cheio = step((i + 0.5) / n, v);
+	vec3 s = mix(cor * 0.07, cor * (1.1 + 0.5 * t), cheio) * vao;
+	float borda = cobre(abs(caixa(q, meia + vec2(0.0024))) - 0.00045, px);
+	return s * dentro + cor * 0.35 * borda;
+}
+// régua de marcas a cada 10% (as de 0, 50 e 100% mais altas)
+vec3 regua(vec2 p, vec2 c, float meia, vec3 cor, float px) {
+	vec2 q = p - c;
+	float t = (q.x + meia) / (2.0 * meia) * 10.0;
+	float k = floor(t + 0.5);
+	float dx = abs(t - k) / 10.0 * 2.0 * meia;
+	float h = mod(k, 5.0) < 0.5 ? 0.0032 : 0.0017;
+	float dentro = step(-0.5, k) * step(k, 10.5);
+	return cor * 0.5 * cobre(dx - 0.0005, px) * cobre(abs(q.y + h * 0.5) - h * 0.5, px) * dentro;
+}
+vec3 fundo(vec2 p, float px) {
+	vec2 h = tam * 0.5;
+	vec3 c = vec3(0.005, 0.011, 0.017) * (1.0 + 0.7 * p.y / h.y);
+	vec2 g = abs(fract(p / 0.01) - 0.5) * 0.01;
+	c += CIANO * 0.014 * cobre(min(g.x, g.y) - 0.0003, px) * (1.0 - smoothstep(0.0015, 0.004, px));
+	float vin = smoothstep(0.0, 0.025, min(h.x - abs(p.x), h.y - abs(p.y)));
+	c *= 0.5 + 0.5 * vin;
+	float d = caixa(p, h - vec2(0.004));
+	c += CIANO * 0.16 * cobre(abs(d) - 0.00035, px);
+	vec2 a = abs(p) - (h - vec2(0.004));
+	c += CIANO * 0.7 * step(-0.012, a.x) * step(-0.012, a.y) * cobre(abs(d) - 0.0007, px);
+	return c;
+}
+float x1(vec2 p) {
+	// a X-1 vista de cima (nariz para cima): fuselagem, asa delta, motores
+	float d = teg_tri(p, vec2(0.0, 0.046), vec2(-0.009, -0.03), vec2(0.009, -0.03));
+	d = min(d, teg_tri(p, vec2(0.0, 0.022), vec2(-0.05, -0.024), vec2(0.05, -0.024)));
+	d = min(d, caixa(p - vec2(0.0, -0.026), vec2(0.014, 0.012)));
+	d = min(d, caixa(vec2(abs(p.x), p.y) - vec2(0.0105, -0.041), vec2(0.0045, 0.006)));
+	d = min(d, teg_tri(vec2(abs(p.x), p.y), vec2(0.016, -0.012), vec2(0.022, -0.036), vec2(0.016, -0.036)));
+	return d;
+}
+void fragment() {
+	vec2 p = (vec2(UV.x, 1.0 - UV.y) - 0.5) * tam;
+	float px = max(fwidth(p.x), fwidth(p.y)) * 0.75;
+	vec3 c = fundo(p, px);
+	if (modo == 0) {
+		// SISTEMAS: escudo e turbo
+		vec3 ce = mix(VERMELHO, CIANO, smoothstep(0.2, 0.45, val_a));
+		ce *= val_a < 0.3 ? 0.55 + 0.45 * step(0.5, fract(TIME * 2.5)) : 1.0;
+		c += barra(p, vec2(0.0, 0.018), vec2(0.088, 0.0078), val_a, ce, px);
+		c += regua(p, vec2(0.0, 0.0062), 0.088, ce, px);
+		c += barra(p, vec2(0.0, -0.044), vec2(0.088, 0.0078), val_b, AMBAR, px);
+		c += regua(p, vec2(0.0, -0.0558), 0.088, AMBAR, px);
+	} else if (modo == 1) {
+		// VELOCIDADE: arco em segmentos aberto embaixo, faixa de turbo no fim
+		vec2 q = p - vec2(0.0, -0.004);
+		float r = length(q);
+		float t = (atan(q.x, q.y) + 2.25) / 4.5;
+		float no_arco = step(0.0, t) * step(t, 1.0);
+		float n = 30.0;
+		float f = fract(t * n);
+		float cheio = step((floor(t * n) + 0.5) / n, val_a);
+		vec3 cv = mix(VERDE, CIANO, t);
+		float anel = cobre(abs(r - 0.054) - 0.0058, px) * no_arco * smoothstep(0.1, 0.2, f) * (1.0 - smoothstep(0.8, 0.9, f));
+		c += anel * mix(cv * 0.07, cv * 1.5, cheio);
+		c += CIANO * 0.3 * cobre(abs(r - 0.0645) - 0.0004, px) * no_arco;
+		c += VERMELHO * 0.7 * cobre(abs(r - 0.0645) - 0.001, px) * step(0.8, t) * no_arco;
+		float tk = abs(fract(t * 10.0 + 0.5) - 0.5) / 10.0 * 4.5 * r;
+		c += CIANO * 0.5 * cobre(tk - 0.0005, px) * cobre(abs(r - 0.0675) - 0.0022, px) * no_arco;
+	} else if (modo == 2) {
+		// RADAR: anéis, varredura com rastro, cone à frente e contatos
+		float R = min(tam.x, tam.y) * 0.5 - 0.009;
+		float r = length(p);
+		float ang = atan(p.x, p.y);
+		float dentro = cobre(r - R, px);
+		float varr = mod(TIME * 1.7, TAU);
+		float atras = mod(varr - ang + TAU, TAU);
+		c += CIANO * 0.2 * exp(-atras * 2.4) * dentro;
+		c += CIANO * 0.9 * cobre(min(atras, TAU - atras) * r - 0.0005, px) * dentro;
+		c += CIANO * 0.04 * step(abs(ang), 0.62) * dentro;
+		for (int k = 1; k <= 3; k++) {
+			c += CIANO * (k == 3 ? 0.6 : 0.2) * cobre(abs(r - R * float(k) / 3.0) - 0.00045, px);
+		}
+		c += CIANO * 0.16 * cobre(min(abs(p.x), abs(p.y)) - 0.0003, px) * dentro;
+		float a30 = abs(fract(ang / 0.5235988 + 0.5) - 0.5) * 0.5235988 * r;
+		c += CIANO * 0.6 * cobre(a30 - 0.0005, px) * step(R - 0.0055, r) * step(r, R);
+		for (int i = 0; i < 32; i++) {
+			if (i >= n_contatos) {
+				break;
+			}
+			vec4 k = contatos[i];
+			vec2 q = p - k.xy * R;
+			vec3 cc = k.w < 0.5 ? VERMELHO : (k.w < 1.5 ? vec3(1.0, 0.85, 0.2) : (k.w < 2.5 ? vec3(0.75, 0.35, 1.0)
+					: (k.w < 3.5 ? vec3(0.3, 0.8, 1.0) : VERDE)));
+			float idade = mod(varr - atan(k.x, k.y) + TAU, TAU);
+			float luz = 0.5 + 0.5 * exp(-idade * 1.3);
+			float d = abs(q.x) + abs(q.y) - 0.0045;
+			float alt = k.z > 0.2 ? teg_seg(q, vec2(0.0, 0.0045), vec2(0.0, 0.009))
+					: (k.z < -0.2 ? teg_seg(q, vec2(0.0, -0.0045), vec2(0.0, -0.009)) : 1.0);
+			d = min(d, alt - 0.0007);
+			c += cc * luz * (2.2 * cobre(d, px) + 0.3 * exp(-length(q) / 0.0055));
+		}
+		c += LARANJA * 1.6 * cobre(teg_tri(p, vec2(0.0, 0.0075), vec2(-0.0055, -0.0055), vec2(0.0055, -0.0055)), px);
+	} else if (modo == 3) {
+		// STATUS: a X-1 de cima no campo de escudo facetado + emblema da TEG
+		vec3 ce = mix(VERMELHO, CIANO, smoothstep(0.2, 0.5, val_a));
+		vec2 q = p - vec2(-0.008, -0.005);
+		float d = x1(q);
+		c += ce * 0.22 * cobre(d, px) + ce * 1.3 * cobre(abs(d) - 0.0005, px);
+		float hx = max(abs(q.x) * 0.866 + q.y * 0.5, abs(q.y));
+		hx = max(hx, abs(q.x) * 0.866 - q.y * 0.5);
+		float pisca = val_a < 0.3 ? 0.4 + 0.6 * step(0.5, fract(TIME * 3.0)) : 1.0;
+		c += ce * (0.25 + 0.9 * val_a) * pisca * cobre(abs(hx - 0.049) - 0.0007, px);
+		c += ce * 0.05 * val_a * cobre(hx - 0.049, px);
+		vec3 ec;
+		float ea;
+		float em;
+		vec2 pe = (p - vec2(-0.064, 0.044)) / 0.0145;
+		emblema_teg(pe, px / 0.0145 * 1.3, ec, ea, em);
+		c = mix(c, ec * 0.95, ea);
+		// três indicadores à direita (motor, armas, escudo)
+		for (int j = 0; j < 3; j++) {
+			float y = 0.03 - float(j) * 0.024;
+			float val = j == 2 ? val_a : 1.0;
+			vec3 cj = j == 2 ? ce : VERDE;
+			c += barra(p, vec2(0.066, y), vec2(0.011, 0.0032), val, cj, px);
+			c += cj * 1.4 * cobre(caixa(p - vec2(0.066, y + 0.0085), vec2(0.0022)), px);
+		}
+	} else {
+		// NAV: horizonte sintético (inclina com a curva, sobe/desce com o
+		// arfagem), chão em grade de perspectiva que corre com a velocidade,
+		// escada de arfagem e o símbolo fixo da nave no centro
+		float b = -entrada.x * 0.3;
+		vec2 q = vec2(cos(b) * p.x - sin(b) * p.y, sin(b) * p.x + cos(b) * p.y);
+		float y = q.y - (0.006 - entrada.y * 0.012);
+		float chao = step(y, 0.0);
+		// ponto do chão (altura 1, distância focal 0.08) sob este pixel
+		float z = 0.08 / max(-y, 0.0006);
+		vec2 g = vec2(q.x * z / 0.08 * 1.6, z * 0.8 + fase);
+		vec2 w = fwidth(g);
+		vec2 dl = abs(fract(g - 0.5) - 0.5) / max(w, vec2(1e-4));
+		float linha = 1.0 - min(min(dl.x, dl.y), 1.0);
+		c += chao * VERDE * (0.5 * linha * exp(-z * 0.12) * smoothstep(0.0, 0.003, -y) + 0.035 * exp(-z * 0.2));
+		c += (1.0 - chao) * CIANO * 0.06 * exp(-max(y, 0.0) * 50.0);
+		c += CIANO * 0.9 * cobre(abs(y) - 0.0005, px);
+		// escada de arfagem: traços a cada 0.018 acima e abaixo do horizonte
+		for (int k = -2; k <= 2; k++) {
+			if (k == 0) {
+				continue;
+			}
+			float yk = y - float(k) * 0.018;
+			float meio = k > 0 ? 0.014 : 0.01;
+			float traco = cobre(abs(yk) - 0.0004, px) * step(0.006, abs(q.x)) * step(abs(q.x), meio);
+			c += CIANO * 0.45 * traco;
+		}
+		// símbolo da nave (fixo): asas em "gaivota" e ponto central
+		float sn = teg_seg(vec2(abs(p.x), p.y), vec2(0.007, 0.0), vec2(0.02, 0.0));
+		sn = min(sn, teg_seg(vec2(abs(p.x), p.y), vec2(0.007, 0.0), vec2(0.0035, -0.0035)));
+		sn = min(sn, caixa(p, vec2(0.0012)));
+		c += LARANJA * 1.5 * cobre(sn - 0.0006, px);
+	}
+	c *= liga;
+	if (alerta > 0.0) {
+		vec2 h = tam * 0.5;
+		float bd = min(h.x - abs(p.x), h.y - abs(p.y));
+		c += VERMELHO * alerta * (0.5 + 0.5 * sin(TIME * 12.0)) * exp(-bd * 160.0) * 0.8;
+	}
+	ALBEDO = c;
+}
+"""
+
+static var _shader_tela: Shader = null
+
+var _mat_sis: ShaderMaterial
+var _mat_vel: ShaderMaterial
+var _mat_radar: ShaderMaterial
+var _mat_status: ShaderMaterial
+var _mat_nav: ShaderMaterial
 var _txt_vel: Label3D
+var _txt_escudo: Label3D
+var _txt_turbo: Label3D
 var _txt_alerta: Label3D
 var _txt_status: Label3D
-var _radar: Node3D
-var _pontos: Array[MeshInstance3D] = []
 var _manche: Node3D
+var _manete: Node3D
 var _mat_alerta: StandardMaterial3D
-var _mats_contato: Dictionary = {}
+var _contatos := PackedVector4Array()
 var _t := 0.0
+var _fase_nav := 0.0
+var _manete_a := 0.25
+var _manche_r := Vector3.ZERO
 var _hd := false
 
 
+static func _shader() -> Shader:
+	if _shader_tela == null:
+		_shader_tela = Shader.new()
+		_shader_tela.code = TELA_SHADER.replace("#EMBLEMA", Shaders.EMBLEMA_FN)
+	return _shader_tela
+
+
 func _ready() -> void:
-	var tela := Modelos.mat(Color(0.0, 0.02, 0.04), 0.0, 0.3, Color(0.03, 0.18, 0.3), 0.5)
-	var t_esq: Node3D
-	var t_dir: Node3D
-	var t_cen: Node3D
-	# cabine esculpida (naves.glb): painel, consoles, moldura e manche em alta definição
+	# cabine esculpida (naves.glb): canopi, painel, consoles, manche, manete,
+	# vidro e emblema; sem o .glb, uma reserva simples com os mesmos pivôs
+	var cab: Node3D
 	var hd: Variant = Modelos.do_modulo("criar", "cabine_interior")
 	if hd is Node3D:
-		var cab := hd as Node3D
-		add_child(cab)
+		cab = hd as Node3D
 		_hd = true
-		t_esq = _tela_hd(cab.get_meta("tela_esq"), Vector2(0.34, 0.2), tela)
-		t_dir = _tela_hd(cab.get_meta("tela_dir"), Vector2(0.34, 0.2), tela)
-		t_cen = _tela_hd(cab.get_meta("tela_cen"), Vector2(0.26, 0.22), tela)
-		_manche = cab.get_meta("manche")
 	else:
-		_estrutura_reserva()
-		t_esq = _tela(Vector3(-0.4, -0.34, -0.7), Vector3(-30, 10, 0), Vector2(0.34, 0.2), tela)
-		t_dir = _tela(Vector3(0.4, -0.34, -0.7), Vector3(-30, -10, 0), Vector2(0.34, 0.2), tela)
-		t_cen = _tela(Vector3(0.0, -0.33, -0.74), Vector3(-30, 0, 0), Vector2(0.26, 0.22), tela)
-	_texto(t_esq, "ESCUDO", Vector3(-0.07, 0.065, 0.004), 28, Color(0.4, 0.9, 1.0))
-	_barra_escudo = _barra(t_esq, Vector3(0, 0.035, 0.004), Color(0.3, 0.9, 1.0))
-	_texto(t_esq, "TURBO", Vector3(-0.075, -0.015, 0.004), 28, Color(1.0, 0.8, 0.3))
-	_barra_energia = _barra(t_esq, Vector3(0, -0.045, 0.004), Color(1.0, 0.75, 0.2))
-	_txt_vel = _texto(t_dir, "0", Vector3(-0.01, 0.03, 0.004), 70, Color(0.5, 1.0, 0.7))
-	_texto(t_dir, "m/s", Vector3(0.11, 0.02, 0.004), 24, Color(0.4, 0.8, 0.6))
-	_barra_vel = _barra(t_dir, Vector3(0, -0.055, 0.004), Color(0.4, 1.0, 0.6))
-	_txt_status = _texto(t_dir, "", Vector3(0, 0.08, 0.004), 22, Color(0.8, 0.6, 1.0))
-	# radar no centro
-	_radar = Node3D.new()
-	_radar.position = Vector3(0, 0, 0.004)
-	t_cen.add_child(_radar)
-	var azul := Modelos.brilho(Color(0.2, 0.8, 1.0), 2.0)
-	Modelos.parte(_radar, Modelos.toro(0.04, 40), azul, Vector3.ZERO, Vector3(90, 0, 0), Vector3.ONE * RAIO_RADAR * 2.0)
-	Modelos.parte(_radar, Modelos.toro(0.06, 32), Modelos.brilho(Color(0.2, 0.8, 1.0), 1.0), Vector3.ZERO, Vector3(90, 0, 0), Vector3.ONE * RAIO_RADAR)
-	Modelos.parte(_radar, Modelos.cubo(), azul, Vector3.ZERO, Vector3.ZERO, Vector3(0.002, RAIO_RADAR * 2.0, 0.001))
-	Modelos.parte(_radar, Modelos.cubo(), azul, Vector3.ZERO, Vector3.ZERO, Vector3(RAIO_RADAR * 2.0, 0.002, 0.001))
-	Modelos.parte(_radar, Modelos.cone(3), Modelos.brilho(Color(0.3, 1.0, 0.6), 3.0), Vector3(0, 0, 0.003), Vector3.ZERO, Vector3(0.012, 0.016, 0.002))
-	for k in ["inimigo", "item", "buraco", "planeta", "portal"]:
-		_mats_contato[k] = Modelos.brilho(cor_contato(k), 4.0)
-	for i in MAX_CONTATOS:
-		var p := Modelos.parte(_radar, Modelos.esfera(6), _mats_contato["inimigo"], Vector3.ZERO, Vector3.ZERO, Vector3.ONE * 0.008)
-		p.visible = false
-		_pontos.append(p)
-	# luz de alerta e aviso projetado no vidro
+		cab = _estrutura_reserva()
+	add_child(cab)
+	_manche = cab.get_meta("manche")
+	_manete = cab.get_meta("manete", null)
+	_mat_sis = _tela(cab, "tela_esq", SISTEMAS)
+	_mat_vel = _tela(cab, "tela_dir", VELOCIDADE)
+	_mat_radar = _tela(cab, "tela_cen", RADAR)
+	_mat_status = _tela(cab, "tela_sis", STATUS)
+	_mat_nav = _tela(cab, "tela_nav", NAV)
+	_contatos.resize(MAX_CONTATOS)
+	# textos (fonte de campo de distância: nítida a qualquer distância)
+	var t_esq: Node3D = cab.get_meta("tela_esq")
+	var t_dir: Node3D = cab.get_meta("tela_dir")
+	var t_nav: Node3D = cab.get_meta("tela_nav")
+	var ciano := Color(0.45, 0.9, 1.0)
+	_texto(t_esq, "ESCUDO", Vector3(-0.088, 0.041, 0.003), 34, ciano, HORIZONTAL_ALIGNMENT_LEFT)
+	_txt_escudo = _texto(t_esq, "100%", Vector3(0.088, 0.041, 0.003), 34, ciano, HORIZONTAL_ALIGNMENT_RIGHT)
+	_texto(t_esq, "TURBO", Vector3(-0.088, -0.021, 0.003), 34, Color(1.0, 0.75, 0.3), HORIZONTAL_ALIGNMENT_LEFT)
+	_txt_turbo = _texto(t_esq, "100%", Vector3(0.088, -0.021, 0.003), 34, Color(1.0, 0.75, 0.3), HORIZONTAL_ALIGNMENT_RIGHT)
+	_txt_vel = _texto(t_dir, "0", Vector3(0.0, 0.008, 0.003), 84, Color(0.6, 1.0, 0.8))
+	_texto(t_dir, "m/s", Vector3(0.0, -0.024, 0.003), 26, Color(0.45, 0.85, 0.7))
+	_txt_status = _texto(t_dir, "", Vector3(0.0, -0.06, 0.003), 24, Color(0.8, 0.65, 1.0))
+	_texto(t_nav, "NAV", Vector3(-0.072, 0.047, 0.003), 26, ciano, HORIZONTAL_ALIGNMENT_LEFT)
+	# luz de alerta: a fenda na borda da viseira acende e pisca
 	_mat_alerta = StandardMaterial3D.new()
 	_mat_alerta.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	_mat_alerta.albedo_color = Color(0.1, 0.02, 0.02)
-	if _hd:
-		# na cabine esculpida o alerta acende a moldura em volta do radar
-		var borda := MeshInstance3D.new()
-		var qb := QuadMesh.new()
-		qb.size = Vector2(0.295, 0.255)
-		borda.mesh = qb
-		borda.material_override = _mat_alerta
-		borda.position = Vector3(0, 0, 0.0008)
-		t_cen.add_child(borda)
-	else:
-		Modelos.parte(self, Modelos.cubo(), _mat_alerta, Vector3(0, -0.245, -0.66), Vector3(-18, 0, 0), Vector3(0.5, 0.012, 0.03))
+	_mat_alerta.albedo_color = Color(0.12, 0.015, 0.01)
+	var p_alerta: Node3D = cab.get_meta("alerta")
+	var qa := QuadMesh.new()
+	qa.size = cab.get_meta("tam_alerta", Vector2(0.25, 0.008))
+	var la := MeshInstance3D.new()
+	la.mesh = qa
+	la.material_override = _mat_alerta
+	p_alerta.add_child(la)
+	# aviso projetado no vidro, abaixo do centro da vista
 	_txt_alerta = Label3D.new()
-	_txt_alerta.font_size = 48
+	_txt_alerta.font = UI.fonte_titulo()
+	_txt_alerta.font_size = 44
 	_txt_alerta.pixel_size = 0.0007
-	_txt_alerta.modulate = Color(2.0, 0.6, 1.8)
+	_txt_alerta.modulate = Color(2.0, 0.42, 0.3)
 	_txt_alerta.outline_size = 0
 	_txt_alerta.shaded = false
-	_txt_alerta.position = Vector3(0, 0.1, -0.95)
+	_txt_alerta.position = Vector3(0, -0.12, -0.9)
 	add_child(_txt_alerta)
 	Modelos.desligar_sombras(self)
 
 
-## Reserva sem o .glb: moldura, painel, consoles e manche montados com peças simples.
-func _estrutura_reserva() -> void:
-	var metal := Modelos.mat(Color(0.16, 0.17, 0.2), 0.75, 0.45)
-	var metal_claro := Modelos.mat(Color(0.55, 0.58, 0.62), 0.8, 0.35)
-	var painel := Modelos.mat(Color(0.05, 0.055, 0.07), 0.3, 0.7)
-	var laranja := Modelos.mat(Color(1.0, 0.42, 0.08), 0.3, 0.4, Color(1.0, 0.3, 0.05), 0.4)
-	for lado in [-1.0, 1.0]:
-		_viga(Vector3(0.62 * lado, -0.28, -0.78), Vector3(0.34 * lado, 0.42, -0.98), 0.045, metal_claro)
-		_viga(Vector3(0.34 * lado, 0.42, -0.98), Vector3(0.36 * lado, 0.55, 0.2), 0.04, metal_claro)
-		_viga(Vector3(0.62 * lado, -0.28, -0.78), Vector3(0.82 * lado, -0.12, 0.25), 0.05, metal)
-		_viga(Vector3(0.82 * lado, -0.12, 0.25), Vector3(0.36 * lado, 0.55, 0.2), 0.04, metal)
-	_viga(Vector3(-0.34, 0.42, -0.98), Vector3(0.34, 0.42, -0.98), 0.035, metal_claro)
-	_viga(Vector3(0.0, 0.5, -0.6), Vector3(0.0, 0.6, 0.25), 0.03, metal)
-	Modelos.parte(self, Modelos.cubo(), painel, Vector3(0, -0.47, -0.78), Vector3(-18, 0, 0), Vector3(1.45, 0.32, 0.5))
-	Modelos.parte(self, Modelos.cubo(), laranja, Vector3(0, -0.31, -0.62), Vector3(-18, 0, 0), Vector3(1.42, 0.012, 0.02))
-	for lado in [-1.0, 1.0]:
-		Modelos.parte(self, Modelos.cubo(), painel, Vector3(0.78 * lado, -0.45, -0.25), Vector3(0, 0, 12 * lado), Vector3(0.3, 0.22, 0.9))
-		for i in 4:
-			var cor := Color(0.2, 1.0, 0.5) if (i + int(lado > 0.0)) % 2 == 0 else Color(1.0, 0.6, 0.1)
-			Modelos.parte(self, Modelos.cubo(), Modelos.brilho(cor, 2.5), Vector3(0.74 * lado, -0.33, -0.55 + i * 0.12), Vector3.ZERO, Vector3(0.035, 0.012, 0.035))
-	_manche = Node3D.new()
-	_manche.position = Vector3(0, -0.62, -0.38)
-	add_child(_manche)
-	Modelos.parte(_manche, Modelos.cilindro(0.6, 10), metal, Vector3(0, 0.09, 0), Vector3.ZERO, Vector3(0.05, 0.18, 0.05))
-	Modelos.parte(_manche, Modelos.cubo(), metal_claro, Vector3(0, 0.2, 0), Vector3.ZERO, Vector3(0.14, 0.05, 0.05))
-	Modelos.parte(_manche, Modelos.esfera(8), Modelos.brilho(Color(1.0, 0.2, 0.1), 3.0), Vector3(0.05, 0.235, 0), Vector3.ZERO, Vector3.ONE * 0.02)
-
-
-## Tela da cabine esculpida: o pivô já está no plano da tela (+Z para o piloto);
-## aqui só entra o vidro escuro de fundo, logo à frente da moldura.
-func _tela_hd(pivo: Node3D, tam: Vector2, m: Material) -> Node3D:
-	var vidro := MeshInstance3D.new()
+## Tela: quadro com o shader no pivô (que já está no plano do vidro, +Z para o piloto).
+func _tela(cab: Node3D, nome: String, modo: int) -> ShaderMaterial:
+	var pivo: Node3D = cab.get_meta(nome)
+	var tam: Vector2 = cab.get_meta("tam_" + nome, Vector2(0.2, 0.15))
+	var m := ShaderMaterial.new()
+	m.shader = _shader()
+	m.set_shader_parameter("modo", modo)
+	m.set_shader_parameter("tam", tam)
 	var q := QuadMesh.new()
 	q.size = tam
-	vidro.mesh = q
-	vidro.material_override = m
-	vidro.position = Vector3(0, 0, 0.0015)
-	pivo.add_child(vidro)
-	return pivo
+	var mi := MeshInstance3D.new()
+	mi.name = "Vidro"
+	mi.mesh = q
+	mi.material_override = m
+	mi.position = Vector3(0, 0, 0.0015)
+	pivo.add_child(mi)
+	return m
 
 
-func _viga(a: Vector3, b: Vector3, espessura: float, m: Material) -> void:
+## Reserva sem o .glb: painel, moldura e manche simples, com os mesmos pivôs
+## da cabine esculpida (ModelosNaves.TELAS).
+func _estrutura_reserva() -> Node3D:
+	var r := Node3D.new()
+	r.name = "CabineReserva"
+	var metal := Modelos.mat(Color(0.2, 0.21, 0.23), 0.6, 0.45)
+	var painel := Modelos.mat(Color(0.07, 0.075, 0.085), 0.25, 0.65)
+	var laranja := Modelos.mat(Color(1.0, 0.42, 0.08), 0.2, 0.42, Color(1.0, 0.35, 0.05), 0.2)
+	for lado in [-1.0, 1.0]:
+		var col: Array = ModelosNaves.CAB_COLUNA
+		for i in range(col.size() - 1):
+			var a: Vector3 = col[i]
+			var b: Vector3 = col[i + 1]
+			_viga(r, Vector3(a.x * lado, a.y, a.z), Vector3(b.x * lado, b.y, b.z), 0.06, metal)
+	_viga(r, Vector3(-0.655, 0.36, -0.495), Vector3(0.655, 0.36, -0.495), 0.05, metal)
+	Modelos.parte(r, Modelos.cubo(), painel, Vector3(0, -0.45, -0.74), Vector3(-28, 0, 0), Vector3(1.5, 0.4, 0.3))
+	Modelos.parte(r, Modelos.cubo(), laranja, Vector3(0, -0.26, -0.735), Vector3.ZERO, Vector3(1.4, 0.008, 0.01))
+	for nome in ["tela_esq", "tela_dir", "tela_cen", "tela_sis", "tela_nav", "alerta"]:
+		var t := Modelos.pivo(r, ModelosNaves.TELAS[nome][0])
+		t.rotation_degrees = ModelosNaves.TELAS[nome][1]
+		r.set_meta(nome, t)
+		r.set_meta("tam_" + nome, ModelosNaves.TELAS[nome][2])
+	var manche := Modelos.pivo(r, ModelosNaves.CAB_MANCHE)
+	Modelos.parte(manche, Modelos.cubo(), painel, Vector3(0, 0.08, 0), Vector3(-12, 0, 0), Vector3(0.035, 0.16, 0.045))
+	r.set_meta("manche", manche)
+	return r
+
+
+func _viga(pai: Node3D, a: Vector3, b: Vector3, espessura: float, m: Material) -> void:
 	var d := b - a
-	Modelos.parte_dir(self, Modelos.cubo(), m, (a + b) * 0.5, d, Vector3(espessura, d.length(), espessura * 1.6))
+	Modelos.parte_dir(pai, Modelos.cubo(), m, (a + b) * 0.5, d, Vector3(espessura, d.length(), espessura * 1.3))
 
 
-func _tela(pos: Vector3, rot: Vector3, tam: Vector2, m: Material) -> Node3D:
-	var pivo := Modelos.pivo(self, pos)
-	pivo.rotation_degrees = rot
-	Modelos.parte(pivo, Modelos.cubo(), m, Vector3(0, 0, -0.004), Vector3.ZERO, Vector3(tam.x, tam.y, 0.008))
-	return pivo
-
-
-func _barra(pai: Node3D, pos: Vector3, cor: Color) -> MeshInstance3D:
-	Modelos.parte(pai, Modelos.cubo(), Modelos.mat(Color(0.02, 0.03, 0.04), 0.0, 0.5), pos, Vector3.ZERO, Vector3(0.27, 0.022, 0.002))
-	var b := Modelos.parte(pai, Modelos.cubo(), Modelos.brilho(cor, 1.6), pos + Vector3(0, 0, 0.002), Vector3.ZERO, Vector3(0.26, 0.012, 0.002))
-	b.set_meta("x0", pos.x - 0.13)
-	return b
-
-
-func _texto(pai: Node3D, txt: String, pos: Vector3, tamanho: int, cor: Color) -> Label3D:
+func _texto(pai: Node3D, txt: String, pos: Vector3, tamanho: int, cor: Color,
+		alinhar: HorizontalAlignment = HORIZONTAL_ALIGNMENT_CENTER) -> Label3D:
 	var l := Label3D.new()
 	l.text = txt
+	l.font = UI.fonte_titulo()
 	l.font_size = tamanho
-	l.pixel_size = 0.0005
-	l.modulate = Color(cor.r * 1.8, cor.g * 1.8, cor.b * 1.8)
+	l.pixel_size = 0.0003
+	l.modulate = Color(cor.r * 1.7, cor.g * 1.7, cor.b * 1.7)
 	l.outline_size = 0
 	l.shaded = false
+	l.double_sided = false
+	l.horizontal_alignment = alinhar
+	l.line_spacing = -2.0
 	l.position = pos
+	l.offset = Vector2.ZERO
 	pai.add_child(l)
 	return l
-
-
-func _definir_barra(b: MeshInstance3D, v: float) -> void:
-	v = clampf(v, 0.001, 1.0)
-	b.scale.x = 0.26 * v
-	b.position.x = float(b.get_meta("x0")) + 0.13 * v
 
 
 static func cor_contato(tipo: String) -> Color:
@@ -192,11 +394,26 @@ static func cor_contato(tipo: String) -> Color:
 ## alcance: distância (m) representada pela borda do radar.
 func atualizar(delta: float, vel: float, vel_max: float, escudo: float, energia: float, contatos: Array, alcance: float, entrada: Vector2, alerta: float, texto_alerta: String = "", status: String = "") -> void:
 	_t += delta
-	_definir_barra(_barra_escudo, escudo)
-	_definir_barra(_barra_energia, energia)
-	_definir_barra(_barra_vel, vel / maxf(vel_max, 1.0))
+	escudo = clampf(escudo, 0.0, 1.0)
+	energia = clampf(energia, 0.0, 1.0)
+	var fv := clampf(vel / maxf(vel_max, 1.0), 0.0, 1.0)
+	# as telas "ligam" no primeiro meio segundo
+	var liga := clampf(_t * 2.5, 0.0, 1.0) * (0.85 + 0.15 * float(int(_t * 30.0) % 2)) if _t < 0.4 else 1.0
+	_mat_sis.set_shader_parameter("val_a", escudo)
+	_mat_sis.set_shader_parameter("val_b", energia)
+	_mat_vel.set_shader_parameter("val_a", fv)
+	_mat_status.set_shader_parameter("val_a", escudo)
+	_fase_nav = fmod(_fase_nav + vel * delta * 0.02, 1000.0)
+	_mat_nav.set_shader_parameter("fase", _fase_nav)
+	_mat_nav.set_shader_parameter("entrada", entrada)
+	for m in [_mat_sis, _mat_vel, _mat_radar, _mat_status, _mat_nav]:
+		(m as ShaderMaterial).set_shader_parameter("liga", liga)
+		(m as ShaderMaterial).set_shader_parameter("alerta", alerta)
+	_txt_escudo.text = "%d%%" % roundi(escudo * 100.0)
+	_txt_turbo.text = "%d%%" % roundi(energia * 100.0)
 	_txt_vel.text = str(int(vel))
 	_txt_status.text = status
+	# radar: frente da nave (-Z) = topo; a altura vira marca acima/abaixo
 	var n := 0
 	for c in contatos:
 		if n >= MAX_CONTATOS:
@@ -205,18 +422,21 @@ func atualizar(delta: float, vel: float, vel_max: float, escudo: float, energia:
 		var plano := Vector2(p.x, p.z)
 		if plano.length() > alcance:
 			plano = plano.normalized() * alcance
-		var r := plano / alcance * RAIO_RADAR
-		var ponto := _pontos[n]
-		ponto.visible = true
-		# frente da nave (-Z) = topo do radar
-		ponto.position = Vector3(r.x, -r.y, 0.004 + clampf(p.y / alcance, -1.0, 1.0) * 0.004)
-		ponto.material_override = _mats_contato.get(str(c[1]), _mats_contato["inimigo"])
+		var r := plano / maxf(alcance, 1.0)
+		_contatos[n] = Vector4(r.x, -r.y, clampf(p.y / maxf(alcance, 1.0) * 4.0, -1.0, 1.0),
+				float(TIPOS_CONTATO.get(str(c[1]), 0.0)))
 		n += 1
-	for i in range(n, MAX_CONTATOS):
-		_pontos[i].visible = false
-	_manche.rotation = Vector3(entrada.y * 0.35, 0, -entrada.x * 0.35)
+	_mat_radar.set_shader_parameter("contatos", _contatos)
+	_mat_radar.set_shader_parameter("n_contatos", n)
+	# manche lateral (curso curto) e manete (acompanha a velocidade)
+	var k := 1.0 - exp(-14.0 * delta)
+	_manche_r = _manche_r.lerp(Vector3(entrada.y * 0.22, 0.0, -entrada.x * 0.22), k)
+	_manche.rotation = _manche_r
+	if _manete:
+		_manete_a = lerpf(_manete_a, lerpf(0.3, -0.38, fv), 1.0 - exp(-5.0 * delta))
+		_manete.rotation.x = _manete_a
 	var pisca := 0.5 + 0.5 * sin(_t * 12.0)
-	var e := 0.1 + alerta * 6.0 * pisca
-	_mat_alerta.albedo_color = Color(1.0 * e, 0.2 * e, 0.15 * e)
+	var e := 0.12 + alerta * 7.0 * pisca
+	_mat_alerta.albedo_color = Color(1.0 * e, 0.16 * e, 0.1 * e)
 	_txt_alerta.text = texto_alerta
 	_txt_alerta.visible = texto_alerta != "" and pisca > 0.25

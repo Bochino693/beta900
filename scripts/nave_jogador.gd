@@ -224,7 +224,8 @@ func _physics_process(delta: float) -> void:
 	# invulnerabilidade pisca a nave
 	if _invulneravel > 0.0:
 		_invulneravel -= delta
-		modelo.visible = int(_invulneravel * 20.0) % 2 == 0 or _invulneravel <= 0.0
+		# na câmera de cabine o casco externo fica sempre oculto (só pisca de fora)
+		modelo.visible = (int(_invulneravel * 20.0) % 2 == 0 or _invulneravel <= 0.0) and fase.modo_camera != 0
 	var intens := float(_mat_escudo.get_shader_parameter("intensidade"))
 	_mat_escudo.set_shader_parameter("intensidade", maxf(0.0, intens - delta * 3.0) if not girando() else 0.8)
 	if Game.args.has("ver_escudo"):  # testes: escudo sempre aceso

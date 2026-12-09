@@ -155,38 +155,28 @@ static func _malha(tipo: String) -> Mesh:
 	var m: Mesh
 	match tipo:
 		"laser":
-			var c := CapsuleMesh.new()
-			c.radius = 0.11
-			c.height = 3.2
-			c.radial_segments = 8
-			c.rings = 2
-			m = c
+			m = _capsula(0.17, 4.6, 10)
 		"plasma":
-			var c := CapsuleMesh.new()
-			c.radius = 0.2
-			c.height = 3.6
-			c.radial_segments = 10
-			c.rings = 2
-			m = c
+			m = _capsula(0.28, 4.8, 12)
 		"bomba":
 			var s := SphereMesh.new()
 			s.radius = 0.6
 			s.height = 1.2
 			m = s
 		"feixe":
-			m = _capsula(0.075, 6.5, 8)
+			m = _capsula(0.12, 8.0, 10)
 		"canhao":
-			m = _capsula(0.34, 3.0, 12)
+			m = _capsula(0.46, 3.6, 14)
 		"armada":
-			m = _capsula(0.13, 2.6, 8)
+			m = _capsula(0.18, 3.4, 10)
 		"prisma":
-			m = _capsula(0.1, 5.0, 8)
+			m = _capsula(0.15, 6.0, 10)
 		_:
 			var s := SphereMesh.new()
-			s.radius = 0.55
-			s.height = 1.1
-			s.radial_segments = 12
-			s.rings = 6
+			s.radius = 0.68
+			s.height = 1.36
+			s.radial_segments = 18
+			s.rings = 9
 			m = s
 	_malhas[tipo] = m
 	return m
@@ -201,42 +191,30 @@ static func _capsula(raio: float, altura: float, seg: int) -> CapsuleMesh:
 	return c
 
 
+## Cor e energia de cada tipo de tiro (o clarão do canhão usa a mesma cor).
+static func cor_tiro(tipo: String) -> Color:
+	match tipo:
+		"plasma": return Color(0.4, 0.7, 1.0)
+		"bomba": return Color(1.0, 0.35, 0.2)
+		"bola": return Color(1.0, 0.45, 0.12)
+		"bola_roxa": return Color(0.9, 0.3, 1.0)
+		"bola_verde": return Color(0.6, 1.0, 0.15)
+		"bola_azul": return Color(0.35, 0.85, 1.0)
+		"feixe": return Color(0.75, 0.95, 1.0)
+		"canhao": return Color(0.3, 1.0, 0.85)
+		"armada": return Color(1.0, 0.85, 0.45)
+		"prisma": return Color(1.0, 0.55, 0.95)
+	return Color(0.3, 1.0, 0.55)
+
+
 static func _material(tipo: String) -> Material:
 	if _materiais.has(tipo):
 		return _materiais[tipo]
-	var cor := Color(0.3, 1.0, 0.55)
-	var energia := 5.0
+	var energia := 3.2
 	match tipo:
-		"plasma":
-			cor = Color(0.4, 0.7, 1.0)
-			energia = 6.0
-		"bomba":
-			cor = Color(1.0, 0.35, 0.2)
-			energia = 6.0
-		"bola":
-			cor = Color(1.0, 0.45, 0.12)
-			energia = 5.0
-		"bola_roxa":
-			cor = Color(0.9, 0.3, 1.0)
-			energia = 5.0
-		"bola_verde":
-			cor = Color(0.6, 1.0, 0.15)
-			energia = 4.5
-		"bola_azul":
-			cor = Color(0.35, 0.85, 1.0)
-			energia = 5.5
-		"feixe":
-			cor = Color(0.75, 0.95, 1.0)
-			energia = 7.0
-		"canhao":
-			cor = Color(0.3, 1.0, 0.85)
-			energia = 6.0
-		"armada":
-			cor = Color(1.0, 0.85, 0.45)
-			energia = 6.0
-		"prisma":
-			cor = Color(1.0, 0.55, 0.95)
-			energia = 6.5
-	var m := Modelos.brilho(cor, energia)
+		"plasma", "bomba", "bola_azul", "canhao", "armada": energia = 3.6
+		"feixe", "prisma": energia = 4.0
+		"bola_verde": energia = 2.9
+	var m := Shaders.material("tiro", {"cor": cor_tiro(tipo), "energia": energia})
 	_materiais[tipo] = m
 	return m

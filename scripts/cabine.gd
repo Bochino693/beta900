@@ -3,7 +3,8 @@ extends Node3D
 ## =============================================================================
 ##  Interior da cabine da X-1 (visão em primeira pessoa): estrutura do vidro,
 ##  painel com telas brilhantes, radar, barras de escudo/turbo, velocímetro,
-##  manche que acompanha o controle e mira holográfica.
+##  manche que acompanha o controle. (A mira fica lá fora, no ponto de
+##  convergência dos canhões — ver NaveJogador.)
 ##  O nó fica na posição dos olhos do piloto, olhando para -Z (medidas em metros).
 ## =============================================================================
 
@@ -92,14 +93,6 @@ func _ready() -> void:
 	_txt_alerta.shaded = false
 	_txt_alerta.position = Vector3(0, 0.1, -0.95)
 	add_child(_txt_alerta)
-	# mira holográfica projetada no vidro
-	var mira := MeshInstance3D.new()
-	var q := QuadMesh.new()
-	q.size = Vector2(0.07, 0.07)
-	mira.mesh = q
-	mira.material_override = Shaders.material("mira", {"cor": Color(0.35, 1.0, 0.6, 0.85)})
-	mira.position = Vector3(0, 0.0, -0.9)
-	add_child(mira)
 	Modelos.desligar_sombras(self)
 
 

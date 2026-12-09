@@ -49,6 +49,10 @@ static func obter(nome: String) -> Shader:
 			codigo = RAIO_LUZ
 		"mira":
 			codigo = MIRA
+		"tiro":
+			codigo = TIRO
+		"clarao":
+			codigo = CLARAO
 		"portal":
 			codigo = PORTAL
 		"escudo":
@@ -85,10 +89,12 @@ static func obter(nome: String) -> Shader:
 			codigo = METAL_FUNDIDO
 		"casco": codigo = CASCO
 		"quitina": codigo = QUITINA
+		"emblema_teg": codigo = EMBLEMA_TEG
+		"emblema_teg_ui": codigo = EMBLEMA_TEG_UI
 		_:
 			push_error("Shader desconhecido: " + nome)
 	var s := Shader.new()
-	s.code = codigo.replace("#RUIDO", RUIDO)
+	s.code = codigo.replace("#RUIDO", RUIDO).replace("#EMBLEMA", EMBLEMA_FN)
 	_cache[nome] = s
 	return s
 
@@ -105,6 +111,161 @@ static func material(nome: String, params: Dictionary = {}) -> ShaderMaterial:
 # -----------------------------------------------------------------------------
 #  Funções de ruído compartilhadas (inseridas onde aparece #RUIDO)
 # -----------------------------------------------------------------------------
+# -----------------------------------------------------------------------------
+#  Emblema da TEG — Tropa de Exploração Galáctica (desenho vetorial, nítido em
+#  qualquer tamanho). Distintivo redondo: anel laranja com marcas de bússola,
+#  campo azul-marinho, a seta-delta branca (a nave que vai na frente) cortando
+#  a órbita, a estrela Ártemis em ouro e as letras TEG.
+#  emblema_teg(p, px, cor, alfa, metal): p em [-1, 1] com y para cima;
+#  px = largura de um pixel em p (fwidth), para bordas sempre lisas.
+# -----------------------------------------------------------------------------
+const EMBLEMA_FN := """
+float teg_seg(vec2 p, vec2 a, vec2 b) {
+	vec2 pa = p - a;
+	vec2 ba = b - a;
+	float h = clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0);
+	return length(pa - ba * h);
+}
+float teg_tri(vec2 p, vec2 p0, vec2 p1, vec2 p2) {
+	vec2 e0 = p1 - p0, e1 = p2 - p1, e2 = p0 - p2;
+	vec2 v0 = p - p0, v1 = p - p1, v2 = p - p2;
+	vec2 pq0 = v0 - e0 * clamp(dot(v0, e0) / dot(e0, e0), 0.0, 1.0);
+	vec2 pq1 = v1 - e1 * clamp(dot(v1, e1) / dot(e1, e1), 0.0, 1.0);
+	vec2 pq2 = v2 - e2 * clamp(dot(v2, e2) / dot(e2, e2), 0.0, 1.0);
+	float s = sign(e0.x * e2.y - e0.y * e2.x);
+	vec2 d = min(min(vec2(dot(pq0, pq0), s * (v0.x * e0.y - v0.y * e0.x)),
+			vec2(dot(pq1, pq1), s * (v1.x * e1.y - v1.y * e1.x))),
+			vec2(dot(pq2, pq2), s * (v2.x * e2.y - v2.y * e2.x)));
+	return -sqrt(d.x) * sign(d.y);
+}
+float teg_cob(float d, float px) {
+	return 1.0 - smoothstep(-px * 0.5, px * 0.5, d);
+}
+float teg_letras(vec2 p) {
+	// T E G em traço reto (fonte militar), centradas em (0, 0), altura 0.14
+	float w = 0.024;
+	vec2 q = p - vec2(-0.155, 0.0);
+	float d = min(teg_seg(q, vec2(-0.052, 0.07), vec2(0.052, 0.07)), teg_seg(q, vec2(0.0, 0.07), vec2(0.0, -0.07)));
+	q = p;
+	d = min(d, teg_seg(q, vec2(-0.045, 0.07), vec2(-0.045, -0.07)));
+	d = min(d, teg_seg(q, vec2(-0.045, 0.07), vec2(0.05, 0.07)));
+	d = min(d, teg_seg(q, vec2(-0.045, 0.0), vec2(0.03, 0.0)));
+	d = min(d, teg_seg(q, vec2(-0.045, -0.07), vec2(0.05, -0.07)));
+	q = p - vec2(0.155, 0.0);
+	d = min(d, teg_seg(q, vec2(0.05, 0.07), vec2(-0.03, 0.07)));
+	d = min(d, teg_seg(q, vec2(-0.03, 0.07), vec2(-0.05, 0.05)));
+	d = min(d, teg_seg(q, vec2(-0.05, 0.05), vec2(-0.05, -0.05)));
+	d = min(d, teg_seg(q, vec2(-0.05, -0.05), vec2(-0.03, -0.07)));
+	d = min(d, teg_seg(q, vec2(-0.03, -0.07), vec2(0.05, -0.07)));
+	d = min(d, teg_seg(q, vec2(0.05, -0.07), vec2(0.05, -0.005)));
+	d = min(d, teg_seg(q, vec2(0.05, -0.005), vec2(0.005, -0.005)));
+	return d - w * 0.5;
+}
+void emblema_teg(vec2 p, float px, out vec3 cor, out float alfa, out float metal) {
+	vec3 marinho = vec3(0.035, 0.07, 0.15);
+	vec3 laranja = vec3(1.0, 0.42, 0.06);
+	vec3 branco = vec3(0.93, 0.95, 0.98);
+	vec3 ouro = vec3(1.0, 0.78, 0.32);
+	vec3 orbita_c = vec3(0.42, 0.78, 1.0);
+	float r = length(p);
+	float a = atan(p.y, p.x);
+	// campo e anel externo
+	float disco = teg_cob(r - 0.97, px);
+	cor = marinho;
+	metal = 0.0;
+	float anel = teg_cob(abs(r - 0.915) - 0.055, px);
+	// marcas de bússola recortadas no anel (16, as dos eixos mais largas)
+	float setor = abs(fract(a / 6.2831853 * 16.0 + 0.5) - 0.5) / 16.0 * 6.2831853 * r;
+	float eixo = abs(fract(a / 6.2831853 * 4.0 + 0.5) - 0.5) / 4.0 * 6.2831853 * r;
+	float corte = teg_cob(setor - 0.008, px) * teg_cob(abs(r - 0.915) - 0.03, px);
+	corte = max(corte, teg_cob(eixo - 0.022, px) * teg_cob(abs(r - 0.915) - 0.04, px));
+	anel *= 1.0 - corte;
+	cor = mix(cor, laranja, anel);
+	metal = anel * 0.85;
+	float filete = teg_cob(abs(r - 0.82) - 0.008, px);
+	cor = mix(cor, branco, filete * 0.9);
+	// órbita inclinada (passa por trás da seta)
+	float ca = cos(-0.36), sa = sin(-0.36);
+	vec2 po = vec2(ca * p.x - sa * p.y, sa * p.x + ca * p.y) - vec2(0.0, 0.02);
+	vec2 eo = po / vec2(0.64, 0.2);
+	float d_orb = (length(eo) - 1.0) * min(0.64, 0.2) * 1.15;
+	float orbita = teg_cob(abs(d_orb) - 0.013, px) * teg_cob(r - 0.79, px);
+	// estrela Ártemis: quatro pontas + brilho
+	vec2 ps = p - vec2(-0.43, 0.33);
+	float est = min(teg_tri(ps, vec2(0.0, 0.17), vec2(-0.035, 0.0), vec2(0.035, 0.0)), teg_tri(ps, vec2(0.0, -0.17), vec2(0.035, 0.0), vec2(-0.035, 0.0)));
+	est = min(est, min(teg_tri(ps, vec2(0.17, 0.0), vec2(0.0, 0.035), vec2(0.0, -0.035)), teg_tri(ps, vec2(-0.17, 0.0), vec2(0.0, -0.035), vec2(0.0, 0.035))));
+	float estrela = teg_cob(est, px);
+	// pequenas estrelas do sistema
+	float pontos = teg_cob(length(p - vec2(0.46, 0.42)) - 0.02, px) + teg_cob(length(p - vec2(0.3, 0.58)) - 0.014, px) + teg_cob(length(p - vec2(-0.2, 0.62)) - 0.012, px);
+	// seta-delta: triângulo com entalhe atrás
+	vec2 pt = vec2(0.0, 0.66), pe = vec2(-0.37, -0.36), pd = vec2(0.37, -0.36);
+	float delta_d = max(teg_tri(p, pt, pe, pd), -teg_tri(p, vec2(0.0, -0.1), vec2(-0.42, -0.42), vec2(0.42, -0.42)));
+	float contorno = teg_cob(delta_d - 0.03, px);
+	float delta_c = teg_cob(delta_d, px);
+	float risca = teg_cob(teg_seg(p, vec2(0.0, 0.5), vec2(0.0, -0.06)) - 0.03, px) * delta_c;
+	float risca2 = teg_cob(teg_seg(p, vec2(0.0, 0.5), vec2(0.0, -0.06)) - 0.012, px) * delta_c;
+	// composição (de trás para frente)
+	cor = mix(cor, orbita_c * 1.1, orbita * (1.0 - contorno));
+	cor = mix(cor, ouro, estrela);
+	metal = mix(metal, 0.9, estrela);
+	cor = mix(cor, branco, clamp(pontos, 0.0, 1.0) * 0.85);
+	cor = mix(cor, marinho * 0.6, contorno * (1.0 - delta_c));
+	cor = mix(cor, branco, delta_c);
+	metal = mix(metal, 0.1, delta_c);
+	cor = mix(cor, laranja, risca);
+	metal = mix(metal, 0.85, risca);
+	cor = mix(cor, branco, risca2 * 0.8);
+	// letras TEG
+	float letras = teg_cob(teg_letras(p - vec2(0.0, -0.6)), px);
+	cor = mix(cor, branco, letras);
+	metal = mix(metal, 0.0, letras);
+	alfa = disco;
+}
+"""
+
+const EMBLEMA_TEG := """
+shader_type spatial;
+render_mode blend_mix, depth_draw_opaque, cull_back;
+// Placa/decalque com o emblema da TEG. emissao > 0: placa retroiluminada.
+uniform float emissao = 0.0;
+uniform float verniz = 0.35;
+#EMBLEMA
+void fragment() {
+	vec2 p = vec2(UV.x * 2.0 - 1.0, 1.0 - UV.y * 2.0);
+	float px = max(fwidth(p.x), fwidth(p.y)) * 1.3;
+	vec3 c;
+	float a;
+	float m;
+	emblema_teg(p, px, c, a, m);
+	if (a < 0.01) {
+		discard;
+	}
+	ALBEDO = c;
+	METALLIC = m;
+	ROUGHNESS = mix(0.5, 0.22, max(m, verniz));
+	EMISSION = c * emissao;
+	ALPHA = a;
+}
+"""
+
+const EMBLEMA_TEG_UI := """
+shader_type canvas_item;
+uniform float brilho = 1.0;
+#EMBLEMA
+void fragment() {
+	vec2 p = vec2(UV.x * 2.0 - 1.0, 1.0 - UV.y * 2.0);
+	float px = max(fwidth(p.x), fwidth(p.y)) * 1.3;
+	vec3 c;
+	float a;
+	float m;
+	emblema_teg(p, px, c, a, m);
+	// leve brilho metálico de cima para baixo no anel e no ouro
+	c *= 1.0 + m * 0.35 * (0.5 + 0.5 * p.y);
+	COLOR = vec4(c * brilho, a * COLOR.a);
+}
+"""
+
+
 const RUIDO := """
 float hash13(vec3 p3) {
 	p3 = fract(p3 * 0.1031);
@@ -681,22 +842,92 @@ void fragment() {
 # -----------------------------------------------------------------------------
 const MIRA := """
 shader_type spatial;
-render_mode unshaded, depth_test_disabled, depth_draw_never, cull_disabled, blend_add, fog_disabled, shadows_disabled;
+render_mode unshaded, depth_test_disabled, depth_draw_never, cull_disabled, blend_mix, fog_disabled, shadows_disabled;
+// Mira única, lá fora no ponto de convergência dos canhões. Sempre de frente
+// para a câmera. trava = 1: inimigo na linha de tiro (fecha, gira e avermelha).
 uniform vec4 cor : source_color = vec4(0.35, 1.0, 0.6, 1.0);
+uniform vec4 cor_trava : source_color = vec4(1.0, 0.28, 0.18, 1.0);
 uniform float centro = 1.0;
+uniform float trava = 0.0;
 void vertex() {
 	MODELVIEW_MATRIX = VIEW_MATRIX * mat4(INV_VIEW_MATRIX[0], INV_VIEW_MATRIX[1], INV_VIEW_MATRIX[2], MODEL_MATRIX[3]);
+	float esc = length(MODEL_MATRIX[0].xyz);
+	MODELVIEW_MATRIX[0] *= esc;
+	MODELVIEW_MATRIX[1] *= esc;
+	MODELVIEW_MATRIX[2] *= esc;
 	MODELVIEW_NORMAL_MATRIX = mat3(MODELVIEW_MATRIX);
+}
+float linha(float d, float w, float px) {
+	w = max(w, px * 0.9);
+	return 1.0 - smoothstep(w, w + px, abs(d));
 }
 void fragment() {
 	vec2 uv = UV * 2.0 - 1.0;
-	float b = max(abs(uv.x), abs(uv.y));
-	float moldura = smoothstep(0.76, 0.8, b) * (1.0 - smoothstep(0.9, 0.94, b));
-	float cantos = step(0.42, min(abs(uv.x), abs(uv.y)));
-	float ponto = (1.0 - smoothstep(0.06, 0.1, length(uv))) * centro;
-	float cruz = (1.0 - smoothstep(0.02, 0.05, min(abs(uv.x), abs(uv.y)))) * step(0.3, b) * (1.0 - step(0.55, b));
-	ALBEDO = cor.rgb * 1.6;
-	ALPHA = clamp(moldura * cantos + ponto + cruz * 0.8, 0.0, 1.0) * cor.a;
+	float px = fwidth(uv.x) * 1.2;
+	float r = length(uv);
+	float a = atan(uv.y, uv.x);
+	// anel em 4 arcos, com vãos nos eixos; ao travar gira 45 graus e fecha
+	float giro = trava * 0.785398;
+	float raio_anel = mix(0.6, 0.47, trava);
+	float setor = abs(fract((a + giro) / 1.570796) - 0.5) * 2.0;
+	float arcos = linha(r - raio_anel, 0.03, px) * smoothstep(0.24, 0.32, setor);
+	// marcas internas apontando para o centro
+	vec2 g = abs(uv);
+	float marcas = linha(min(g.x, g.y), 0.022, px) * step(0.15, max(g.x, g.y)) * (1.0 - step(0.33, max(g.x, g.y))) * (1.0 - trava * 0.6);
+	// colchetes externos: só aparecem travado
+	vec2 h = abs(vec2(uv.x + uv.y, uv.x - uv.y) * 0.7071);
+	float caixa = max(h.x, h.y);
+	float colchete = linha(caixa - 0.84, 0.026, px) * step(0.4, min(h.x, h.y)) * trava;
+	float ponto = 1.0 - smoothstep(0.05, 0.05 + px, r);
+	float linhas = clamp(arcos + marcas + colchete + ponto * centro, 0.0, 1.0);
+	// contorno escuro fino: a mira lê bem sobre céu claro e sobre a água
+	float sombra = clamp(linha(r - raio_anel, 0.055, px) * smoothstep(0.2, 0.3, setor) + (1.0 - smoothstep(0.08, 0.08 + px, r)) * centro
+			+ linha(min(g.x, g.y), 0.045, px) * step(0.12, max(g.x, g.y)) * (1.0 - step(0.36, max(g.x, g.y))) * (1.0 - trava * 0.6), 0.0, 1.0);
+	vec3 c = mix(cor.rgb, cor_trava.rgb, trava);
+	ALBEDO = mix(vec3(0.0), c * 1.5, linhas);
+	ALPHA = max(linhas, sombra * 0.45) * cor.a;
+}
+"""
+
+## Raio de energia: núcleo branco-quente e halo da cor do tiro (aditivo).
+const TIRO := """
+shader_type spatial;
+render_mode unshaded, blend_mix, depth_draw_never, cull_back, fog_disabled, shadows_disabled;
+uniform vec4 cor : source_color = vec4(0.3, 1.0, 0.55, 1.0);
+uniform float energia = 4.0;
+void fragment() {
+	// visto de lado: núcleo branco-quente no meio, borda da cor do tiro se apagando
+	float f = clamp(dot(NORMAL, VIEW), 0.0, 1.0);
+	float nucleo = smoothstep(0.62, 0.95, f);
+	ALBEDO = mix(cor.rgb, vec3(1.0, 0.98, 0.94), nucleo) * energia;
+	ALPHA = smoothstep(0.05, 0.55, f);
+}
+"""
+
+## Clarão na boca do canhão: estrela de raios curtos, sempre de frente.
+const CLARAO := """
+shader_type spatial;
+render_mode unshaded, depth_draw_never, cull_disabled, blend_add, fog_disabled, shadows_disabled;
+instance uniform vec3 cor = vec3(0.4, 1.0, 0.6);
+instance uniform float forca = 0.0;
+instance uniform float giro = 0.0;
+void vertex() {
+	MODELVIEW_MATRIX = VIEW_MATRIX * mat4(INV_VIEW_MATRIX[0], INV_VIEW_MATRIX[1], INV_VIEW_MATRIX[2], MODEL_MATRIX[3]);
+	float esc = length(MODEL_MATRIX[0].xyz);
+	MODELVIEW_MATRIX[0] *= esc;
+	MODELVIEW_MATRIX[1] *= esc;
+	MODELVIEW_MATRIX[2] *= esc;
+}
+void fragment() {
+	vec2 uv = UV * 2.0 - 1.0;
+	float r = length(uv);
+	float a = atan(uv.y, uv.x) + giro;
+	float raios = pow(abs(cos(a * 3.0)), 18.0) * (1.0 - smoothstep(0.1, 1.0, r));
+	float raios2 = pow(abs(cos(a * 3.0 + 0.52)), 30.0) * (1.0 - smoothstep(0.05, 0.6, r)) * 0.6;
+	float nucleo = 1.0 - smoothstep(0.0, 0.28, r);
+	float halo = (1.0 - smoothstep(0.0, 1.0, r)) * 0.35;
+	vec3 c = mix(cor, vec3(1.0, 0.97, 0.9), clamp(nucleo * 1.2, 0.0, 1.0));
+	ALBEDO = c * (raios + raios2 + nucleo * 1.6 + halo) * 3.0 * forca;
 }
 """
 

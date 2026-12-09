@@ -64,6 +64,16 @@ var planeta_fundo: Planeta
 
 var velocidade := VEL_CRUZEIRO
 var escudo := ESCUDO_MAX
+## Nave do piloto (hangar do jogo salvo mais recente): peças valem aqui.
+var escudo_max := ESCUDO_MAX
+var _dano_mult := 1.0
+var _reducao := 0.0
+var _regen_escudo := 0.0
+## A mira (uma só), lá fora no ponto onde os dois canhões convergem.
+const DIST_MIRA_AV := 110.0
+var _mira: MeshInstance3D
+var _mat_mira: ShaderMaterial
+var _trava_mira := 0.0
 var energia := 100.0
 var pontos := 0
 var abates := 0
@@ -116,7 +126,9 @@ func _ready() -> void:
 	add_child(mundo)
 	_mat_rocha = Shaders.material("rocha", {"cor_a": Color(0.4, 0.37, 0.35), "cor_b": Color(0.13, 0.12, 0.11), "escala": 0.45, "metalico": 0.7})
 	_mat_rocha_rica = Shaders.material("rocha", {"cor_a": Color(0.36, 0.3, 0.3), "cor_b": Color(0.1, 0.08, 0.09), "escala": 0.45, "cor_veios": Color(0.3, 0.9, 1.0), "veios": 2.5, "metalico": 0.5})
+	_aplicar_hangar()
 	_criar_nave()
+	_criar_mira()
 	_criar_hud()
 	_atualizar_setores()
 	Game.sfx.tocar_ambiente("espaco")
@@ -157,7 +169,9 @@ func _criar_ambiente() -> void:
 	sol.directional_shadow_max_distance = 40.0
 	add_child(sol)
 	planeta_fundo = Planeta.new()
-	planeta_fundo.id = "arenaria"
+	# ao fundo, o último mundo que o piloto libertou na história
+	var ultimo := Game.ultimo_planeta_libertado()
+	planeta_fundo.id = ultimo if ultimo != "" else "neridia"
 	planeta_fundo.raio = 2600.0
 	planeta_fundo.segmentos = 128
 	planeta_fundo.velocidade_rotacao = 0.004
@@ -187,6 +201,48 @@ func _criar_nave() -> void:
 	luz.position = OLHOS + Vector3(0, -0.2, -0.5)
 	luz.shadow_enabled = false
 	nave.add_child(luz)
+
+
+func _aplicar_hangar() -> void:
+	var cfg := Inventario.config_nave()
+	escudo_max = float(cfg["escudo_max"])
+	escudo = escudo_max
+	_dano_mult = float(cfg["dano_mult"])
+	_reducao = float(cfg["reducao_dano"])
+	_regen_escudo = float(cfg["regen_escudo"])
+
+
+func _criar_mira() -> void:
+	_mat_mira = Shaders.material("mira", {"cor": Color(0.35, 1.0, 0.6, 0.95)})
+	_mira = MeshInstance3D.new()
+	var q := QuadMesh.new()
+	q.size = Vector2(1.0, 1.0)
+	_mira.mesh = q
+	_mira.material_override = _mat_mira
+	_mira.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_mira.extra_cull_margin = 4.0
+	add_child(_mira)
+
+
+func _atualizar_mira() -> void:
+	var olhos := nave.global_transform * OLHOS
+	var frente := -nave.global_transform.basis.z
+	var p := olhos + frente * DIST_MIRA_AV
+	_mira.global_position = p
+	_mira.scale = Vector3.ONE * DIST_MIRA_AV * NaveJogador.MIRA_TELA
+	# trava (vermelha) com um inimigo na linha de tiro
+	var trava := 0.0
+	for ie in _inimigos:
+		if not is_instance_valid(ie):
+			continue
+		var v := ie.global_position - olhos
+		var t := v.dot(frente)
+		if t > 10.0 and t < 600.0 and (v - frente * t).length() < ie.raio + 1.5 + t * 0.03:
+			trava = 1.0
+			break
+	_trava_mira = move_toward(_trava_mira, trava, 0.12)
+	_mat_mira.set_shader_parameter("trava", _trava_mira)
+	_mira.visible = vivo
 
 
 func _criar_hud() -> void:
@@ -417,6 +473,9 @@ func _physics_process(delta: float) -> void:
 	_origem_flutuante()
 	_atualizar_setores()
 	_atirar(delta)
+	_atualizar_mira()
+	if _regen_escudo > 0.0:
+		escudo = minf(escudo_max, escudo + _regen_escudo * delta)
 	_atualizar_tiros(delta)
 	_atualizar_inimigos(delta)
 	_atualizar_itens(delta)
@@ -478,9 +537,9 @@ func _atirar(delta: float) -> void:
 	_cd_tiro = 0.11
 	_lado_tiro = -_lado_tiro
 	var origem := nave.global_transform * Vector3(2.7 * _lado_tiro, -0.4, -1.5)
-	var foco := nave.global_transform * (OLHOS + Vector3(0, 0, -320))
+	var foco := nave.global_transform * (OLHOS + Vector3(0, 0, -DIST_MIRA_AV))
 	var dir := (foco - origem).normalized()
-	_criar_tiro(origem, dir * (VEL_LASER + velocidade), 1.0, true)
+	_criar_tiro(origem, dir * (VEL_LASER + velocidade), _dano_mult, true)
 	Game.sfx.tocar("laser", -12.0, 0.08)
 
 
@@ -585,7 +644,7 @@ func _ferir_asteroide(a: Dictionary, dano: float, ponto: Vector3) -> void:
 func _receber_dano(qtd: float) -> void:
 	if _invul > 0.0 or not vivo or Game.args.has("invencivel"):
 		return
-	escudo -= qtd
+	escudo -= qtd * (1.0 - _reducao)
 	_invul = 0.35
 	_dano_vis = 1.0
 	_tremor = maxf(_tremor, 0.8)
@@ -632,7 +691,7 @@ func _atualizar_itens(delta: float) -> void:
 func _coletar(it: Dictionary) -> void:
 	match str(it["tipo"]):
 		"escudo":
-			escudo = minf(ESCUDO_MAX, escudo + 35.0)
+			escudo = minf(escudo_max, escudo + 35.0)
 			_aviso("ESCUDO +35", UI.COR_SUCESSO, 1.5)
 		"energia":
 			energia = 100.0
@@ -801,7 +860,7 @@ func _atualizar_interface(delta: float) -> void:
 		alerta = 0.6
 		texto = "ESCUDO CRÍTICO"
 	var status := "ESTAB. %ds" % int(ceil(_estabilizador)) if _estabilizador > 0.0 else ""
-	cabine.atualizar(delta, velocidade, VEL_TURBO, escudo / ESCUDO_MAX, energia / 100.0, contatos, ALCANCE_RADAR, _entrada, alerta, texto, status)
+	cabine.atualizar(delta, velocidade, VEL_TURBO, escudo / escudo_max, energia / 100.0, contatos, ALCANCE_RADAR, _entrada, alerta, texto, status)
 
 
 # -----------------------------------------------------------------------------

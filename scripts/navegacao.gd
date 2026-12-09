@@ -42,6 +42,9 @@ var _t := 0.0
 var _resgatando := false
 var _prox_gravidade := 0.0
 var _saindo := false
+## Pouso em andamento (entrada atmosférica): dados da trajetória; vazio = voo livre.
+var _pouso: Dictionary = {}
+var _planetas: Dictionary = {}
 
 var _lbl_objetivo: Label
 var _lbl_alvo: Label
@@ -85,6 +88,22 @@ func _ready() -> void:
 		_mostrar_transmissao("TRANSMISSÃO — ALMIRANTE VEGA", Game.txt("{NOME}, aqui é a Vega, da nave-hospital Esperança. A Aurora caiu, mas a TEG não. Ainda não achamos {ALA} — se [ele|ela] estiver [vivo|viva], vamos encontrar. A Armada Suprema está ocupando os mundos de Ártemis, um por um. Siga pelo Corredor das Cinzas até Ígnea: onde houver um povo preso, haverá uma esquadra nossa lutando. Você vai na frente."))
 	elif ancora and local_inicial == "verdania" and not Game.concluido("verdania"):
 		_mostrar_transmissao("MELHORIA INSTALADA", "ÂNCORA GRAVITACIONAL a bordo! Os buracos negros do mapa agora puxam a nave com 65% menos força. Verdânia, o Planeta Selvagem, espera por você.")
+	if Game.args.has("pousar"):  # testes: --pousar=<planeta>
+		_pouso_de_teste(str(Game.args["pousar"]))
+
+
+## Testes: põe a nave perto do planeta e começa o pouso.
+func _pouso_de_teste(id: String) -> void:
+	if not GameData.PLANETAS.has(id):
+		return
+	var d: Dictionary = GameData.PLANETAS[id]
+	var c: Vector3 = d["pos"]
+	var raio := float(d["raio"])
+	var fora := Vector3(0.3, 0.12, 1.0).normalized()
+	nave.position = c + fora * raio * 2.3
+	nave.basis = Basis.looking_at((c - nave.position).normalized().lerp(Vector3.RIGHT, 0.35).normalized(), Vector3.UP)
+	await get_tree().create_timer(0.3).timeout
+	_iniciar_pouso(id, str(d["fase"]))
 
 
 # -----------------------------------------------------------------------------
@@ -145,6 +164,7 @@ func _criar_sistema() -> void:
 		p.raio = float(d["raio"])
 		p.position = d["pos"]
 		add_child(p)
+		_planetas[id] = p
 		p.definir_sol(-p.position.normalized())
 		var status := _status_planeta(id)
 		_rotulo(p.position + Vector3(0, p.raio * 1.35, 0), "%s\n%s\n%s" % [str(d["nome"]).to_upper(), d["titulo"], status[0]], status[1], str(d["nome"]).to_upper(), 5200.0)
@@ -340,6 +360,8 @@ func _status_planeta(id: String) -> Array:
 	if Game.arcade_ativo:
 		if GameData.em_breve(id):
 			return ["EM CONSTRUÇÃO", UI.COR_APAGADA]
+		if not Game.desbloqueado(id):
+			return ["LIBERE NO MODO HISTÓRIA", UI.COR_PERIGO]
 		if Game.concluido(id):
 			return ["CONCLUÍDA ✓", UI.COR_SUCESSO]
 		return ["ARCADE — JOGUE AQUI", UI.COR_DESTAQUE]
@@ -474,8 +496,11 @@ func _criar_nave() -> void:
 	Inventario.pintar(modelo)
 	cabine = Cabine.new()
 	cabine.position = OLHOS
-	cabine.visible = false
 	nave.add_child(cabine)
+	# a cabine é a câmera principal; a escolha vale também para as fases
+	_modo_cabine = str(Game.config.get("camera_nave", "cabine")) != "externa"
+	cabine.visible = _modo_cabine
+	modelo.visible = not _modo_cabine
 	camera = Camera3D.new()
 	camera.fov = 70.0
 	camera.near = 0.3
@@ -530,6 +555,7 @@ func _criar_hud() -> void:
 	UI.tela_cheia(raiz)
 	raiz.theme = UI.tema()
 	camada.add_child(raiz)
+	_hud_raiz = raiz
 	_mat_vel = Shaders.material("velocidade", {"intensidade": 0.0})
 	var linhas := ColorRect.new()
 	UI.tela_cheia(linhas)
@@ -706,6 +732,8 @@ func _descricao_alvo(alvo: Dictionary) -> String:
 	if Game.arcade_ativo:
 		if GameData.em_breve(id):
 			return "Em construção"
+		if not Game.desbloqueado(id):
+			return "Bloqueada — no Modo História, conclua %s" % GameData.nome_de(GameData.requisito(id))
 		if Game.concluido(id):
 			return "Concluída  •  %s pts" % _milhar(int((Game.arcade["arena_pts"] as Dictionary).get(id, 0)))
 		return "Meta %s pts  •  recorde da fase %s" % [_milhar(Game.meta_arcade()), _milhar(Game.recorde(Arcade.chave_recorde(id)))]
@@ -733,6 +761,8 @@ func _texto_interacao() -> String:
 		var nome := str(GameData.PLANETAS[id]["nome"]) if _interacao["tipo"] == "planeta" else str(GameData.ROTAS[id]["nome"])
 		if GameData.em_breve(id):
 			return "%s — em construção" % nome
+		if not Game.desbloqueado(id):
+			return "%s — bloqueada no Arcade\nLibere no Modo História: conclua %s" % [nome, GameData.nome_de(GameData.requisito(id))]
 		if Game.concluido(id):
 			return "%s — fase concluída ✓\nEscolha outra fase no mapa" % nome
 		return "[Y] JOGAR: %s\nMeta %s pts  •  90 segundos" % [nome.to_upper(), _milhar(Game.meta_arcade())]
@@ -767,6 +797,9 @@ func _interacao_disponivel() -> bool:
 func _physics_process(delta: float) -> void:
 	_t += delta
 	_atualizar_rotulos()
+	if not _pouso.is_empty():
+		_voo_pouso(delta)
+		return
 	if _saindo:
 		velocidade = move_toward(velocidade, VEL_TURBO * 1.5, ACEL * 3.0 * delta)
 		nave.position += -nave.basis.z * velocidade * delta
@@ -913,9 +946,10 @@ func _animar_nave(delta: float) -> void:
 
 func _transform_camera_externa() -> Transform3D:
 	var turbo := clampf((velocidade - VEL_CRUZEIRO) / (VEL_TURBO - VEL_CRUZEIRO), 0.0, 1.0)
-	var pos := nave.transform * Vector3(0, 3.2 + turbo, 14.0 + turbo * 5.0)
+	# bem próxima: logo atrás e um pouco acima da nave
+	var pos := nave.transform * Vector3(0, 1.8 + turbo * 0.5, 7.6 + turbo * 2.5)
 	var t := Transform3D(Basis.IDENTITY, pos)
-	return t.looking_at(nave.transform * Vector3(0, 1.2, -30.0), nave.basis.y)
+	return t.looking_at(nave.transform * Vector3(0, 0.9, -30.0), nave.basis.y)
 
 
 func _atualizar_camera(delta: float) -> void:
@@ -965,6 +999,8 @@ func _alternar_camera() -> void:
 	_modo_cabine = not _modo_cabine
 	modelo.visible = not _modo_cabine
 	cabine.visible = _modo_cabine
+	Game.config["camera_nave"] = "cabine" if _modo_cabine else "externa"
+	Game.salvar()
 	Game.sfx.tocar("menu", -8.0, 0.0)
 
 
@@ -975,6 +1011,9 @@ func _entrar() -> void:
 		Game.arcade["local"] = id if _interacao["tipo"] == "planeta" else str(GameData.ROTAS[id]["de"])
 	elif _interacao["tipo"] == "planeta":
 		Game.progresso["ultimo_local"] = id
+	if _interacao["tipo"] == "planeta":
+		_iniciar_pouso(id, fase)
+		return
 	_saindo = true
 	_auto = false
 	Game.sfx.tocar("warp", -2.0, 0.0)
@@ -1022,3 +1061,209 @@ func _continuar() -> void:
 func _ao_mudar_qualidade() -> void:
 	Game.ajustar_ambiente(ambiente)
 	sol.shadow_enabled = Game.sombras_ativas()
+
+
+# -----------------------------------------------------------------------------
+#  Pouso: entrada atmosférica
+#  A nave se alinha, contorna o planeta por fora e entra na atmosfera num arco
+#  rasante (nunca atravessa a superfície). Para dar a escala de um planeta de
+#  verdade, nave e câmera "encolhem" junto durante a descida: o planeta cresce
+#  até virar horizonte. Plasma de reentrada, tremor, nuvens e o véu da cor do
+#  céu daquele planeta, que continua na descida do começo da fase.
+# -----------------------------------------------------------------------------
+const POUSO_T1 := 2.1    # aproximação até o topo da atmosfera
+const POUSO_T2 := 3.0    # descida rasante pela atmosfera
+var _hud_raiz: Control
+const SHADER_PLASMA := """
+shader_type canvas_item;
+uniform float forca = 0.0;
+uniform vec3 cor : source_color = vec3(1.0, 0.45, 0.12);
+float h(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float ruido(vec2 p) {
+	vec2 i = floor(p);
+	vec2 f = fract(p);
+	f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(h(i), h(i + vec2(1.0, 0.0)), f.x), mix(h(i + vec2(0.0, 1.0)), h(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+float fbm(vec2 p) {
+	float v = 0.0;
+	float a = 0.5;
+	for (int k = 0; k < 4; k++) { v += a * ruido(p); p = p * 2.07 + vec2(3.1, 1.7); a *= 0.5; }
+	return v;
+}
+void fragment() {
+	vec2 q = UV * 2.0 - 1.0;
+	q.x *= 1.78;
+	float r = length(q);
+	vec2 dir = q / max(r, 0.001);
+	// fogo de reentrada: chamas que lambem as bordas do vidro, vindo de fora para dentro
+	float chama = fbm(dir * 3.0 + vec2(0.0, 0.0) + vec2(r * 2.5 - TIME * 3.2, TIME * 0.7));
+	float borda = smoothstep(0.85 + chama * 0.55, 2.05, r + chama * 0.35);
+	// riscos finos de ionização passando pela nave
+	float n_ang = atan(q.y, q.x) / 6.2831853 * 140.0;
+	float faixa = floor(n_ang);
+	float fino = 1.0 - smoothstep(0.0, 0.16, abs(fract(n_ang) - 0.5));
+	float vivo = step(0.72, h(vec2(faixa, 7.0)));
+	float corre = fract(r * 0.9 - TIME * (1.6 + h(vec2(faixa, 2.0)) * 1.8) + h(vec2(faixa, 3.0)));
+	float risco = fino * vivo * smoothstep(0.7, 0.98, corre) * smoothstep(0.55, 1.3, r);
+	float tremula = 0.88 + 0.12 * sin(TIME * 41.0 + chama * 9.0);
+	float i = (borda * tremula * 0.95 + risco * 0.55) * forca;
+	vec3 quente = mix(cor, vec3(1.0, 0.95, 0.85), clamp(borda * 0.7 + risco, 0.0, 1.0));
+	COLOR = vec4(quente * 1.3, clamp(i, 0.0, 0.85));
+}
+"""
+
+
+func _iniciar_pouso(id: String, fase: String) -> void:
+	var d: Dictionary = GameData.PLANETAS[id]
+	var c: Vector3 = d["pos"]
+	var raio := float(d["raio"])
+	var d0 := (nave.position - c).normalized()
+	var frente := -nave.basis.z
+	var tang := frente - d0 * frente.dot(d0)
+	if tang.length() < 0.05:
+		tang = nave.basis.x - d0 * nave.basis.x.dot(d0)
+	tang = tang.normalized()
+	var d_atm := (d0 * cos(deg_to_rad(26.0)) + tang * sin(deg_to_rad(26.0))).normalized()
+	var d_fim := (d0 * cos(deg_to_rad(58.0)) + tang * sin(deg_to_rad(58.0))).normalized()
+	var r0 := maxf(nave.position.distance_to(c), raio * 1.3)
+	var ctrl := c + (d0 + d_atm).normalized() * r0 * 1.04
+	var cor: Color = d["visual"]["atmosfera"]
+	_pouso = {"id": id, "fase": fase, "c": c, "raio": raio, "p0": nave.position, "ctrl": ctrl,
+		"d_atm": d_atm, "d_fim": d_fim, "t": 0.0, "b0": nave.basis, "cor": cor, "sopro": false}
+	_auto = false
+	_saindo = true
+	# planeta com mais polígonos: de perto o horizonte não pode ficar facetado
+	var pl: Planeta = _planetas.get(id, null)
+	if pl:
+		var esf := SphereMesh.new()
+		esf.radius = 1.0
+		esf.height = 2.0
+		esf.radial_segments = 256
+		esf.rings = 128
+		for mi in [pl.superficie, pl.nuvens, pl.atmosfera]:
+			if mi != null:
+				(mi as MeshInstance3D).mesh = esf
+	# efeitos de tela (abaixo do HUD)
+	var camada := CanvasLayer.new()
+	camada.layer = 5
+	add_child(camada)
+	var plasma := ColorRect.new()
+	UI.tela_cheia(plasma)
+	plasma.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var sh := Shader.new()
+	sh.code = SHADER_PLASMA
+	var mp := ShaderMaterial.new()
+	mp.shader = sh
+	plasma.material = mp
+	camada.add_child(plasma)
+	var veu := ColorRect.new()
+	UI.tela_cheia(veu)
+	veu.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	veu.color = Color(cor.r, cor.g, cor.b, 0.0)
+	camada.add_child(veu)
+	_pouso["plasma"] = mp
+	_pouso["veu"] = veu
+	if _hud_raiz:
+		_hud_raiz.visible = false
+	for r in _rotulos:
+		(r[0] as Node3D).visible = false
+	var titulo := UI.rotulo("ENTRADA ATMOSFÉRICA  •  %s" % str(d["nome"]).to_upper(), 26, UI.COR_PRIMARIA, 6)
+	titulo.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	titulo.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+	titulo.offset_left = -500.0
+	titulo.offset_right = 500.0
+	titulo.offset_top = -120.0
+	titulo.offset_bottom = -80.0
+	titulo.modulate.a = 0.0
+	camada.add_child(titulo)
+	create_tween().tween_property(titulo, "modulate:a", 1.0, 0.6)
+	Game.sfx.tocar("warp", -6.0, 0.0)
+
+
+## Posição da nave na trajetória de pouso no instante t.
+func _pos_pouso(t: float) -> Vector3:
+	var c: Vector3 = _pouso["c"]
+	var raio := float(_pouso["raio"])
+	if t <= POUSO_T1:
+		var u := _suave_pouso(t / POUSO_T1)
+		var p0: Vector3 = _pouso["p0"]
+		var ctrl: Vector3 = _pouso["ctrl"]
+		var a: Vector3 = c + (_pouso["d_atm"] as Vector3) * raio * 1.13
+		return p0.lerp(ctrl, u).lerp(ctrl.lerp(a, u), u)
+	var w := clampf((t - POUSO_T1) / POUSO_T2, 0.0, 1.0)
+	var dir := (_pouso["d_atm"] as Vector3).slerp(_pouso["d_fim"], w)
+	var alt := lerpf(1.13, 1.006, 1.0 - pow(1.0 - w, 2.2))
+	return c + dir * raio * alt
+
+
+func _suave_pouso(x: float) -> float:
+	x = clampf(x, 0.0, 1.0)
+	return x * x * (3.0 - 2.0 * x)
+
+
+func _voo_pouso(delta: float) -> void:
+	var t := float(_pouso["t"]) + delta
+	_pouso["t"] = t
+	var c: Vector3 = _pouso["c"]
+	var raio := float(_pouso["raio"])
+	var pos := _pos_pouso(t)
+	var prox := _pos_pouso(t + 0.03)
+	var frente := (prox - pos)
+	frente = frente.normalized() if frente.length() > 0.0001 else -nave.basis.z
+	var radial := (pos - c).normalized()
+	# olha um pouco abaixo da tangente: o horizonte fica logo acima do centro
+	# do vidro e o planeta enche a metade de baixo
+	var tang := frente - radial * frente.dot(radial)
+	var olhar := frente
+	if tang.length() > 0.1:
+		tang = tang.normalized()
+		var lado := tang.cross(radial).normalized()
+		var mergulho := acos(clampf(raio / pos.distance_to(c), -1.0, 1.0))
+		olhar = tang.rotated(lado, -(mergulho * 0.92))
+	var alvo_b := Basis.looking_at(olhar, radial)
+	# escala: a nave encolhe com a altitude (o planeta vira horizonte)
+	var altitude := pos.distance_to(c) - raio
+	var esc := clampf(altitude / (raio * 0.45), 0.012, 1.0)
+	var k := _suave_pouso(t / 0.7)
+	var b := (_pouso["b0"] as Basis).slerp(alvo_b, k).orthonormalized()
+	nave.transform = Transform3D(b.scaled(Vector3.ONE * esc), pos)
+	velocidade = VEL_CRUZEIRO
+	# câmera sem atraso (a escala muda rápido demais para seguir com folga)
+	if _modo_cabine:
+		camera.global_transform = Transform3D(b, nave.transform * OLHOS)
+		camera.near = maxf(0.05 * esc, 0.0006)
+	else:
+		var alvo := _transform_camera_externa()
+		camera.global_transform = Transform3D(alvo.basis.orthonormalized(), alvo.origin)
+		camera.near = maxf(0.3 * esc, 0.002)
+	camera.fov = lerpf(camera.fov, 82.0, 1.0 - exp(-2.0 * delta))
+	# reentrada: plasma e tremor na parte mais densa da atmosfera
+	var w := clampf((t - POUSO_T1) / POUSO_T2, 0.0, 1.0)
+	var calor := sin(clampf(w * 1.15, 0.0, 1.0) * PI) * (1.0 if w < 0.85 else (1.0 - w) / 0.15)
+	(_pouso["plasma"] as ShaderMaterial).set_shader_parameter("forca", clampf(calor, 0.0, 1.0))
+	camera.h_offset = randf_range(-1.0, 1.0) * calor * 0.006 * esc * 40.0
+	camera.v_offset = randf_range(-1.0, 1.0) * calor * 0.006 * esc * 40.0
+	if w > 0.0 and not bool(_pouso["sopro"]):
+		_pouso["sopro"] = true
+		Game.sfx.tocar("sopro", -2.0, 0.0)
+	# véu da atmosfera: o céu do planeta toma conta da tela no fim
+	var veu := _pouso["veu"] as ColorRect
+	veu.color.a = clampf((w - 0.7) / 0.3, 0.0, 1.0)
+	_chamas_pouso(calor)
+	if t >= POUSO_T1 + POUSO_T2 and not bool(_pouso.get("fim", false)):
+		_pouso["fim"] = true
+		var cor: Color = _pouso["cor"]
+		Game.entrada_atmosferica = Color(cor.r, cor.g, cor.b, 1.0)
+		if Game.arcade_ativo:
+			Game.iniciar_arcade(str(_pouso["fase"]))
+		else:
+			Game.iniciar_fase(str(_pouso["fase"]))
+
+
+func _chamas_pouso(calor: float) -> void:
+	for ch in _chamas:
+		var mi := ch as MeshInstance3D
+		var f := 0.6 + calor * 0.6 + randf() * 0.2
+		mi.scale = Vector3(0.42, 1.6 * f, 0.42)
+		mi.position.z = 2.76 + 0.8 * f

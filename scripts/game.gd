@@ -35,6 +35,9 @@ var modo_arcade := false
 ## estiver ativa, concluido()/desbloqueado() respondem pela corrida, não pela história.
 var arcade_ativo := false
 var arcade: Dictionary = {}
+## Cor da atmosfera do planeta em que a nave acabou de entrar (pouso no mapa);
+## a fase começa descendo pelas nuvens dessa cor. Alfa 0 = sem descida.
+var entrada_atmosferica := Color(0, 0, 0, 0)
 ## Fichas inseridas (modo crédito). Ficam na memória, como num fliperama.
 var creditos := 0
 var _camada_creditos: CanvasLayer
@@ -45,12 +48,23 @@ var _fade: ColorRect
 var _em_transicao := false
 var _tempo_cena := 0.0
 var _captura_feita := false
+var _trocas_cena := 0
 
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_ler_argumentos()
 	_configurar_controles()
+	if args.has("teste_emblema"):  # testes: mostra o emblema da TEG por cima de tudo
+		var cam := CanvasLayer.new()
+		cam.layer = 128
+		add_child(cam)
+		for t in [[Vector2(40, 30), 470.0], [Vector2(560, 60), 160.0], [Vector2(760, 60), 64.0], [Vector2(560, 260), 32.0]]:
+			var e := ColorRect.new()
+			e.position = t[0]
+			e.size = Vector2.ONE * float(t[1])
+			e.material = Shaders.material("emblema_teg_ui")
+			cam.add_child(e)
 	progresso = _progresso_vazio()
 	carregar()
 	# gabinete: "--tela-cheia" força tela cheia ao abrir
@@ -76,6 +90,7 @@ func _ready() -> void:
 	if not args.has("captura"):
 		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ADAPTIVE)
 	get_viewport().size_changed.connect(_aplicar_escala)
+	_detectar_qualidade()
 	aplicar_qualidade_viewport()
 
 
@@ -108,7 +123,9 @@ func _process(delta: float) -> void:
 	if args.has("perf_info"):
 		_relatorio_render(delta)
 	# Captura de tela automática (usada para testes: --captura=SEGUNDOS --saida=arquivo.png)
-	if args.has("captura") and not _captura_feita and not _em_transicao and _tempo_cena >= float(args["captura"]):
+	# --captura_troca=N: só captura depois da N-ésima troca de cena (ex.: na fase que vem depois do pouso)
+	if args.has("captura") and not _captura_feita and not _em_transicao and _tempo_cena >= float(args["captura"]) \
+			and _trocas_cena >= int(args.get("captura_troca", "0")):
 		_captura_feita = true
 		var img := get_viewport().get_texture().get_image()
 		img.save_png(str(args.get("saida", "user://captura.png")))
@@ -361,6 +378,7 @@ func _criar_navegacao() -> Node:
 
 func ir_para_aventura() -> void:
 	arcade_ativo = false
+	usar_piloto_mais_recente()
 	_trocar(func() -> Node: return ModoAventura.new())
 
 
@@ -429,6 +447,7 @@ func novo_arcade() -> void:
 func ir_para_arcade() -> void:
 	if not gastar_credito():
 		return
+	usar_piloto_mais_recente()  # a pintura da nave do piloto vai junto
 	novo_arcade()
 	ir_para_mapa_arcade("neridia")
 
@@ -469,9 +488,18 @@ func meta_arcade() -> int:
 func arenas_arcade() -> Array:
 	var lista: Array = []
 	for id in Arcade.ARENAS_PLANETAS + Arcade.ARENAS_ESPACO:
-		if Arcade.arena_disponivel(id):
+		if Arcade.arena_disponivel(id) and liberado_na_historia(id):
 			lista.append(id)
 	return lista
+
+
+## Todas as arenas que o arcade tem (abertas ou ainda presas na história).
+func arenas_arcade_total() -> int:
+	var n := 0
+	for id in Arcade.ARENAS_PLANETAS + Arcade.ARENAS_ESPACO:
+		if Arcade.arena_disponivel(id):
+			n += 1
+	return n
 
 
 ## Fim de uma fase do arcade. Devolve "continua", "game_over" ou "completo"
@@ -601,6 +629,9 @@ func _trocar(criador: Callable) -> void:
 		return
 	_em_transicao = true
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	# no pouso, a transição é no branco da atmosfera, não no preto
+	var cor_fade := entrada_atmosferica if entrada_atmosferica.a > 0.0 else Color.BLACK
+	_fade.color = Color(cor_fade.r, cor_fade.g, cor_fade.b, _fade.color.a)
 	var tw := create_tween()
 	tw.tween_property(_fade, "color:a", 1.0, 0.4)
 	await tw.finished
@@ -615,6 +646,7 @@ func _trocar(criador: Callable) -> void:
 	for i in 4:
 		await get_tree().process_frame
 	_tempo_cena = 0.0
+	_trocas_cena += 1
 	var tw2 := create_tween()
 	tw2.tween_property(_fade, "color:a", 0.0, 0.7)
 	_em_transicao = false
@@ -876,9 +908,62 @@ func concluido(id: String) -> bool:
 
 func desbloqueado(id: String) -> bool:
 	if arcade_ativo:
-		return true  # no arcade todas as fases que existem ficam abertas
+		return liberado_na_historia(id)  # o mapa do arcade é o mapa da história
 	var req := GameData.requisito(id)
 	return req == "" or concluido(req)
+
+
+# -----------------------------------------------------------------------------
+#  Progressão: o MODO HISTÓRIA libera tudo
+#  Planetas, rotas, peças do hangar e as naves saem da campanha. Os outros
+#  modos usam o que a história já abriu:
+#   - ARCADE: o mapa é o mesmo da história; só dá para jogar as fases já
+#     abertas em algum jogo salvo (Nerídia, a primeira missão, sempre está).
+#   - AVENTURA: liberado ao concluir a primeira missão (Nerídia). Voa com a
+#     nave do piloto do jogo salvo mais recente: peças, pintura e propulsor
+#     do hangar; o mundo ao fundo é o último planeta libertado.
+#   - HANGAR: cada piloto (jogo salvo) tem o seu; as peças pedem missões
+#     concluídas por aquele piloto e materiais das fases dele.
+# -----------------------------------------------------------------------------
+## Fases concluídas em qualquer jogo salvo do Modo História.
+func concluidos_historia() -> Array:
+	var todos: Array = []
+	for id in slots:
+		for f in (slots[id] as Dictionary).get("concluidos", []):
+			if not todos.has(f):
+				todos.append(f)
+	return todos
+
+
+## A fase já está aberta na história (o requisito foi concluído em algum jogo salvo)?
+func liberado_na_historia(id: String) -> bool:
+	var req := GameData.requisito(id)
+	return req == "" or concluidos_historia().has(req)
+
+
+func aventura_liberada() -> bool:
+	return concluidos_historia().has("neridia")
+
+
+## Carrega o piloto do jogo salvo mais recente (a nave dele vai para o Arcade
+## e para o Aventura). Devolve o nome do piloto, ou "" se não há jogo salvo.
+func usar_piloto_mais_recente() -> String:
+	var ids := lista_slots()
+	if ids.is_empty():
+		return ""
+	if slot_atual != str(ids[0]):
+		carregar_slot(str(ids[0]))
+	return nome_piloto()
+
+
+## Último planeta libertado na história ("" se nenhum).
+func ultimo_planeta_libertado() -> String:
+	var feitos := concluidos_historia()
+	var ultimo := ""
+	for f in GameData.ORDEM:
+		if feitos.has(f) and GameData.PLANETAS.has(f):
+			ultimo = f
+	return ultimo
 
 
 func recorde(id: String) -> int:
@@ -970,19 +1055,86 @@ func qualidade() -> int:
 
 
 func nome_qualidade() -> String:
+	if qualidade_automatica():
+		return "Automática (%s)" % NOMES_QUALIDADE[qualidade()]
 	return NOMES_QUALIDADE[qualidade()]
 
 
+## Automática: o jogo escolhe pela placa de vídeo e rebaixa sozinho se pesar.
+func qualidade_automatica() -> bool:
+	return bool(config.get("qualidade_auto", true))
+
+
+## Ordem do botão: Automática -> Baixa -> Média -> Alta -> Ultra -> Automática.
 func ciclar_qualidade() -> void:
-	config["qualidade"] = (qualidade() + 1) % 4
+	if qualidade_automatica():
+		config["qualidade_auto"] = false
+		config["qualidade"] = 0
+	elif qualidade() >= 3:
+		config["qualidade_auto"] = true
+		config["qualidade"] = qualidade_pela_placa()
+	else:
+		config["qualidade"] = qualidade() + 1
+	cortes.clear()
 	aplicar_qualidade_viewport()
+	_reaplicar_ambientes()
 	salvar()
 	qualidade_mudou.emit()
 
 
-## Multiplicador de densidade para decoração e partículas.
+## Escolha automática pela placa de vídeo (como os jogos grandes fazem na
+## primeira execução). As formas dos modelos são as mesmas em todas as
+## qualidades: muda só resolução 3D, sombras, efeitos de tela e densidade.
+func qualidade_pela_placa() -> int:
+	if not renderizador_vulkan():
+		return 0
+	var tipo := RenderingServer.get_video_adapter_type()
+	if tipo == RenderingDevice.DEVICE_TYPE_CPU or tipo == RenderingDevice.DEVICE_TYPE_VIRTUAL_GPU:
+		return 0
+	var n := RenderingServer.get_video_adapter_name().to_lower()
+	var q := -1
+	var faixas := [
+		[3, "rtx\\s*(40[6-9]0|50[6-9]0|30[7-9]0|3060\\s*ti|2080)|rx\\s*(6[7-9]\\d0|7[7-9]\\d0|90[67]0)|arc\\s*b5[78]0"],
+		[2, "rtx\\s*(20[67]0|3060|3050|4050)|gtx\\s*(16[56]0|10[78]0)|rx\\s*(5[67]00|6[56]00|7600)|arc\\s*a7|radeon\\s*(780m|890m|8060s)"],
+		[1, "gtx\\s*(1060|1650|9[78]0)|rtx\\s*2050|rx\\s*(4[78]0|5[789]0|5500|64\\d0|65\\d0)|arc\\s*a[35]|radeon\\s*(680m|760m|880m)|mx\\s*5"],
+		[0, "gtx\\s*(1050|1030|9[56]0|7\\d0)|rx\\s*(5[45]0|460)|mx\\s*[1-4]|uhd|iris|hd graphics|vega|radeon\\(tm\\) graphics"],
+	]
+	for f in faixas:
+		var re := RegEx.new()
+		re.compile(str(f[1]))
+		if re.search(n) != null:
+			q = int(f[0])
+			break
+	if q < 0:
+		q = 0 if tipo == RenderingDevice.DEVICE_TYPE_INTEGRATED_GPU else 1
+	# placas de notebook rendem menos que as de mesa com o mesmo nome
+	if q > 0 and ("laptop" in n or "mobile" in n or "max-q" in n):
+		q -= 1
+	return q
+
+
+## Na primeira execução (ou ao trocar de placa) escolhe a qualidade sozinho.
+func _detectar_qualidade() -> void:
+	# testes: --qualidade=0..3 força uma qualidade; capturas não mexem no salvo
+	if args.has("qualidade"):
+		config["qualidade"] = clampi(int(args["qualidade"]), 0, 3)
+		config["qualidade_auto"] = false
+		return
+	if args.has("captura") or not qualidade_automatica():
+		return
+	var placa := RenderingServer.get_video_adapter_name()
+	if str(config.get("qualidade_placa", "")) == placa:
+		return
+	config["qualidade"] = qualidade_pela_placa()
+	config["qualidade_placa"] = placa
+	print("Placa de vídeo: %s -> qualidade %s" % [placa, NOMES_QUALIDADE[qualidade()]])
+	salvar()
+
+
+## Multiplicador de densidade para decoração e partículas (perto de 1 em
+## todas as qualidades: o cenário fica o mesmo, só um pouco mais ralo no Baixa).
 func densidade() -> float:
-	return [0.45, 0.7, 1.0, 1.35][qualidade()]
+	return [0.75, 0.9, 1.0, 1.2][qualidade()]
 
 
 func sombras_ativas() -> bool:
@@ -995,7 +1147,8 @@ func aplicar_qualidade_viewport() -> void:
 	vp.msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X][q]
 	vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA if vp.msaa_3d == Viewport.MSAA_DISABLED else Viewport.SCREEN_SPACE_AA_DISABLED
 	vp.use_debanding = q >= 2
-	vp.mesh_lod_threshold = [4.0, 2.5, 1.5, 1.0][q]
+	# LOD fixo: as formas dos modelos são as mesmas em qualquer qualidade
+	vp.mesh_lod_threshold = 1.0
 	vp.positional_shadow_atlas_size = [1024, 2048, 2048, 4096][q]
 	RenderingServer.directional_shadow_atlas_set_size([1024, 2048, 2048, 4096][q], true)
 	RenderingServer.directional_soft_shadow_filter_set_quality([RenderingServer.SHADOW_QUALITY_HARD, RenderingServer.SHADOW_QUALITY_SOFT_VERY_LOW, RenderingServer.SHADOW_QUALITY_SOFT_LOW, RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM][q])
@@ -1018,6 +1171,9 @@ func aplicar_qualidade_viewport() -> void:
 #  efeitos caros (governador de qualidade) até ficar liso.
 # -----------------------------------------------------------------------------
 var _escala_din := 1.0
+## A resolução dinâmica não desce além disto: abaixo fica borrado. Se ainda
+## pesar, o governador desliga efeitos (névoa volumétrica, SSR, SSIL...).
+const ESCALA_DIN_MIN := 0.8
 var _gpu_soma := 0.0
 var _gpu_n := 0
 var _gpu_janela := 0.0
@@ -1030,7 +1186,9 @@ var cortes: Dictionary = {}
 
 func _escala_base() -> float:
 	var q := qualidade()
-	var base: float = [0.7, 0.85, 1.0, 1.0][q]
+	# a nitidez vem primeiro: mesmo no Baixa o 3D fica perto da resolução da
+	# tela (quem cede antes são os efeitos caros, pelo governador)
+	var base: float = [0.86, 0.93, 1.0, 1.0][q]
 	var linhas := float(get_viewport().get_visible_rect().size.y)
 	var janela := DisplayServer.window_get_size()
 	if janela.y > 0:
@@ -1043,13 +1201,13 @@ func _escala_base() -> float:
 
 func _aplicar_escala() -> void:
 	var vp := get_viewport()
-	var e := clampf(_escala_base() * _escala_din, 0.4, 1.0)
+	var e := clampf(_escala_base() * _escala_din, 0.67, 1.0)
 	# trocar a escala realoca os buffers: só troca quando muda de verdade
 	if absf(vp.scaling_3d_scale - e) < 0.005:
 		return
 	vp.scaling_3d_scale = e
 	vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR if e < 0.99 else Viewport.SCALING_3D_MODE_BILINEAR
-	vp.fsr_sharpness = 0.3
+	vp.fsr_sharpness = 0.15
 
 
 func _resolucao_dinamica(delta: float) -> void:
@@ -1073,14 +1231,14 @@ func _resolucao_dinamica(delta: float) -> void:
 	# orçamento: 60 quadros = 16,7 ms; mira em ~13 ms para sobrar folga
 	var antes := _escala_din
 	if media > 15.0 and _seg_desde_troca > 1.5:
-		_escala_din = maxf(0.55, _escala_din - (0.15 if media > 22.0 else 0.08))
+		_escala_din = maxf(ESCALA_DIN_MIN, _escala_din - (0.1 if media > 22.0 else 0.05))
 	elif media < 9.5 and _escala_din < 1.0 and _seg_desde_troca > 4.0:
 		_escala_din = minf(1.0, _escala_din + 0.06)
 	if absf(antes - _escala_din) > 0.001:
 		_seg_desde_troca = 0.0
 		_aplicar_escala()
 	# governador: escala no mínimo e ainda pesado por 3 s -> corta um efeito
-	if media > 16.0 and _escala_din <= 0.56:
+	if media > 16.0 and _escala_din <= ESCALA_DIN_MIN + 0.01:
 		_seg_pesado += janela
 		if _seg_pesado > 3.0:
 			_seg_pesado = 0.0
@@ -1101,8 +1259,14 @@ func _cortar_efeito() -> void:
 				RenderingServer.directional_soft_shadow_filter_set_quality(RenderingServer.SHADOW_QUALITY_HARD)
 				RenderingServer.directional_shadow_atlas_set_size(1024, true)
 			_reaplicar_ambientes()
-			_escala_din = 0.75
+			_escala_din = 0.92
 			_aplicar_escala()
+			# na qualidade automática, a placa "ensina" o jogo: se precisou
+			# cortar dois efeitos, a próxima sessão já começa um nível abaixo
+			if qualidade_automatica() and cortes.size() >= 2 and qualidade() > 0:
+				config["qualidade"] = qualidade() - 1
+				salvar()
+				print("Desempenho: qualidade automática rebaixada para ", NOMES_QUALIDADE[qualidade()])
 			return
 
 

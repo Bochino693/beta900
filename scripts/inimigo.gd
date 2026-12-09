@@ -43,6 +43,7 @@ static var _mat_flash: StandardMaterial3D
 
 
 func _ready() -> void:
+	add_to_group("inimigos")  # a mira do jogador procura alvos neste grupo
 	var d: Dictionary = GameData.INIMIGOS[tipo]
 	hp = float(d["hp"])
 	hp_max = hp

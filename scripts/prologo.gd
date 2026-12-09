@@ -1175,17 +1175,18 @@ func _montar_ataque(r: Node3D) -> Callable:
 			var lado := float(cc[2])
 			var p := Vector3(lerpf(-400.0, 300.0, u), 30.0 + lado * 60.0 + sin(u * 6.0) * 20.0, lerpf(300.0, -250.0, u) + lado * 80.0)
 			var prox := Vector3(lerpf(-400.0, 300.0, u + 0.01), 30.0 + lado * 60.0 + sin((u + 0.01) * 6.0) * 20.0, lerpf(300.0, -250.0, u + 0.01) + lado * 80.0)
-			n.position = p
-			n.basis = Basis.looking_at((prox - p).normalized(), Vector3.UP).scaled(Vector3.ONE * 2.6)
-			n.rotate_object_local(Vector3.FORWARD, sin(t * 2.0 + lado) * 0.6)
+			if not n.has_meta("_voo_t"):
+				n.scale = Vector3.ONE * 2.6
+				n.basis = Basis.looking_at((prox - p).normalized(), Vector3.UP).scaled(Vector3.ONE * 2.6)
+			_voar(n, p, t, 60.0)
 		# defensores da TEG perseguindo
 		for i in defensores.size():
 			var n: Node3D = defensores[i][0]
 			var alvo: Node3D = cacadores[i][0]
 			var atras := alvo.global_position + alvo.global_transform.basis.z.normalized() * 40.0
-			n.position = atras + Vector3(sin(t + float(defensores[i][1])) * 6.0, 4.0, 0)
-			n.look_at(alvo.global_position, Vector3.UP)
-			n.scale = Vector3.ONE * 2.2
+			if not n.has_meta("_voo_t"):
+				n.scale = Vector3.ONE * 2.2
+			_voar(n, atras + Vector3(sin(t + float(defensores[i][1])) * 6.0, 4.0, 0), t, 60.0)
 
 
 # -----------------------------------------------------------------------------
@@ -1297,14 +1298,13 @@ func _montar_fuga(r: Node3D) -> Callable:
 		var z := 120.0 - 34.0 * t
 		if t > 13.0:
 			z -= (t - 13.0) * (t - 13.0) * 420.0
-		nave.position = Vector3(sin(t * 1.1) * 6.0, 120.0 + sin(t * 0.8) * 3.0, z)
-		nave.rotation = Vector3(0, 0, sin(t * 1.1) * 0.5)
+		_voar(nave, Vector3(sin(t * 1.1) * 6.0, 120.0 + sin(t * 0.8) * 3.0, z), t, 12.0)
 		_chamas(nave, 1.2 if t < 12.5 else 1.9)
 		# 0–6,5 s ao lado; depois faz a curva e volta para a batalha, rumo à estação
 		if t < 6.5:
-			ala.position = nave.position + Vector3(9.0, 1.5, 4.0)
-			ala.basis = Basis.looking_at(Vector3(0, 0, -1), Vector3.UP).scaled(Vector3.ONE * 2.0)
-			ala.rotate_object_local(Vector3.FORWARD, sin(t * 1.3) * 0.25)
+			if not ala.has_meta("_voo_t"):
+				ala.scale = Vector3.ONE * 2.0
+			_voar(ala, nave.position + Vector3(9.0, 1.5, 4.0), t, 12.0)
 			estado["ala_ini"] = ala.position
 		elif t < 10.6:
 			var u := clampf((t - 6.5) / 4.1, 0.0, 1.0)
@@ -1314,10 +1314,7 @@ func _montar_fuga(r: Node3D) -> Callable:
 			var p := ini.lerp(ctrl, u).lerp(ctrl.lerp(fim, u), u)
 			var u2 := minf(u + 0.02, 1.0)
 			var p2 := ini.lerp(ctrl, u2).lerp(ctrl.lerp(fim, u2), u2)
-			ala.position = p
-			if p2.distance_to(p) > 0.01:
-				ala.basis = Basis.looking_at((p2 - p).normalized(), Vector3.UP).scaled(Vector3.ONE * 2.0)
-				ala.rotate_object_local(Vector3.FORWARD, -sin(u * PI) * 1.1)
+			_voar(ala, p, t, 12.0)
 			estado["ala_pos"] = ala.position
 		if t > 10.6 and not estado.get("ala_caiu", false):
 			estado["ala_caiu"] = true
@@ -1336,12 +1333,11 @@ func _montar_fuga(r: Node3D) -> Callable:
 			var pos := origem.lerp(perto, v * v * (3.0 - 2.0 * v))
 			if t > 10.6:
 				pos = perto + Vector3(lado * (t - 10.6) * 40.0, (t - 10.6) * 12.0, -(t - 10.6) * 60.0)
-			var olhar := (alvo_ala - pos).normalized() if t <= 10.6 else Vector3(lado, 0.2, -1.0).normalized()
-			cc.position = pos
+			if not cc.has_meta("_voo_t"):
+				cc.scale = Vector3.ONE * 2.2
+				cc.basis = Basis.looking_at((perto - origem).normalized(), Vector3.UP).scaled(Vector3.ONE * 2.2)
+			_voar(cc, pos, t, 25.0)
 			cc.visible = t > 6.8
-			if olhar.length() > 0.5:
-				cc.basis = Basis.looking_at(olhar, Vector3.UP).scaled(Vector3.ONE * 2.2)
-				cc.rotate_object_local(Vector3.FORWARD, sin(t * 2.4 + i) * 0.5)
 		# rajadas de laser contra o ala
 		if t > float(estado["prox_laser"]) and t < 10.6:
 			estado["prox_laser"] = t + randf_range(0.12, 0.3)
@@ -1768,6 +1764,49 @@ func _montar_reencontro(r: Node3D) -> Callable:
 		_camera.look_at(foco.lerp(g_naves + Vector3(0, 16.0, -60.0), u * 0.55), Vector3.UP)
 
 
+## Voo com física: a nave aponta para onde está indo (nunca derrapa de lado)
+## e inclina nas curvas na medida da aceleração lateral, como numa curva
+## coordenada de avião. g_ref é a "gravidade" da cena: maior = inclina menos.
+func _voar(no: Node3D, pos: Vector3, t: float, g_ref: float = 30.0) -> void:
+	if not no.has_meta("_voo_t"):
+		no.set_meta("_voo_esc", no.scale)
+		no.set_meta("_voo_t", t)
+		no.set_meta("_voo_pos", pos)
+		no.set_meta("_voo_vel", Vector3.ZERO)
+		no.set_meta("_voo_rol", 0.0)
+		no.position = pos
+		return
+	var dt := t - float(no.get_meta("_voo_t"))
+	if dt <= 0.0001:
+		no.position = pos
+		return
+	var ant: Vector3 = no.get_meta("_voo_pos")
+	var v_ant: Vector3 = no.get_meta("_voo_vel")
+	var v := (pos - ant) / dt
+	# salto de posição (trajetória que recomeça): não conta como velocidade
+	if v_ant != Vector3.ZERO and v.length() > maxf(v_ant.length() * 4.0, 400.0):
+		v = Vector3.ZERO
+	elif v_ant != Vector3.ZERO:
+		v = v_ant.lerp(v, clampf(dt * 10.0, 0.0, 1.0))
+	var rol := float(no.get_meta("_voo_rol"))
+	if v.length() > 0.05 and v_ant != Vector3.ZERO:
+		var frente := v.normalized()
+		var acel := (v - v_ant) / dt
+		var direita := frente.cross(Vector3.UP)
+		direita = direita.normalized() if direita.length() > 0.01 else Vector3.RIGHT
+		var alvo_rol := clampf(atan2(acel.dot(direita), g_ref), -1.15, 1.15)
+		rol = lerpf(rol, alvo_rol, clampf(dt * 3.5, 0.0, 1.0))
+		var cima := Vector3.UP if absf(frente.dot(Vector3.UP)) < 0.995 else Vector3.FORWARD
+		var b := Basis.looking_at(frente, cima) * Basis(Vector3.FORWARD, rol)
+		var esc: Vector3 = no.get_meta("_voo_esc")
+		no.basis = b.scaled(esc)
+	no.position = pos
+	no.set_meta("_voo_t", t)
+	no.set_meta("_voo_pos", pos)
+	no.set_meta("_voo_vel", v)
+	no.set_meta("_voo_rol", rol)
+
+
 func _suave(x: float) -> float:
 	return x * x * (3.0 - 2.0 * x)
 
@@ -1860,9 +1899,10 @@ func _montar_retorno(r: Node3D) -> Callable:
 			var n: Node3D = f["no"]
 			var rel: Vector3 = f["rel"]
 			var pos := rel + Vector3(sin(t * 0.6 + rel.x) * 0.4, sin(t * 0.8 + rel.z) * 0.3, -v * t)
-			n.position = pos
-			if not bool(f["grande"]):
-				n.rotation = Vector3(0, 0, sin(t * 0.9 + rel.x) * 0.12)
+			if bool(f["grande"]):
+				n.position = pos
+			else:
+				_voar(n, pos, t, 10.0)
 			# atravessa o véu: some num clarão azul
 			if pos.z < z_portal + 4.0 and n.visible:
 				n.visible = false

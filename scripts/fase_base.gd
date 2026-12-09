@@ -139,6 +139,11 @@ func _ready() -> void:
 		terreno.seguir(trilho.position.z)
 	_atualizar_trechos()
 	_aquecer_shaders()
+	# chegada pelo pouso do mapa: continua a entrada atmosférica (nuvens se
+	# abrindo e a nave descendo até a altitude de combate)
+	if Game.entrada_atmosferica.a > 0.0 and tema != "espaco" and not usar_checkpoint and not Game.args.has("distancia"):
+		_iniciar_descida(Game.entrada_atmosferica)
+	Game.entrada_atmosferica = Color(0, 0, 0, 0)
 	Input.mouse_mode = Input.MOUSE_MODE_HIDDEN
 	Game.sfx.tocar_ambiente(_som_ambiente())
 	await get_tree().create_timer(0.6).timeout
@@ -200,10 +205,12 @@ func _criar_base() -> void:
 	camera.fov = 72.0
 	camera.near = 0.1
 	camera.far = 3000.0
-	camera.position = Vector3(0, 3.2, 13.5)
+	camera.position = Vector3(0, 1.7, 7.4)
 	trilho.add_child(camera)
 	camera.make_current()
-	modo_camera = clampi(int(Game.config.get("camera_fase", 0)), 0, CAMERAS.size() - 1)
+	modo_camera = 1 if str(Game.config.get("camera_nave", "cabine")) == "externa" else 0
+	if Game.args.has("camera"):  # testes: --camera=cabine|externa
+		modo_camera = 1 if str(Game.args["camera"]) == "externa" else 0
 	_aplicar_modo_camera()
 
 
@@ -250,6 +257,8 @@ func _physics_process(delta: float) -> void:
 			velocidade_atual = move_toward(velocidade_atual, velocidade_base * 0.25, 40.0 * delta)
 	distancia += velocidade_atual * delta
 	trilho.position.z = -distancia
+	if _descida_t >= 0.0:
+		_atualizar_descida(delta)
 	if estado == "jogando":
 		_processar_eventos()
 		if arcade == null and not _checkpoint_avisado and distancia >= checkpoint_d:
@@ -302,8 +311,10 @@ func trecho_livre_para_obstaculos(z0: float) -> bool:
 	return d > distancia_inicial + 170.0 and d < comprimento - 80.0
 
 
-## Câmeras da nave (botão Back / V): todas mantêm a frente livre para jogar.
-const CAMERAS := ["PERSEGUIÇÃO", "PRÓXIMA", "CABINE", "TÁTICA"]
+## Câmeras da nave (botão Back / V). A CABINE é a principal (painéis, telas e
+## manche à vista); a EXTERNA fica logo atrás da nave, bem próxima.
+## A escolha vale para as fases e para o mapa (Game.config["camera_nave"]).
+const CAMERAS := ["CABINE", "EXTERNA"]
 const OLHOS_CABINE := Vector3(0, 0.5, -0.75)
 var modo_camera := 0
 var _cabine: Cabine = null
@@ -312,7 +323,7 @@ var _cabine_t := 0.0
 
 func alternar_camera() -> void:
 	modo_camera = (modo_camera + 1) % CAMERAS.size()
-	Game.config["camera_fase"] = modo_camera
+	Game.config["camera_nave"] = "externa" if modo_camera == 1 else "cabine"
 	Game.salvar()
 	_aplicar_modo_camera()
 	hud.aviso_curto("CÂMERA: " + str(CAMERAS[modo_camera]), UI.COR_PRIMARIA)
@@ -320,7 +331,7 @@ func alternar_camera() -> void:
 
 
 func _aplicar_modo_camera() -> void:
-	var cabine := modo_camera == 2
+	var cabine := modo_camera == 0
 	if cabine and _cabine == null:
 		_cabine = Cabine.new()
 		_cabine.position = OLHOS_CABINE
@@ -336,13 +347,13 @@ func _atualizar_camera(delta: float) -> void:
 	var rolagem := -jogador.vel.x / NaveJogador.VEL_MAX * 0.05
 	var fov_base := 72.0
 	match modo_camera:
-		1:  # próxima: logo atrás da nave, mais baixa e mais dramática
-			var alvo := Vector3(p.x * 0.8, p.y * 0.8 + 1.55, p.z + 7.2)
+		1:  # externa: logo atrás e um pouco acima da nave, bem próxima
+			var alvo := Vector3(p.x * 0.82, p.y * 0.82 + 1.7, p.z + 7.4)
 			camera.position = camera.position.lerp(alvo, 1.0 - exp(-9.0 * delta))
-			camera.look_at(trilho.global_position + Vector3(p.x * 0.6, p.y * 0.6 + 0.6, -55.0), Vector3.UP)
-			rolagem *= 2.2
-			fov_base = 76.0
-		2:  # cabine: primeira pessoa, painel e mira à frente
+			camera.look_at(trilho.global_position + Vector3(p.x * 0.6, p.y * 0.6 + 0.7, -55.0), Vector3.UP)
+			rolagem *= 2.0
+			fov_base = 75.0
+		0:  # cabine: primeira pessoa, painel e mira à frente
 			var b := jogador.pivo.global_basis
 			var pos := jogador.pivo.global_transform * OLHOS_CABINE
 			camera.global_position = pos
@@ -355,19 +366,10 @@ func _atualizar_camera(delta: float) -> void:
 				_cabine.atualizar(delta, velocidade_atual, velocidade_base * 1.6, jogador.escudo / jogador.escudo_max,
 					jogador.energia / jogador.energia_max, [], 200.0, jogador.vel / NaveJogador.VEL_MAX, alerta,
 					"ESCUDO BAIXO" if alerta > 0.0 else "", str(dados.get("nome", "")).to_upper())
-		3:  # tática: alta e mais afastada, para ver as ondas chegando
-			var alvo := Vector3(p.x * 0.4, p.y * 0.4 + 10.5, 19.0)
-			camera.position = camera.position.lerp(alvo, 1.0 - exp(-5.0 * delta))
-			camera.look_at(trilho.global_position + Vector3(p.x * 0.25, p.y * 0.25 - 1.0, -50.0), Vector3.UP)
-			rolagem *= 0.5
-			fov_base = 68.0
-		_:
-			var alvo := Vector3(p.x * 0.55, p.y * 0.55 + 3.2, 13.5)
-			camera.position = camera.position.lerp(alvo, 1.0 - exp(-6.0 * delta))
-			var olhar := trilho.global_position + Vector3(p.x * 0.35, p.y * 0.35 + 1.0, -60.0)
-			camera.look_at(olhar, Vector3.UP)
 	if rolagem != 0.0:
 		camera.rotate_object_local(Vector3.FORWARD, rolagem)
+	if _descida_k > 0.0:  # mergulho: olhando para baixo, rumo ao chão
+		camera.rotate_object_local(Vector3.RIGHT, -DESCIDA_PICADA * _descida_k)
 	var fov_alvo := fov_base * (1.0 + (jogador.multiplicador_velocidade() - 1.0) * 0.22)
 	camera.fov = lerpf(camera.fov, fov_alvo, 1.0 - exp(-4.0 * delta))
 	# depuração: --camera-chefe=ÂNGULO orbita a câmera em volta do chefe
@@ -836,3 +838,98 @@ func _ajustar_sombra_sol() -> void:
 func _ao_mudar_qualidade() -> void:
 	Game.ajustar_ambiente(ambiente)
 	_ajustar_sombra_sol()
+
+
+# -----------------------------------------------------------------------------
+#  Descida atmosférica (continuação do pouso feito no mapa)
+#  A nave entra na fase ainda dentro das nuvens, bem acima da altitude de
+#  combate e de nariz para baixo; as nuvens se abrem do centro para fora e ela
+#  nivela sobre a paisagem. Os comandos já respondem durante a descida, mas os
+#  canhões só liberam quando a nave nivela.
+# -----------------------------------------------------------------------------
+const DESCIDA_T := 3.4
+const DESCIDA_ALTURA := 30.0
+const DESCIDA_PICADA := 0.36
+const SHADER_NUVENS_DESCIDA := """
+shader_type canvas_item;
+uniform vec4 cor : source_color = vec4(0.6, 0.75, 0.9, 1.0);
+uniform float abertura = 0.0;
+float h(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float ruido(vec2 p) {
+	vec2 i = floor(p);
+	vec2 f = fract(p);
+	f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(h(i), h(i + vec2(1.0, 0.0)), f.x), mix(h(i + vec2(0.0, 1.0)), h(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+float fbm(vec2 p) {
+	float v = 0.0;
+	float a = 0.5;
+	for (int k = 0; k < 5; k++) { v += a * ruido(p); p = p * 2.03 + vec2(1.7, 9.2); a *= 0.5; }
+	return v;
+}
+void fragment() {
+	vec2 q = UV * 2.0 - 1.0;
+	q.x *= 1.78;
+	float r = length(q);
+	// perspectiva: as nuvens passam pela câmera, subindo (a nave desce)
+	vec2 p = q / (0.45 + r * 0.6) * 1.8 + vec2(TIME * 0.12, TIME * 1.4);
+	float n = fbm(p + fbm(p * 0.6 - vec2(0.0, TIME * 0.3)) * 1.3);
+	float limiar = abertura * 1.45 - 0.22 - r * 0.28 * abertura;
+	float a = smoothstep(limiar - 0.1, limiar + 0.14, n);
+	a *= 1.0 - smoothstep(0.86, 1.0, abertura);
+	vec3 luz = mix(cor.rgb, vec3(1.0), 0.6);
+	vec3 c = mix(cor.rgb * 0.7, luz, smoothstep(0.35, 0.85, n));
+	COLOR = vec4(c, clamp(a, 0.0, 1.0));
+}
+"""
+var _descida_t := -1.0
+var _descida_k := 0.0
+var _descida_veu: ShaderMaterial = null
+var _descida_camada: CanvasLayer = null
+
+
+func _iniciar_descida(cor: Color) -> void:
+	_descida_t = 0.0
+	_descida_k = 1.0
+	trilho.position.y = altura_trilho + DESCIDA_ALTURA
+	_descida_camada = CanvasLayer.new()
+	_descida_camada.layer = 5
+	add_child(_descida_camada)
+	var veu := ColorRect.new()
+	UI.tela_cheia(veu)
+	veu.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var sh := Shader.new()
+	sh.code = SHADER_NUVENS_DESCIDA
+	_descida_veu = ShaderMaterial.new()
+	_descida_veu.shader = sh
+	_descida_veu.set_shader_parameter("cor", Color(cor.r, cor.g, cor.b, 1.0))
+	_descida_veu.set_shader_parameter("abertura", 0.0)
+	veu.material = _descida_veu
+	_descida_camada.add_child(veu)
+	jogador.travar_tiro(DESCIDA_T * 0.8)
+	Game.sfx.tocar("sopro", -4.0, 0.0)
+
+
+func _atualizar_descida(delta: float) -> void:
+	_descida_t += delta
+	var x := clampf(_descida_t / DESCIDA_T, 0.0, 1.0)
+	# desacelera a queda até nivelar (sem tranco no fim)
+	_descida_k = 1.0 - x * x * (3.0 - 2.0 * x)
+	trilho.position.y = altura_trilho + DESCIDA_ALTURA * _descida_k
+	if _descida_veu:
+		_descida_veu.set_shader_parameter("abertura", clampf(_descida_t / (DESCIDA_T * 0.8), 0.0, 1.0))
+	if estado == "jogando" and _descida_k > 0.4:
+		_tremor = maxf(_tremor, 0.12 * _descida_k)
+	if x >= 1.0:
+		_descida_t = -1.0
+		_descida_k = 0.0
+		trilho.position.y = altura_trilho
+		if _descida_camada:
+			_descida_camada.queue_free()
+			_descida_camada = null
+		_descida_veu = null
+
+
+## A nave ainda está descendo das nuvens (início da fase vindo do pouso)?
+func em_descida() -> bool:
+	return _descida_t >= 0.0

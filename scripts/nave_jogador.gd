@@ -37,8 +37,18 @@ var pivo: Node3D
 var modelo: Node3D
 var area: Area3D
 var escudo_visual: MeshInstance3D
-var mira_perto: MeshInstance3D
-var mira_longe: MeshInstance3D
+## A mira é uma só e fica lá fora, no ponto onde os canhões convergem. Com um
+## inimigo na linha de tiro ela trava nele (vai para a distância dele, fecha e
+## fica vermelha) e os tiros convergem ali.
+const DIST_MIRA := 48.0
+const MIRA_TELA := 0.15       # tamanho na tela (fração da distância até a câmera)
+var mira: MeshInstance3D
+var dist_mira := DIST_MIRA
+var _mat_mira: ShaderMaterial
+var _trava := 0.0
+var _travado := false
+var _claroes: Array = []      # [nariz, asa direita, asa esquerda]
+var _forca_clarao := [0.0, 0.0, 0.0]
 
 var _invulneravel := 0.0
 var _cd_tiro := 0.0
@@ -79,23 +89,29 @@ func _ready() -> void:
 	add_child(area)
 	area.set_meta("entidade", self)
 	area.area_entered.connect(_ao_tocar)
-	# miras 3D
-	var mira_mat := Shaders.material("mira", {"cor": Color(0.35, 1.0, 0.6, 0.9)})
-	var mira_mat2 := Shaders.material("mira", {"cor": Color(0.35, 1.0, 0.6, 0.6), "centro": 0.0})
-	mira_perto = MeshInstance3D.new()
+	# a mira (uma só), lá fora no mundo
+	_mat_mira = Shaders.material("mira", {"cor": Color(0.35, 1.0, 0.6, 0.95)})
+	mira = MeshInstance3D.new()
 	var q1 := QuadMesh.new()
-	q1.size = Vector2(2.6, 2.6)
-	mira_perto.mesh = q1
-	mira_perto.material_override = mira_mat
-	mira_perto.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	mira_longe = MeshInstance3D.new()
+	q1.size = Vector2(1.0, 1.0)
+	mira.mesh = q1
+	mira.material_override = _mat_mira
+	mira.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mira.extra_cull_margin = 4.0
+	fase.add_child(mira)
+	# clarões na boca dos canhões (nariz e asas), presos à nave
+	var mat_clarao := Shaders.material("clarao")
 	var q2 := QuadMesh.new()
-	q2.size = Vector2(5.0, 5.0)
-	mira_longe.mesh = q2
-	mira_longe.material_override = mira_mat2
-	mira_longe.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	fase.add_child(mira_perto)
-	fase.add_child(mira_longe)
+	q2.size = Vector2(1.0, 1.0)
+	for pos in [Vector3(0, 0, -3.9), Vector3(2.75, -0.28, -1.45), Vector3(-2.75, -0.28, -1.45)]:
+		var c := MeshInstance3D.new()
+		c.mesh = q2
+		c.material_override = mat_clarao
+		c.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		c.position = pos
+		c.visible = false
+		pivo.add_child(c)
+		_claroes.append(c)
 	automatico = Game.args.has("auto")
 
 
@@ -191,6 +207,11 @@ func _physics_process(delta: float) -> void:
 	_mat_escudo.set_shader_parameter("intensidade", maxf(0.0, intens - delta * 3.0) if not girando() else 0.8)
 	_animar_chamas()
 	_atualizar_miras()
+
+
+## Segura os canhões por alguns segundos (ex.: descida atmosférica no início).
+func travar_tiro(segundos: float) -> void:
+	_cd_tiro = maxf(_cd_tiro, segundos)
 
 
 func _processar_acoes(delta: float) -> void:
@@ -297,7 +318,43 @@ func _atirar() -> void:
 
 
 func _tiro(pos: Vector3, direcao: Vector3, rapidez: float, dano: float, tipo: String, avanco: Vector3) -> void:
-	fase.projeteis.disparar_jogador(pos, direcao * rapidez + avanco, dano, tipo)
+	# os canhões convergem no ponto da mira; o leque/espalhamento da arma
+	# continua valendo em volta dessa linha
+	var reto := direcao_mira()
+	var conv := (pivo.global_position + reto * dist_mira - pos).normalized()
+	var d := direcao
+	if reto.dot(conv) < 0.99999:
+		d = Basis(Quaternion(reto, conv)) * direcao
+	fase.projeteis.disparar_jogador(pos, d * rapidez + avanco, dano, tipo)
+	_clarao(pos, tipo)
+
+
+## Acende o clarão do canhão mais próximo da posição do tiro.
+func _clarao(pos: Vector3, tipo: String) -> void:
+	var l := pivo.global_transform.affine_inverse() * pos
+	var i := 0 if absf(l.x) < 1.0 else (1 if l.x > 0.0 else 2)
+	var c := _claroes[i] as MeshInstance3D
+	var cor := Projeteis.cor_tiro(tipo)
+	# na cabine o clarão do nariz fica bem na frente dos olhos: menor
+	var esc := 1.7 if i != 0 else (0.7 if fase.modo_camera == 0 else 1.5)
+	if tipo in ["canhao", "plasma"]:
+		esc *= 1.3
+	c.scale = Vector3.ONE * esc * randf_range(0.85, 1.15)
+	c.set_instance_shader_parameter("cor", Vector3(cor.r, cor.g, cor.b))
+	c.set_instance_shader_parameter("giro", randf() * TAU)
+	c.set_instance_shader_parameter("forca", 1.0)
+	c.visible = true
+	_forca_clarao[i] = 1.0
+
+
+func _apagar_claroes(delta: float) -> void:
+	for i in _claroes.size():
+		if _forca_clarao[i] <= 0.0:
+			continue
+		_forca_clarao[i] = maxf(0.0, float(_forca_clarao[i]) - delta * 15.0)
+		var c := _claroes[i] as MeshInstance3D
+		c.set_instance_shader_parameter("forca", _forca_clarao[i])
+		c.visible = _forca_clarao[i] > 0.0
 
 
 func receber_dano(qtd: float, _ponto: Vector3 = Vector3.ZERO) -> void:
@@ -327,8 +384,7 @@ func morrer() -> void:
 	vivo = false
 	modelo.visible = false
 	escudo_visual.visible = false
-	mira_perto.visible = false
-	mira_longe.visible = false
+	mira.visible = false
 	Efeitos.explosao(fase, global_position, 4.5, fase.tema)
 	Game.sfx.tocar("explosao_grande")
 	morreu.emit()
@@ -366,13 +422,41 @@ func _animar_chamas() -> void:
 
 
 func _atualizar_miras() -> void:
+	var delta := get_physics_process_delta_time()
+	_apagar_claroes(delta)
 	var dir := direcao_mira()
 	var p := pivo.global_position
-	mira_perto.global_position = p + dir * 22.0
-	mira_longe.global_position = p + dir * 48.0
-	var visivel := fase.estado == "jogando" or fase.estado == "chefe"
-	mira_perto.visible = visivel
-	mira_longe.visible = visivel
+	# procura o inimigo mais próximo na linha de tiro (cone estreito)
+	var melhor := -1.0
+	for e in get_tree().get_nodes_in_group("inimigos"):
+		var ini := e as Inimigo
+		if ini == null or not ini.vivo:
+			continue
+		var v := ini.global_position - p
+		var t := v.dot(dir)
+		if t < 12.0 or t > 280.0:
+			continue
+		var tol := ini.raio + 1.2 + t * 0.03
+		if (v - dir * t).length_squared() < tol * tol and (melhor < 0.0 or t < melhor):
+			melhor = t
+	if fase.chefe != null and is_instance_valid(fase.chefe) and fase.estado == "chefe":
+		var v := fase.chefe.global_position - p
+		var t := v.dot(dir)
+		if t > 12.0 and t < 320.0 and (v - dir * t).length() < 7.0 + t * 0.03 and (melhor < 0.0 or t < melhor):
+			melhor = t
+	var travou := melhor > 0.0
+	var dist_alvo := clampf(melhor, 25.0, 140.0) if travou else DIST_MIRA
+	dist_mira = lerpf(dist_mira, dist_alvo, 1.0 - exp(-14.0 * delta))
+	_trava = move_toward(_trava, 1.0 if travou else 0.0, delta * 7.0)
+	if travou and not _travado:
+		Game.sfx.tocar("menu", -20.0, 0.0)
+	_travado = travou
+	mira.global_position = p + dir * dist_mira
+	var cam := get_viewport().get_camera_3d()
+	var d_cam := cam.global_position.distance_to(mira.global_position) if cam else dist_mira
+	mira.scale = Vector3.ONE * d_cam * MIRA_TELA * (1.0 - _trava * 0.1)
+	_mat_mira.set_shader_parameter("trava", _trava)
+	mira.visible = (fase.estado == "jogando" or fase.estado == "chefe") and not fase.em_descida()
 
 
 ## Piloto automático usado nos testes (--auto): desvia e atira sem parar.

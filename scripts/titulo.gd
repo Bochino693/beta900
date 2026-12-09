@@ -253,22 +253,36 @@ func _menu_principal() -> void:
 		var r := Game.resumo_slot(str(ids[0]))
 		_botao("CONTINUAR — %s" % _curto(str(r["nome"]).to_upper(), 16), _com_credito.bind(Game.continuar_ultimo), _texto_slot(r, "ÚLTIMO JOGO"))
 		_botao("Jogos salvos (%d)" % ids.size(), _menu_jogos_salvos, "JOGOS SALVOS\n\nVeja os últimos jogos do Modo História — o nome de cada piloto, a fase onde parou e o progresso — e continue qualquer um deles.")
-		_botao("Hangar — %s" % _curto(str(r["nome"]).to_upper(), 16), _abrir_hangar.bind(str(ids[0])), "HANGAR DA X-1\n\nPinte a nave, troque a cor do propulsor e fabrique armas, escudos, motores, cascos e módulos com os estelares ✦ e os fragmentos recolhidos nas fases da campanha.\n\nJogo: %s" % str(r["nome"]))
+		_botao("Hangar — %s" % _curto(str(r["nome"]).to_upper(), 16), _abrir_hangar.bind(str(ids[0])), "HANGAR DA X-1\n\nPinte a nave, troque a cor do propulsor e fabrique armas, escudos, motores, cascos e módulos com os estelares ✦ e os fragmentos recolhidos nas fases da campanha. A nave que você monta aqui é a que voa no Modo Aventura (peças e pintura) e no Arcade (pintura).\n\nJogo: %s" % str(r["nome"]))
 		_botao("MODO HISTÓRIA — Novo jogo", _iniciar_historia, desc_hist + "\n\nUm jogo novo não apaga os outros: ele aparece na lista de jogos salvos.")
 	else:
 		_botao("MODO HISTÓRIA", _iniciar_historia, desc_hist)
 	var desc_arc := "MODO ARCADE — CAÇA AO ALVO\n\nVoe pelo mapa da galáxia e escolha as fases: planetas e portais de rota. Cada fase é uma partida rápida de 90 segundos — acerte alvos em velocidade crescente e bata a META de pontos. Vidas: %d. Perdeu todas, a corrida recomeça do começo." % Game.vidas_iniciais()
+	var abertas := Game.arenas_arcade().size()
+	var total := Game.arenas_arcade_total()
+	desc_arc += "\n\nFASES LIBERADAS: %d de %d. O mapa do Arcade é o mapa da sua história: cada planeta e rota que você abre no Modo História vira uma fase do Arcade." % [abertas, total]
 	desc_arc += "\n\n" + _texto_placar()
-	_botao("MODO ARCADE", Game.ir_para_arcade, desc_arc)
+	_botao("MODO ARCADE" if abertas >= total else "MODO ARCADE  (%d/%d fases)" % [abertas, total], Game.ir_para_arcade, desc_arc)
 	var rec := Game.recorde("aventura")
-	var desc_av := "MODO AVENTURA\n\nSó você dentro da cabine da X-1, no espaço infinito. Voe livremente em primeira pessoa, sobreviva a ondas de caças robóticos, campos de asteroides e buracos negros, colete energia e bata o seu recorde."
-	if rec > 0:
-		desc_av += "\n\nRecorde: %d pontos" % rec
-	_botao("MODO AVENTURA", _com_credito.bind(Game.ir_para_aventura), desc_av)
+	var desc_av := "MODO AVENTURA — PATRULHA LIVRE\n\nSó você dentro da cabine, no espaço infinito. Voe livremente em primeira pessoa, sobreviva a ondas de caças robóticos, campos de asteroides e buracos negros, colete energia e bata o seu recorde."
+	if Game.aventura_liberada():
+		var ids := Game.lista_slots()
+		var r := Game.resumo_slot(str(ids[0]))
+		desc_av += "\n\nNave: a do piloto %s — com as peças, a pintura e o propulsor do hangar." % str(r["nome"]).to_upper()
+		if rec > 0:
+			desc_av += "\n\nRecorde: %d pontos" % rec
+		_botao("MODO AVENTURA", _com_credito.bind(Game.ir_para_aventura), desc_av)
+	else:
+		desc_av += "\n\nBLOQUEADO — conclua a primeira missão do Modo História (Nerídia, o Planeta do Mar) para liberar a patrulha livre."
+		_botao("MODO AVENTURA  — BLOQUEADO", _aventura_bloqueada, desc_av)
 	_botao("Opções", _menu_opcoes, "Qualidade gráfica, tela cheia e volume.")
 	_botao("Controles", _menu_controles, "Veja os comandos do controle, do gabinete e do teclado.")
 	_botao("Sair", get_tree().quit, "")
 	_ajustar_lista()
+
+
+func _aventura_bloqueada() -> void:
+	Game.sfx.tocar("alerta", -8.0, 0.0)
 
 
 ## Abre o hangar do jogo salvo escolhido (o inventário é de cada jogo salvo).
@@ -387,7 +401,7 @@ func _texto_placar() -> String:
 func _menu_opcoes() -> void:
 	_limpar_menu()
 	_menu.remove_meta("principal")
-	var q := _botao("Qualidade gráfica: " + Game.nome_qualidade(), Callable(), "Baixa: para placas simples (FSR, sem sombras)\nMédia: sombras e SSAO\nAlta: névoa volumétrica, reflexos SSR e MSAA 2x (padrão)\nUltra: iluminação indireta SSIL, MSAA 4x e mais detalhes\n\nSe o jogo pesar, o próprio jogo reduz a resolução 3D e corta efeitos caros. Aperte F3 para ver os quadros por segundo.")
+	var q := _botao("Qualidade gráfica: " + Game.nome_qualidade(), Callable(), ("Placa de vídeo: %s\n\n" % RenderingServer.get_video_adapter_name()) + "Automática: o jogo escolhe pela sua placa e se ajusta sozinho (padrão)\nBaixa: para placas simples (FSR, sem sombras)\nMédia: sombras e SSAO\nAlta: névoa volumétrica, reflexos SSR e MSAA 2x\nUltra: iluminação indireta SSIL e MSAA 4x\n\nOs modelos têm a mesma forma em todas: muda só o acabamento. Se pesar, o jogo reduz a resolução 3D e corta efeitos caros. F3 mostra os quadros por segundo.")
 	q.pressed.connect(_ciclar_qualidade.bind(q))
 	var t := _botao("Tela cheia: " + _sim_nao(bool(Game.config["tela_cheia"])), Callable(), "Também pode usar F11 a qualquer momento.")
 	t.pressed.connect(_ciclar_tela.bind(t))

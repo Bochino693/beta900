@@ -48,6 +48,19 @@ static func brilho(cor: Color, energia: float = 3.0, aditivo: bool = false) -> S
 	return m
 
 
+## Emblema da TEG numa placa quadrada (de frente para +Z), lado = tamanho em
+## metros. emissao > 0 deixa a placa retroiluminada (painéis da cabine).
+static func emblema_teg(tamanho: float = 1.0, emissao: float = 0.0) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	var q := QuadMesh.new()
+	q.size = Vector2(tamanho, tamanho)
+	mi.mesh = q
+	mi.material_override = Shaders.material("emblema_teg", {"emissao": emissao})
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.name = "EmblemaTEG"
+	return mi
+
+
 static func vidro(cor: Color, alfa: float = 0.35) -> StandardMaterial3D:
 	var chave := "v%s|%.2f" % [cor.to_html(), alfa]
 	if _mats.has(chave):

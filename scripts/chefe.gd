@@ -80,7 +80,9 @@ func _ready() -> void:
 		"vespa":
 			modelo = Modelos.chefe_vespa()
 		"fragata":
-			modelo = Modelos.chefe_fragata()
+			# versão esculpida (módulo de rotas), com a antiga como reserva
+			var mf: Variant = Modelos.do_modulo("chefe", tipo)
+			modelo = mf if mf is Node3D else Modelos.chefe_fragata()
 		"soldador":
 			modelo = Modelos.chefe_soldador()
 		"rei_mar":

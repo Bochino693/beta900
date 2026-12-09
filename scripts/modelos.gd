@@ -307,6 +307,8 @@ const MODULOS := [
 	"res://scripts/modelos_naves.gd", "res://scripts/modelos_criaturas.gd",
 	"res://scripts/modelos_ignea.gd", "res://scripts/modelos_glacialis.gd",
 	"res://scripts/modelos_arenaria.gd", "res://scripts/modelos_supremos.gd",
+	# módulos das fases antigas refeitas (ignorados enquanto não existirem)
+	"res://scripts/modelos_rotas.gd", "res://scripts/modelos_selva.gd", "res://scripts/modelos_ferrum.gd",
 	"res://scripts/modelos_povos.gd",
 ]
 static var _mods: Array = []

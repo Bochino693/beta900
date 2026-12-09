@@ -583,9 +583,9 @@ static func _guarda() -> Node3D:
 	var m := mats("nave")
 	for p in ["corpo", "asa_d", "asa_e"]:
 		encaixar(r, "guarda_" + p, m)
-	halo(r, Vector3(0, 0.35, -0.8), 0.32, RUBI, 0.7)
+	halo(r, Vector3(0, 0.64, -2.3), 0.2, RUBI, 0.55)
 	for s: float in [-1.0, 1.0]:
-		halo(r, Vector3(0.8 * s, -0.05, 2.25), 0.3, AMBAR, 1.2)
+		halo(r, Vector3(0.8 * s, -0.05, 2.3), 0.3, AMBAR, 1.2)
 	return r
 
 
@@ -608,7 +608,7 @@ static func _torreta() -> Node3D:
 	encaixar(r, "torreta_base", m)
 	var cab := pivo(r, "Cabeca", Vector3(0, 2.6, 0))
 	encaixar(cab, "torreta_cabeca", m)
-	halo(cab, Vector3(0, 0.35, -0.6), 0.35, RUBI, 0.9)
+	halo(cab, Vector3(0, 0.38, -1.3), 0.32, RUBI, 0.9)
 	r.set_meta("cabeca", cab)
 	r.set_meta("virar", false)
 	r.set_meta("centro", Vector3(0, 2.4, 0))

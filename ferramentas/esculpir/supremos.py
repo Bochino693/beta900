@@ -1439,286 +1439,605 @@ def cid_arco():
 
 # =============================================================================
 #  GUARDA IMPERIAL — inimigos (8 a 30 mil triângulos cada)
+#  Superfície dura vista de perto: chanfros duplos (facetas a 30° e 60° em
+#  cada aresta e faceta de canto), placas em camadas, frisos, grelhas de
+#  refrigeração, parafusos, sensores com lente, bocais com pétalas, canos com
+#  aletas e freio de boca, atuadores hidráulicos.
 # =============================================================================
-def _anel_oct(z, w, h, cx=0.0, cy=0.0, bisel=0.3):
-    """Seção octogonal (meia-largura w, meia-altura h) no plano XY em z."""
-    b = min(w, h) * bisel
-    return np.array([(cx + w, cy - h + b, z), (cx + w, cy + h - b, z), (cx + w - b, cy + h, z), (cx - w + b, cy + h, z),
-                     (cx - w, cy + h - b, z), (cx - w, cy - h + b, z), (cx - w + b, cy - h, z), (cx + w - b, cy - h, z)])
+def bloco2(k, campo, c, meia, r, R=None, cortes=(), sombra=True):
+    """Caixa com CHANFRO DUPLO: cada aresta vira duas facetas (30° e 60°)
+    tangentes a um raio r e cada canto ganha uma faceta triangular.
+    cortes: [(normal, ponto)] extras no referencial local."""
+    h = np.asarray(meia, float)
+    r = min(float(r), float(h.min()) * 0.95)
+    cc = h - r
+    pl, tg = [], []
+    for e in range(3):
+        for s in (1.0, -1.0):
+            n = np.zeros(3)
+            n[e] = s
+            pl.append((n, h[e]))
+            tg.append("b")
+    for (a, b_) in ((0, 1), (0, 2), (1, 2)):
+        for sa in (1.0, -1.0):
+            for sb in (1.0, -1.0):
+                for th in (math.pi / 6, math.pi / 3):
+                    n = np.zeros(3)
+                    n[a] = sa * math.cos(th)
+                    n[b_] = sb * math.sin(th)
+                    pl.append((n, cc[a] * math.cos(th) + cc[b_] * math.sin(th) + r))
+                    tg.append("q")
+    for sx in (1.0, -1.0):
+        for sy in (1.0, -1.0):
+            for sz in (1.0, -1.0):
+                n = np.array([sx, sy, sz]) / math.sqrt(3.0)
+                pl.append((n, float((cc * np.abs(n)).sum()) + r))
+                tg.append("q")
+    for (n, q) in cortes:
+        n = unit(n)
+        pl.append((n, float(n.dot(np.asarray(q, float)))))
+        tg.append("b")
+    k.entrar(c, R)
+    k.convexo(campo, pl, tg, sombra=sombra)
+    k.sair()
+
+
+def _secao_rr(z, w, h, b, m=2, cx=0.0, cy=0.0, wt=None, b_inf=None):
+    """Seção com os cantos em chanfro múltiplo (m facetas por canto) no plano
+    XY em z. wt: meia-largura do topo (trapézio); b_inf: chanfro de baixo."""
+    wt = w if wt is None else wt
+    b_inf = b if b_inf is None else b_inf
+    pts = []
+    for (x, y, a0, bb) in ((w, -h, -90.0, b_inf), (wt, h, 0.0, b), (-wt, h, 90.0, b), (-w, -h, 180.0, b_inf)):
+        bb = min(bb, abs(x) * 0.95, h * 0.95)
+        ox = x - math.copysign(bb, x)
+        oy = y - math.copysign(bb, y)
+        for j in range(m + 1):
+            a = math.radians(a0 + 90.0 * j / m)
+            pts.append((cx + ox + bb * math.cos(a), cy + oy + bb * math.sin(a), z))
+    return np.array(pts)
+
+
+def _u_fora(u, v, fora):
+    """Devolve u ou -u para que u x v aponte para fora."""
+    u = np.asarray(u, float)
+    return u if np.cross(u, v).dot(fora) >= 0 else -u
+
+
+def bocal(k, c, eixo, r, comp, n=16, petalas=12, C="casco", A="aco", O="ouro", M="luz_motor"):
+    """Bocal de propulsor (a saída aponta para +eixo): carenagem com flange
+    de ouro, parede interna, pétalas de exaustão, cone central e brasa."""
+    R = base_y(eixo)
+    c = np.asarray(c, float)
+    ax = R @ np.array([0, 1.0, 0])
+    f = math.pi / n
+    k.revolver(C, [(0.0, 0.0), (r, 0.0), (r * 1.04, comp * 0.28), (r * 1.13, comp * 0.32), (r * 1.13, comp * 0.44),
+                   (r * 1.03, comp * 0.48), (r * 0.97, comp), (r * 0.86, comp), (r * 0.8, comp * 0.62),
+                   (0.0, comp * 0.62)], n, c=c, R=R, fase=f,
+               tags=["b", "b", "q", "b", "q", "b", "q", "b", "b", "b"], ao_convexo=False)
+    k.anel(O, c + ax * comp * 0.38, n, r * 1.19, r * 1.0, comp * 0.04, R=R, fase=f)
+    k.disco(M, c + ax * comp * 0.63, n, r * 0.8, comp * 0.01, R=R, fase=f, sombra=False)
+    k.revolver(A, [(0.0, comp * 0.62), (r * 0.34, comp * 0.62), (r * 0.2, comp * 0.8), (0.0, comp * 0.92)], 8, c=c, R=R,
+               fase=F8)
+    for i in range(petalas):
+        a = 2 * math.pi * (i + 0.5) / petalas
+        d = R @ np.array([math.cos(a), 0, math.sin(a)])
+        t = R @ np.array([-math.sin(a), 0, math.cos(a)])
+        k.bloco(A, c + d * r * 1.0 + ax * comp * 0.76, (r * math.pi / petalas * 0.8, comp * 0.2, r * 0.035),
+                ch=r * 0.02, R=base(t, unit(ax + d * 0.12)))
+
+
+def cano(k, a, b, r, n=16, aletas=6, C="casco", A="aco", O="ouro", E="escuro"):
+    """Cano de arma de a (culatra) até b (boca): luva de recuo, flange de
+    ouro, aletas de refrigeração e freio de boca com quatro fendas."""
+    a = np.asarray(a, float)
+    b = np.asarray(b, float)
+    d = unit(b - a)
+    L = np.linalg.norm(b - a)
+    f = math.pi / n
+    R = base_y(d)
+    k.haste(A, a, b - d * L * 0.08, r, n, fase=f)
+    k.haste(C, a, a + d * L * 0.32, r * 1.65, n, ch=r * 0.25, fase=f)
+    k.haste(O, a + d * L * 0.32, a + d * L * 0.36, r * 1.85, n, ch=r * 0.15, fase=f)
+    for i in range(aletas):
+        p = a + d * L * (0.44 + 0.3 * i / max(aletas - 1, 1))
+        k.disco(A, p, n, r * 1.45, L * 0.009, ch=r * 0.08, R=R, fase=f)
+    q = b - d * L * 0.12
+    k.revolver(C, [(r * 0.55, 0.0), (r * 1.4, 0.0), (r * 1.55, L * 0.02), (r * 1.55, L * 0.1), (r * 1.4, L * 0.12),
+                   (r * 0.55, L * 0.12)], n, c=q, R=R, fase=f, tags=["b", "q", "b", "q", "b", "b"], ao_convexo=False)
+    for j in range(4):
+        aa = 2 * math.pi * j / 4 + math.pi / 4
+        rd = R @ np.array([math.cos(aa), 0, math.sin(aa)])
+        k.bloco(E, q + d * L * 0.06 + rd * r * 1.5, (r * 0.3, L * 0.032, r * 0.12), R=base(np.cross(d, rd), d),
+                sombra=False)
+
+
+def sensor(k, c, eixo, r, L="luz", O="ouro", E="escuro", A="aco", n=12):
+    """Sensor: capuz de aço chanfrado, fundo escuro, aro de ouro e lente."""
+    c = np.asarray(c, float)
+    e = unit(eixo)
+    R = base_y(e)
+    k.revolver(A, [(r * 0.9, -r * 0.5), (r * 1.25, -r * 0.5), (r * 1.32, r * 0.05), (r * 1.16, r * 0.26),
+                   (r * 0.92, r * 0.12)], n, c=c, R=R, fase=math.pi / n, tags=["b", "q", "b", "q", "b"],
+               ao_convexo=False)
+    k.disco(E, c - e * r * 0.22, n, r * 0.95, r * 0.25, R=R, fase=math.pi / n)
+    k.anel(O, c + e * r * 0.02, n, r * 1.0, r * 0.78, r * 0.07, R=R, fase=math.pi / n)
+    k.gema(L, c + e * r * 0.02, r * 0.62, r * 0.55, eixo=e, n=8)
 
 
 def guarda_corpo():
-    """Caça da Guarda: fuselagem octogonal em camadas, mandíbulas de ouro,
-    fenda-olho rubi, tomadas de ar com grelha, espinha dorsal, quilha e
-    duas nacelas com bocal."""
+    """Caça da Guarda: fuselagem de seção em chanfro duplo, carapaça em
+    placas, visor-fenda rubi, queixo com três lentes, mandíbulas serrilhadas,
+    tomadas de ar com grelha e defletor, nacelas com aletas e bocal de
+    pétalas, canhões de nariz, casulos de mísseis, respiros dorsais,
+    derivas com luz de posição e grelha de exaustão na popa."""
     k = Kit()
-    C, O, L, E, A, M = "casco", "ouro", "luz", "escuro", "aco", "luz_motor"
-    k.loft(C, [_anel_oct(-3.3, 0.18, 0.14, cy=0.05), _anel_oct(-2.4, 0.55, 0.38, cy=0.1), _anel_oct(-1.0, 0.92, 0.62, cy=0.15),
-               _anel_oct(0.6, 1.02, 0.7, cy=0.1), _anel_oct(1.9, 0.85, 0.55), _anel_oct(2.55, 0.6, 0.42)])
-    # carapaça dorsal em duas placas e espinha de ouro
-    for (z0, z1, w) in ((-2.5, -0.6, 0.62), (-0.45, 1.9, 0.78)):
-        k.chapa(C, (0, 0.62 if z0 < -1 else 0.82, (z0 + z1) * 0.5), (1, 0, 0), (0, 0.16 if z0 < -1 else 0.0, -1),
-                [(-w, -(z1 - z0) * 0.5), (w, -(z1 - z0) * 0.5), (w * 0.72, (z1 - z0) * 0.5), (-w * 0.72, (z1 - z0) * 0.5)],
-                0.1, ch=0.04)
-    k.lamina(O, (0, 0.95, 1.7), (0, 0.78, -2.2), 0.16, 0.22, (1, 0, 0))
-    k.lamina(C, (0, -0.55, 1.6), (0, -0.95, -1.4), 0.24, 0.5, (1, 0, 0), ombro=0.3)
-    # fenda-olho e moldura
-    k.bloco(E, (0, 0.42, -1.1), (0.42, 0.1, 0.5), R=rot(x=-14))
-    k.bloco(L, (0, 0.43, -1.15), (0.3, 0.035, 0.4), R=rot(x=-14), sombra=False)
+    C, O, L, E, A, Q = "casco", "ouro", "luz", "escuro", "aco", "laca"
+    secs = [(-3.35, .16, .12, .06, .05), (-2.9, .36, .26, .11, .08), (-2.4, .55, .38, .16, .1),
+            (-1.7, .78, .52, .22, .13), (-1.0, .92, .62, .26, .15), (-0.2, 1.0, .68, .28, .14),
+            (0.6, 1.02, .7, .28, .1), (1.3, .95, .62, .26, .06), (1.9, .85, .55, .24, .02),
+            (2.3, .7, .48, .2, .0), (2.55, .6, .42, .18, .0)]
+    k.loft(C, [_secao_rr(z, w, h, b, m=2, cy=cy, wt=w * 0.8) for (z, w, h, b, cy) in secs])
+    # carapaça dorsal em duas placas (o vão entre elas é o sulco) e couraças
+    k.chapa(C, (0, 0.72, -1.15), (1, 0, 0), (0, -0.13, -1), [(-.66, -.6), (.66, -.6), (.5, .6), (-.5, .6)], 0.1, ch=0.04)
+    k.chapa(C, (0, 0.76, 0.72), (1, 0, 0), (0, 0.1, -1), [(-.78, -1.18), (.78, -1.18), (.56, 1.12), (-.56, 1.12)], 0.1,
+            ch=0.04)
     for s in (-1, 1):
-        k.filete(O, (s * 0.46, 0.4, -1.55), (s * 0.46, 0.5, -0.65), (s * 0.3, 1, 0), 0.08, 0.08)
-    # mandíbulas de ouro
+        bloco2(k, C, (s * 0.36, 0.86, -1.1), (0.2, 0.05, 0.42), 0.03, R=rot(x=-7.4))
+        bloco2(k, C, (s * 0.38, 0.93, 0.25), (0.22, 0.05, 0.5), 0.03, R=rot(x=5.7))
+        faixa_parafusos(k, A, (s * 0.62, 0.85, 0.85), (s * 0.68, 0.78, 1.65), (0, 1, 0.1), 4, 0.03, 0.025)
+    k.lamina(O, (0, 0.97, 1.6), (0, 0.86, -1.7), 0.16, 0.2, (1, 0, 0))
+    k.lamina(C, (0, -0.55, 1.6), (0, -0.95, -1.4), 0.24, 0.5, (1, 0, 0), ombro=0.3)
+    # visor-fenda no dorso do nariz
+    bloco2(k, E, (0, 0.52, -2.2), (0.34, 0.08, 0.42), 0.04, R=rot(x=-14))
+    k.entrar((0, 0.52, -2.2), rot(x=-14))
+    for (dz, w) in ((-0.17, 0.24), (0.06, 0.2)):
+        k.bloco(L, (0, 0.075, dz), (w, 0.02, 0.035), ch=0.008, sombra=False)
+    k.sair()
+    for s in (-1, 1):
+        k.filete(O, (s * 0.37, 0.5, -2.6), (s * 0.37, 0.7, -1.8), (s * 0.3, 1, 0), 0.06, 0.07)
+    # queixo com o trio de lentes
+    bloco2(k, C, (0, -0.2, -2.5), (0.2, 0.09, 0.36), 0.035)
+    for x in (-0.11, 0.0, 0.11):
+        sensor(k, (x, -0.2, -2.88), (0, -0.1, -1), 0.048)
+    # mandíbulas de ouro com dentes
     for s in (-1, 1):
         k.lamina(O, (s * 0.5, -0.05, -1.6), (s * 0.32, -0.12, -4.0), 0.36, 0.2, (0, 1, 0), ombro=0.2)
         k.lamina(C, (s * 0.62, 0.1, -1.2), (s * 0.48, 0.02, -3.1), 0.28, 0.16, (0, 1, 0), ombro=0.25)
-    # tomadas de ar laterais
+        for t in (0.22, 0.36, 0.5, 0.64):
+            z = -1.6 - 2.4 * t
+            x = 0.5 - 0.18 * t - 0.07
+            y = -0.05 - 0.07 * t - 0.04
+            k.lamina(O, (s * x, y, z), (s * (x - 0.13), y, z - 0.07), 0.09, 0.05, (0, 1, 0))
+    # tomadas de ar laterais: carenagem, grelha, defletor e parafusos
     for s in (-1, 1):
-        k.bloco(C, (s * 0.98, -0.12, -0.4), (0.22, 0.32, 0.8), ch=0.06, cortes=[(unit((0, 0, -1)), (0, 0, -0.6))])
-        k.grelha((s * 1.0, -0.12, -1.21), (s, 0, 0), (0, 1, 0), 0.34, 0.5, 4, 0.06, moldura=O, fundo=E, aleta=A)
-        k.parafusos(A, [(s * 1.21, y, z) for y in (-0.3, 0.06) for z in (-0.6, 0.0)], (s, 0, 0), 0.04, 0.03)
-    # nacelas
+        bloco2(k, C, (s * 0.98, -0.12, -0.35), (0.24, 0.34, 0.6), 0.06)
+        k.grelha((s * 0.98, -0.12, -0.96), (-1, 0, 0), (0, 1, 0), 0.34, 0.5, 7, 0.07, moldura=O, fundo=E, aleta=A)
+        k.parafusos(A, [(s * 1.23, y, z) for y in (-0.36, -0.12, 0.12) for z in (-0.7, -0.1)], (s, 0, 0), 0.035, 0.03)
+        k.filete(Q, (s * 1.23, 0.2, -0.85), (s * 1.23, 0.2, 0.15), (s, 0, 0), 0.06, 0.02)
+    # nacelas: casco com cintas, aletas, linha de combustível e bocal
     for s in (-1, 1):
-        k.revolver(C, [(0.0, 0.0), (0.36, 0.0), (0.42, 0.12), (0.42, 1.05), (0.48, 1.12), (0.48, 1.32), (0.4, 1.42),
-                       (0.3, 1.25), (0.0, 1.25)], 12, c=(s * 0.8, -0.05, 1.2), R=EIXO_Z, fase=math.pi / 12,
-                   tags=["b", "q", "b", "q", "b", "q", "q", "b", "b"], ao_convexo=False)
-        k.anel(O, (s * 0.8, -0.05, 2.25), 8, 0.5, 0.4, 0.06, R=EIXO_Z, fase=F8)
-        k.disco(M, (s * 0.8, -0.05, 2.47), 8, 0.28, 0.02, R=EIXO_Z, fase=F8, sombra=False)
-        for i in range(4):
-            a = math.pi / 4 + i * math.pi / 2
+        cx = s * 0.8
+        k.revolver(C, [(0.0, 0.0), (0.3, 0.0), (0.38, 0.05), (0.42, 0.14), (0.42, 0.42), (0.47, 0.46), (0.47, 0.56),
+                       (0.42, 0.6), (0.42, 0.82), (0.45, 0.86), (0.45, 0.92), (0.0, 0.92)], 16, c=(cx, -0.05, 1.1),
+                   R=EIXO_Z, fase=math.pi / 16, tags=["b", "q", "q", "b", "q", "b", "q", "b", "q", "b", "b", "b"],
+                   ao_convexo=False)
+        k.anel(O, (cx, -0.05, 1.08), 16, 0.34, 0.24, 0.025, R=EIXO_Z, fase=math.pi / 16)
+        k.revolver(A, [(0.0, 0.0), (0.22, 0.0), (0.0, 0.14)], 8, c=(cx, -0.05, 1.08), R=EIXO_MZ, fase=F8)
+        bocal(k, (cx, -0.05, 2.0), (0, 0, 1), 0.4, 0.42, n=16, petalas=12)
+        for i in range(12):
+            a = 2 * math.pi * (i + 0.5) / 12
             d = np.array([math.cos(a), math.sin(a), 0])
-            k.bloco(A, np.array([s * 0.8, -0.05, 2.55]) + d * 0.36, (0.1, 0.02, 0.16), R=base(d, (0, 0, 1)))
-    # faixa de parafusos e frisos
-    k.filete(O, (-0.9, 0.55, 0.0), (0.9, 0.55, 0.0), (0, 1, 0), 0.07, 0.05)
-    faixa_parafusos(k, A, (-0.7, 0.92, 0.3), (0.7, 0.92, 0.3), (0, 1, 0), 6, 0.035, 0.03)
-    # placas laterais sobrepostas com rebites
+            if d[0] * s < -0.35:
+                continue
+            k.bloco(A, np.array([cx, -0.05, 1.82]) + d * 0.47, (0.06, 0.012, 0.14), ch=0.008,
+                    R=base(d, (0, 0, 1)) @ rot(x=90))
+        k.haste(A, (cx + s * 0.1, 0.4, 1.2), (cx + s * 0.1, 0.4, 1.95), 0.035, 6)
+        for z in (1.3, 1.62, 1.9):
+            k.bloco(O, (cx + s * 0.1, 0.4, z), (0.06, 0.05, 0.03), ch=0.01)
+        k.chapa(C, (cx + s * 0.41, -0.05, 1.5), (0, 0, -s), (0, 1, 0), [(-.22, -.16), (.22, -.16), (.18, .16), (-.18, .16)],
+                0.04, ch=0.015)
+        k.parafusos(A, [(cx + s * 0.465, y, z) for y in (-0.17, 0.07) for z in (1.32, 1.68)], (s, 0, 0), 0.025, 0.02)
+    # placas laterais sobrepostas com rebites e veio de laca
     for s in (-1, 1):
         for j, (z0, z1, w) in enumerate(((-2.1, -1.15, 0.62), (-1.05, 0.45, 0.95), (0.55, 1.75, 0.98))):
             zc = (z0 + z1) * 0.5
             k.chapa(C, (s * (w + 0.01), 0.18, zc), (0, 0, -s), (0, 1, 0),
                     [(-(z1 - z0) * 0.5, -0.22), ((z1 - z0) * 0.5, -0.22), ((z1 - z0) * 0.45, 0.2), (-(z1 - z0) * 0.5, 0.2)],
                     0.05, ch=0.02)
-            faixa_parafusos(k, A, (s * (w + 0.06), 0.33, z0 + 0.1), (s * (w + 0.06), 0.33, z1 - 0.1), (s, 0, 0), 4, 0.03, 0.025)
+            faixa_parafusos(k, A, (s * (w + 0.06), 0.33, z0 + 0.1), (s * (w + 0.06), 0.33, z1 - 0.1), (s, 0, 0), 5, 0.03,
+                            0.025)
+            faixa_parafusos(k, A, (s * (w + 0.06), 0.02, z0 + 0.1), (s * (w + 0.06), 0.02, z1 - 0.1), (s, 0, 0), 5, 0.03,
+                            0.025)
         # canhões de nariz
-        x = s * 0.26
-        k.haste(A, (x, -0.32, -1.2), (x, -0.32, -3.05), 0.06, 8)
-        k.haste(C, (x, -0.32, -1.0), (x, -0.32, -1.9), 0.11, 8, ch=0.02)
-        for z in (-2.3, -2.6, -2.9):
-            k.disco(O, (x, -0.32, z), 8, 0.085, 0.02, R=EIXO_Z, fase=F8)
-        # aletas de arrefecimento das nacelas
-        for i in range(8):
-            a = 2 * math.pi * i / 8 + F8
-            d = np.array([math.cos(a), math.sin(a), 0])
-            if d[0] * s < -0.5:
-                continue
-            k.bloco(A, np.array([s * 0.8, -0.05, 1.75]) + d * 0.47, (0.06, 0.012, 0.3), R=base(d, (0, 0, 1)))
-        # deriva inclinada
+        cano(k, (s * 0.26, -0.32, -1.1), (s * 0.26, -0.32, -3.15), 0.06, n=12, aletas=5)
+        # deriva inclinada com friso de ouro e luz de posição
         k.pena(C, [(0.0, -0.5), (0.85, 0.15), (0.9, 0.55), (0.0, 0.42)], 0.06, (s * 0.4, 0.62, 1.4),
                unit((s * 0.55, 1, 0)), (0, 0, 1), cume=0.5)
         k.filete(O, (s * 0.42, 0.66, 1.0), (s * 0.85, 1.4, 1.55), (s, 0, 0), 0.05, 0.04)
-    # sensor dorsal e antenas
-    k.disco(A, (0, 0.98, -0.3), 8, 0.2, 0.05, fase=F8)
-    k.haste(A, (0, 1.0, -0.3), (0, 1.5, 0.2), 0.025, 6)
-    gema_engaste(k, O, L, (0, 0.62, -2.3), 0.08, (0, 0.3, -1), garras=4, n=6)
+        k.gema(L, (s * 0.86, 1.43, 1.62), 0.05, 0.06, eixo=(s * 0.4, 1, 0.3), n=6)
+        k.parafusos(A, [(s * 0.42, 0.68, z) for z in (1.15, 1.45, 1.75)], (s * 0.3, 1, 0), 0.025, 0.02)
+        # casulo de mísseis no ventre
+        bloco2(k, A, (s * 0.42, -0.62, 0.3), (0.08, 0.08, 0.42), 0.025)
+        for dx in (-0.1, 0.1):
+            mx = s * 0.42 + dx
+            k.haste(C, (mx, -0.78, -0.25), (mx, -0.78, 0.82), 0.075, 8, ch=0.01, fase=F8)
+            k.revolver(O, [(0.0, 0.0), (0.075, 0.0), (0.06, 0.08), (0.0, 0.26)], 8, c=(mx, -0.78, -0.25), R=EIXO_MZ,
+                       fase=F8)
+            k.anel(O, (mx, -0.78, 0.1), 8, 0.085, 0.07, 0.02, R=EIXO_Z, fase=F8)
+            for i in range(4):
+                a = i * math.pi / 2 + math.pi / 4
+                d = np.array([math.cos(a), math.sin(a), 0])
+                k.bloco(C, np.array([mx, -0.78, 0.72]) + d * 0.1, (0.05, 0.008, 0.08), R=base(d, (0, 0, 1)))
+    # respiros dorsais
+    for s in (-1, 1):
+        bloco2(k, C, (s * 0.36, 0.87, 1.08), (0.17, 0.06, 0.32), 0.03)
+        k.grelha((s * 0.36, 0.93, 1.08), (1, 0, 0), (0, 0, -1), 0.24, 0.5, 6, 0.05, moldura=O, fundo=E, aleta=A)
+        sensor(k, (s * 0.3, 0.97, -0.35), (s * 0.2, 0.8, -0.6), 0.07)
+    # antena, friso e rebites do dorso
+    k.haste(A, (-0.5, 0.78, 1.55), (-0.56, 1.3, 1.95), 0.02, 6)
+    k.disco(O, (-0.5, 0.79, 1.55), 8, 0.06, 0.02, fase=F8)
+    k.filete(O, (-0.9, 0.55, 0.0), (0.9, 0.55, 0.0), (0, 1, 0), 0.07, 0.05)
+    # popa: placa com grelha de exaustão
+    bloco2(k, C, (0, 0.0, 2.6), (0.46, 0.3, 0.08), 0.04)
+    k.grelha((0, 0.0, 2.68), (1, 0, 0), (0, 1, 0), 0.62, 0.36, 5, 0.05, moldura=O, fundo=E, aleta=A)
+    gema_engaste(k, O, L, (0, 0.62, -2.62), 0.06, (0, 0.5, -1), garras=4, n=6)
     return PecaK("corpo", k, esc_ao=0.5)
 
 
 def guarda_asa():
-    """Asa em lâmina varrida para a frente: placa em duas camadas, bordo de
-    ataque de ouro, cerca, canhão sob a asa e espinho de ponta."""
+    """Asa em lâmina varrida (no referencial da asa, 6° de anédrico): placa em
+    três camadas com chanfro, couraças, bordo de ataque de ouro, cerca,
+    grelha, dois flapes de laca com dobradiças e atuadores, casulo de ponta
+    com esporão e luz, canhão sob a asa e carenagem da raiz."""
     k = Kit()
-    C, O, L, E, A = "casco", "ouro", "luz", "escuro", "aco"
+    C, O, L, E, A, Q = "casco", "ouro", "luz", "escuro", "aco", "laca"
+    k.entrar((0, 0, 0), rot(z=-6))
     asa = [(0.7, -0.9), (2.2, -1.7), (3.15, -1.55), (3.0, 0.2), (2.3, 1.2), (0.7, 1.6)]
-    k.prisma(C, asa, -0.1, 0.1, ch=0.04, R=rot(z=-6))
-    k.prisma(C, [(0.8, -0.6), (2.0, -1.2), (2.6, -1.05), (2.5, 0.3), (0.8, 1.2)], 0.1, 0.2, ch=0.04, R=rot(z=-6))
-    k.prisma(E, [(0.75, -0.8), (2.1, -1.55), (3.05, -1.45), (2.95, 0.1), (0.75, 1.5)], -0.17, -0.1, R=rot(z=-6))
-    k.lamina(O, np.array([0.75, 0.0, -0.95]), np.array([3.35, -0.32, -1.85]), 0.3, 0.14, (0, 0, 1), ombro=0.1)
-    k.lamina(O, (3.05, -0.3, 0.1), (3.2, -0.34, -2.4), 0.24, 0.16, (0, 1, 0), ombro=0.15)
-    k.bloco(C, (1.9, 0.25, -0.1), (0.04, 0.16, 0.9), ch=0.02, R=rot(z=-6))
-    k.filete(L, (1.0, 0.22, -0.6), (2.4, 0.06, -1.05), (0, 1, 0), 0.05, 0.03)
-    # canhão sob a asa
-    k.haste(A, (1.7, -0.32, 0.5), (1.7, -0.32, -1.9), 0.11, 8, ch=0.02)
-    k.haste(C, (1.7, -0.32, 0.6), (1.7, -0.32, -0.6), 0.18, 8, ch=0.04)
-    for z in (-1.2, -1.5, -1.8):
-        k.disco(O, (1.7, -0.32, z), 8, 0.15, 0.03, R=EIXO_Z, fase=F8)
-    k.bloco(C, (1.7, -0.17, 0.0), (0.06, 0.12, 0.5), ch=0.02)
-    k.parafusos(A, [(x, 0.21, z) for (x, z) in ((1.1, 0.6), (2.2, 0.3), (1.4, -0.4))], (0, 1, 0), 0.04, 0.03)
-    for (a, b_) in (((0.85, 0.13, 1.45), (2.2, -0.02, 1.1)), ((0.85, 0.13, -0.75), (1.95, 0.02, -1.35))):
-        faixa_parafusos(k, A, a, b_, (0, 1, 0), 6, 0.03, 0.025)
-    for j in range(3):
-        k.chapa(C, (1.2 + j * 0.55, 0.22 - j * 0.06, 0.55 - j * 0.1), (1, -0.1, 0), (0, 0, -1),
-                [(-0.22, -0.4), (0.22, -0.4), (0.18, 0.4), (-0.22, 0.4)], 0.04, ch=0.015)
-    k.grelha((1.3, 0.24, 0.85), (1, -0.1, 0), (0, 0, -1), 0.5, 0.35, 4, 0.05, moldura=C, fundo=E, aleta=A)
+    k.prisma(C, asa, -0.1, 0.1, ch=0.04, ch_v=0.05)
+    k.prisma(C, [(0.8, -0.6), (2.0, -1.2), (2.6, -1.05), (2.5, 0.3), (0.8, 1.2)], 0.1, 0.2, ch=0.04, ch_v=0.04)
+    k.prisma(E, [(0.75, -0.8), (2.1, -1.55), (3.05, -1.45), (2.95, 0.1), (0.75, 1.5)], -0.17, -0.1)
+    # bordo de ataque e friso da couraça
+    k.lamina(O, (0.75, 0.0, -0.95), (3.35, 0.02, -1.85), 0.3, 0.14, (0, 0, 1), ombro=0.1)
+    k.filete(O, (0.85, 0.2, -0.64), (1.97, 0.2, -1.2), (0, 1, 0), 0.05, 0.035)
+    k.filete(L, (0.85, 0.12, -0.8), (2.05, 0.12, -1.4), (0, 1, 0), 0.05, 0.04)
+    # couraças sobre a camada de cima
+    k.chapa(C, (1.2, 0.2, 0.2), (1, 0, 0), (0, 0, -1), [(-.3, -.42), (.3, -.42), (.26, .42), (-.3, .42)], 0.04, ch=0.015)
+    k.chapa(C, (2.25, 0.2, -0.72), (1, 0, 0), (0, 0, -1), [(-.2, -.25), (.18, -.25), (.2, .25), (-.2, .2)], 0.04, ch=0.015)
+    faixa_parafusos(k, A, (0.95, 0.245, -0.12), (0.95, 0.245, 0.55), (0, 1, 0), 4, 0.028, 0.022)
+    faixa_parafusos(k, A, (1.45, 0.245, -0.12), (1.45, 0.245, 0.55), (0, 1, 0), 4, 0.028, 0.022)
+    faixa_parafusos(k, A, (2.08, 0.245, -0.92), (2.42, 0.245, -0.92), (0, 1, 0), 3, 0.028, 0.022)
+    # grelha de refrigeração e cerca
+    k.grelha((1.88, 0.2, -0.28), (1, 0, 0), (0, 0, -1), 0.36, 0.5, 6, 0.05, moldura=C, fundo=E, aleta=A)
+    bloco2(k, C, (2.42, 0.32, -0.3), (0.04, 0.13, 0.6), 0.02)
+    # flapes de laca no bordo de fuga, com dobradiças e atuadores
+    p0, p1 = np.array([2.3, 1.2]), np.array([0.7, 1.6])
+    ed = unit(p1 - p0)
+    fora = np.array([-ed[1], ed[0]])
+    if fora[1] < 0:
+        fora = -fora
+    ed3 = np.array([ed[0], 0, ed[1]])
+    fo3 = np.array([fora[0], 0, fora[1]])
+    for t in (0.27, 0.71):
+        pe = p0 + (p1 - p0) * t
+        pe3 = np.array([pe[0], 0, pe[1]])
+        bloco2(k, Q, pe3 + fo3 * 0.14, (0.33, 0.045, 0.11), 0.03, R=base(ed3, (0, 1, 0)))
+        for u in (-0.22, 0.22):
+            k.bloco(A, pe3 + ed3 * u + fo3 * 0.03 + np.array([0, -0.1, 0]), (0.035, 0.035, 0.09), ch=0.01,
+                    R=base(fo3, (0, 1, 0)))
+        k.pistao(A, O, pe3 - fo3 * 0.55 + np.array([0, -0.17, 0]), pe3 + fo3 * 0.12 + np.array([0, -0.11, 0]), 0.03, 8)
+    # casulo da ponta: esporão de ouro, cintas e luz de posição
+    k.revolver(C, [(0.0, 0.0), (0.1, 0.0), (0.13, 0.08), (0.13, 0.6), (0.155, 0.64), (0.155, 0.8), (0.13, 0.84),
+                   (0.13, 1.32), (0.1, 1.42), (0.0, 1.42)], 12, c=(3.18, 0.0, -1.42), R=EIXO_Z, fase=math.pi / 12,
+               tags=["b", "q", "b", "q", "b", "q", "b", "q", "b", "b"], ao_convexo=False)
+    k.anel(O, (3.18, 0.0, -0.7), 12, 0.165, 0.12, 0.03, R=EIXO_Z, fase=math.pi / 12)
+    k.lamina(O, (3.18, 0.0, -1.38), (3.22, 0.0, -2.35), 0.17, 0.14, (0, 1, 0), ombro=0.15)
+    k.gema(L, (3.18, 0.0, 0.0), 0.07, 0.08, eixo=(0, 0, 1), n=6)
+    k.parafusos(A, [(3.18, 0.14, z) for z in (-1.15, -0.95, -0.4, -0.2)], (0, 1, 0), 0.025, 0.02)
+    # canhão sob a asa com pilone
+    bloco2(k, C, (1.7, -0.22, 0.0), (0.05, 0.06, 0.5), 0.02)
+    cano(k, (1.7, -0.36, 0.55), (1.7, -0.36, -2.0), 0.085, n=12, aletas=5)
+    # carenagem da raiz
+    bloco2(k, C, (0.85, 0.0, 0.3), (0.2, 0.16, 1.0), 0.05)
+    faixa_parafusos(k, A, (1.06, 0.1, -0.5), (1.06, 0.1, 1.1), (1, 0, 0), 5, 0.028, 0.022)
+    faixa_parafusos(k, A, (0.9, -0.175, -0.5), (2.5, -0.175, -1.25), (0, -1, 0), 6, 0.028, 0.022)
+    k.sair()
     return PecaK("asa_d", k, espelho="asa_e", esc_ao=0.5)
 
 
 def sentinela_corpo():
-    """Sentinela: núcleo facetado, olho rubi numa íris de ouro com pálpebras
-    em lâmina, quatro pétalas de couraça, espinhos e propulsores."""
+    """Sentinela: núcleo facetado, olho rubi em íris de ouro com coroa de
+    lâminas e pálpebras, quatro pétalas de couraça em camadas, respiros
+    laterais, espinhos com colar, dutos, escotilha, sensores e propulsores."""
     k = Kit()
-    C, O, L, E, A, M = "casco", "ouro", "luz", "escuro", "aco", "luz_motor"
-    from scipy.spatial import ConvexHull  # noqa: F401
+    C, O, L, E, A, Q = "casco", "ouro", "luz", "escuro", "aco", "laca"
     pts = []
-    for (y, r, f) in ((1.0, 0.55, 0.0), (0.45, 0.95, 0.5), (-0.45, 0.95, 0.0), (-1.0, 0.55, 0.5)):
-        for i in range(8):
-            a = 2 * math.pi * (i + f) / 8
+    for (y, r, f) in ((1.0, 0.55, 0.0), (0.75, 0.8, 0.5), (0.42, 0.95, 0.0), (0.0, 1.0, 0.5), (-0.42, 0.95, 0.0),
+                      (-0.75, 0.8, 0.5), (-1.0, 0.55, 0.0)):
+        for i in range(16):
+            a = 2 * math.pi * (i + f) / 16
             pts.append((math.cos(a) * r, y, math.sin(a) * r * 0.75))
-    pts += [(0, 1.35, 0), (0, -1.35, 0)]
+    pts += [(0, 1.3, 0), (0, -1.3, 0)]
     k.casca(E, pts)
-    # íris e olho
-    k.revolver(O, [(0.32, 0.0), (0.62, 0.0), (0.7, 0.08), (0.62, 0.2), (0.44, 0.24), (0.32, 0.14)], 10,
-               c=(0, 0, -0.62), R=EIXO_MZ, fase=math.pi / 10, ao_convexo=False)
-    k.gema(L, (0, 0, -0.72), 0.32, 0.3, eixo=(0, 0, -1), n=8)
+    # íris, anéis da lente e olho
+    k.revolver(O, [(0.32, 0.0), (0.62, 0.0), (0.7, 0.06), (0.7, 0.1), (0.62, 0.2), (0.44, 0.24), (0.32, 0.14)], 16,
+               c=(0, 0, -0.62), R=EIXO_MZ, fase=math.pi / 16, ao_convexo=False,
+               tags=["b", "q", "b", "q", "b", "q", "b"])
+    k.anel(E, (0, 0, -0.7), 16, 0.36, 0.3, 0.04, R=EIXO_Z, fase=math.pi / 16)
+    k.anel(A, (0, 0, -0.74), 16, 0.33, 0.29, 0.02, R=EIXO_Z, fase=0.0)
+    k.gema(L, (0, 0, -0.74), 0.3, 0.3, eixo=(0, 0, -1), n=12)
     for s in (-1, 1):
-        k.lamina(C, (s * 0.7, s * 0.0, -0.7), (-s * 0.1, 0.0, -0.78), 0.5 if s > 0 else 0.5, 0.08, (0, 1, 0), chata=0.12)
-    # pétalas de couraça
-    for i in range(4):
-        a = 2 * math.pi * i / 4 + math.pi / 4
+        k.lamina(C, (s * 0.72, s * 0.05, -0.7), (-s * 0.06, s * 0.05, -0.8), 0.22, 0.07, (0, 1, 0), chata=0.05)
+    for i in range(16):
+        a = 2 * math.pi * i / 16
         d = np.array([math.cos(a), math.sin(a), 0])
-        t = np.array([-math.sin(a), math.cos(a), 0])
-        o = d * 1.05 + np.array([0, 0, -0.05])
-        k.chapa(C, o, t, (0, 0, -1), [(-0.55, -0.7), (0.55, -0.7), (0.4, 0.55), (0.0, 0.75), (-0.4, 0.55)], 0.14, ch=0.05)
-        k.chapa(O, o + d * 0.14, t, (0, 0, -1), [(-0.36, -0.5), (0.36, -0.5), (0.22, 0.4), (-0.22, 0.4)], 0.05)
-        k.lamina(O, d * 1.15 + np.array([0, 0, 0.0]), d * 1.75 + np.array([0, 0, 0.25]), 0.26, 0.14, t)
-    # espinhos de cima e de baixo
-    for s in (-1, 1):
-        k.lamina(O, (0, s * 1.2, 0), (0, s * 1.9, 0.1), 0.32, 0.3, (1, 0, 0), ombro=0.15)
-        k.revolver(C, [(0.0, 0.0), (0.4, 0.0), (0.3, 0.22), (0.0, 0.22)], 8, c=(0, s * 1.05, 0),
-                   R=(np.eye(3) if s > 0 else rot(x=180)), fase=F8)
-    # coroa de lâminas em volta da íris e rebites
-    for i in range(12):
-        a = 2 * math.pi * i / 12
-        d = np.array([math.cos(a), math.sin(a), 0])
-        k.lamina(C, d * 0.68 + np.array([0, 0, -0.62]), d * 0.95 + np.array([0, 0, -0.5]), 0.16, 0.05,
+        k.lamina(C, d * 0.68 + np.array([0, 0, -0.62]), d * 0.95 + np.array([0, 0, -0.5]), 0.14, 0.05,
                  np.array([-d[1], d[0], 0]))
-        k.parafusos(A, [d * 0.6 + np.array([0, 0, -0.84])], (0, 0, -1), 0.03, 0.025)
+        k.parafusos(A, [d * 0.56 + np.array([0, 0, -0.85])], (0, 0, -1), 0.028, 0.022)
+    # pétalas de couraça em três camadas
     for i in range(4):
         a = 2 * math.pi * i / 4 + math.pi / 4
         d = np.array([math.cos(a), math.sin(a), 0])
         t = np.array([-math.sin(a), math.cos(a), 0])
-        faixa_parafusos(k, A, d * 1.2 - t * 0.35 + np.array([0, 0, -0.45]), d * 1.2 + t * 0.35 + np.array([0, 0, -0.45]),
-                        d, 4, 0.03, 0.025)
-    # propulsores traseiros
+        o = d * 1.08 + np.array([0, 0, -0.05])
+        u = _u_fora(t, (0, 0, -1), d)
+        k.chapa(C, o, u, (0, 0, -1), [(-.55, -.7), (.55, -.7), (.4, .55), (0, .75), (-.4, .55)], 0.12, ch=0.05)
+        k.chapa(C, o + d * 0.12, u, (0, 0, -1), [(-.42, -.55), (.42, -.55), (.3, .42), (0, .58), (-.3, .42)], 0.05,
+                ch=0.025)
+        k.chapa(O, o + d * 0.17, u, (0, 0, -1), [(-.26, -.42), (.26, -.42), (.15, .3), (-.15, .3)], 0.025)
+        k.chapa(Q, o + d * 0.195, u, (0, 0, -1), [(-.13, -.32), (.13, -.32), (.07, .18), (-.07, .18)], 0.02)
+        k.lamina(O, d * 1.15, d * 1.75 + np.array([0, 0, 0.25]), 0.26, 0.14, t)
+        faixa_parafusos(k, A, o + d * 0.12 + t * 0.45 + np.array([0, 0, 0.62]), o + d * 0.12 - t * 0.45 + np.array([0, 0, 0.62]),
+                        d, 5, 0.03, 0.025)
+        for sg in (-1, 1):
+            q0 = o + d * 0.12 + t * sg * 0.5 + np.array([0, 0, 0.45])
+            q1 = o + d * 0.12 + t * sg * 0.36 + np.array([0, 0, -0.42])
+            faixa_parafusos(k, A, q0, q1, d, 3, 0.026, 0.02)
+    # respiros laterais
     for s in (-1, 1):
-        p = np.array([s * 0.45, -0.3, 0.6])
-        k.revolver(A, [(0.0, 0.0), (0.18, 0.0), (0.22, 0.3), (0.16, 0.36), (0.0, 0.36)], 8, c=p, R=EIXO_Z, fase=F8)
-        k.disco(M, p + np.array([0, 0, 0.37]), 8, 0.12, 0.01, R=EIXO_Z, fase=F8, sombra=False)
+        bloco2(k, C, (s * 0.96, 0.0, 0.08), (0.1, 0.3, 0.26), 0.03)
+        k.grelha((s * 1.06, 0.0, 0.08), (0, 0, -s), (0, 1, 0), 0.4, 0.46, 5, 0.05, moldura=O, fundo=E, aleta=A)
+    # espinhos de cima e de baixo com colar
+    for s in (-1, 1):
+        R_ = np.eye(3) if s > 0 else rot(x=180)
+        k.lamina(O, (0, s * 1.2, 0), (0, s * 1.95, 0.1), 0.32, 0.3, (1, 0, 0), ombro=0.15)
+        k.revolver(C, [(0.0, 0.0), (0.46, 0.0), (0.46, 0.07), (0.36, 0.07), (0.36, 0.16), (0.3, 0.22), (0.24, 0.22),
+                       (0.0, 0.3)], 12, c=(0, s * 1.02, 0), R=R_, fase=math.pi / 12,
+                   tags=["b", "b", "q", "b", "q", "b", "b", "b"])
+        k.anel(O, (0, s * 1.2, 0), 12, 0.34, 0.24, 0.02, R=R_, fase=math.pi / 12)
+        k.parafusos(A, [np.array([math.cos(2 * math.pi * (j + 0.5) / 8) * 0.41, s * 1.1,
+                                  math.sin(2 * math.pi * (j + 0.5) / 8) * 0.41]) for j in range(8)], (0, s, 0), 0.026, 0.02)
+    # dutos traseiros, escotilha e propulsores
+    for s in (-1, 1):
+        k.tubo(A, [(s * 0.45, 0.66, 0.48), (s * 0.72, 0.25, 0.5), (s * 0.72, -0.1, 0.5), (s * 0.62, -0.55, 0.42)],
+               0.035, n=6, colar=0.05, campo_colar=O)
+        bocal(k, (s * 0.45, -0.3, 0.55), (0, 0, 1), 0.17, 0.3, n=12, petalas=8)
+    k.chapa(C, (0, 0.2, 0.7), (1, 0, 0), (0, 1, 0), [(-.28, -.22), (.28, -.22), (.28, .2), (0, .28), (-.28, .2)], 0.06,
+            ch=0.02)
+    k.parafusos(A, [(x, y, 0.77) for x in (-0.22, 0.22) for y in (0.03, 0.37)], (0, 0, 1), 0.028, 0.022)
+    k.filete(O, (-0.18, 0.2, 0.77), (0.18, 0.2, 0.77), (0, 0, 1), 0.04, 0.025)
+    for x in (-0.16, 0.0, 0.16):
+        k.haste(A, (x, 0.55, 0.55), (x * 1.4, 0.95 + abs(x), 1.05), 0.018, 6)
+        k.disco(O, (x * 1.4, 0.95 + abs(x), 1.05), 6, 0.04, 0.015)
+    # sensores laterais
+    for s in (-1, 1):
+        sensor(k, (s * 0.6, 0.55, -0.45), (s * 0.4, 0.3, -1), 0.07)
     return PecaK("corpo", k, esc_ao=0.5)
 
 
 def sentinela_anel():
-    """Anel giratório: aro facetado de 16 lados com lâminas e gemas."""
+    """Anel giratório: aro de 32 faces em chanfro duplo, frisos de ouro,
+    trilho dentado por dentro, couraças, lâminas, gemas e rebites."""
     k = Kit()
-    C, O, L = "casco", "ouro", "luz"
-    k.revolver(C, [(1.5, -0.22), (1.78, -0.22), (1.86, -0.12), (1.86, 0.12), (1.78, 0.22), (1.5, 0.22), (1.44, 0.1),
-                   (1.44, -0.1)], 16, R=EIXO_Z, fase=math.pi / 16, ao_convexo=False,
-               tags=["b", "q", "b", "q", "b", "q", "b", "q"])
-    k.anel(O, (0, 0, -0.24), 16, 1.82, 1.6, 0.04, R=EIXO_Z, fase=math.pi / 16)
-    k.anel(O, (0, 0, 0.24), 16, 1.82, 1.6, 0.04, R=EIXO_Z, fase=math.pi / 16)
-    for i in range(16):
-        a = 2 * math.pi * (i + 0.5) / 16
+    C, O, L, A = "casco", "ouro", "luz", "aco"
+    f = math.pi / 32
+    k.revolver(C, [(1.5, -0.22), (1.74, -0.22), (1.8, -0.2), (1.84, -0.16), (1.86, -0.1), (1.86, 0.1), (1.84, 0.16),
+                   (1.8, 0.2), (1.74, 0.22), (1.5, 0.22), (1.46, 0.18), (1.44, 0.1), (1.44, -0.1), (1.46, -0.18)], 32,
+               R=EIXO_Z, fase=f, ao_convexo=False,
+               tags=["b", "q", "q", "q", "b", "q", "q", "q", "b", "q", "q", "b", "q", "q"])
+    for z in (-0.24, 0.24):
+        k.anel(O, (0, 0, z), 32, 1.8, 1.6, 0.035, ch=0.01, R=EIXO_Z, fase=f)
+    for i in range(32):
+        a = 2 * math.pi * (i + 0.5) / 32
         d = np.array([math.cos(a), math.sin(a), 0])
-        k.bloco("aco", d * 1.88, (0.05, 0.12, 0.16), R=base(d, (0, 0, 1)))
-        k.parafusos("aco", [d * 1.66 + np.array([0, 0, -0.27])], (0, 0, -1), 0.03, 0.025)
+        k.bloco(A, d * 1.42, (0.04, 0.07, 0.08), ch=0.01, R=base(d, (0, 0, 1)))
+        for sz in (-1, 1):
+            k.parafusos(A, [d * 1.53 + np.array([0, 0, sz * 0.23])], (0, 0, sz), 0.026, 0.02)
+    for i in range(8):
+        a = 2 * math.pi * (i + 0.5) / 8
+        d = np.array([math.cos(a), math.sin(a), 0])
+        bloco2(k, C, d * 1.9, (0.06, 0.3, 0.17), 0.025, R=base(d, (0, 0, 1)) @ rot(x=90))
+        k.filete(L, d * 1.97 + np.array([0, 0, -0.1]), d * 1.97 + np.array([0, 0, 0.1]), d, 0.05, 0.02)
     for i in range(8):
         a = 2 * math.pi * i / 8
         d = np.array([math.cos(a), math.sin(a), 0])
         t = np.array([-d[1], d[0], 0])
         if i % 2 == 0:
             k.lamina(O, d * 1.8, d * 2.35 + t * 0.25, 0.3, 0.14, (0, 0, 1), ombro=0.2)
+            bloco2(k, C, d * 1.86, (0.08, 0.2, 0.26), 0.03, R=base(d, (0, 0, 1)) @ rot(x=90))
         else:
-            gema_engaste(k, O, L, d * 1.65 + np.array([0, 0, -0.27]), 0.1, (0, 0, -1), garras=4, n=6)
+            gema_engaste(k, O, L, d * 1.65 + np.array([0, 0, -0.27]), 0.1, (0, 0, -1), garras=4, n=8)
+            gema_engaste(k, O, L, d * 1.65 + np.array([0, 0, 0.27]), 0.08, (0, 0, 1), garras=4, n=6)
     return PecaK("anel", k, isolada=True, esc_ao=0.4)
 
 
 def torreta_base():
-    """Pedestal da torreta: base octogonal em degraus, saias de couraça,
-    nervuras, anel de ouro e rolamento."""
+    """Pedestal da torreta: base de 16 faces em degraus, saias de couraça
+    em duas camadas com grelhas e veios de luz, contrafortes em chanfro
+    duplo, grampos de ancoragem, dutos e rolamento dentado."""
     k = Kit()
     C, O, L, E, A = "casco", "ouro", "luz", "escuro", "aco"
-    k.revolver(C, [(0.0, 0.0), (2.0, 0.0), (2.0, 0.3), (1.85, 0.42), (1.6, 0.42), (1.6, 0.6), (1.3, 1.9),
-                   (1.15, 2.05), (1.15, 2.3), (0.0, 2.3)], 8, fase=F8, tags=["b", "b", "q", "b", "b", "b", "q", "b", "b", "b"])
-    k.anel(O, (0, 0.42, 0), 8, 1.9, 1.5, 0.04, fase=F8)
-    k.disco(A, (0, 2.42, 0), 16, 1.05, 0.12, ch=0.03, fase=math.pi / 16)
-    k.anel(O, (0, 2.3, 0), 16, 1.2, 1.0, 0.05, fase=math.pi / 16)
+    f16 = math.pi / 16
+    k.revolver(C, [(0.0, 0.0), (2.0, 0.0), (2.05, 0.06), (2.05, 0.26), (1.98, 0.33), (1.86, 0.36), (1.86, 0.42),
+                   (1.6, 0.42), (1.6, 0.58), (1.54, 0.64), (1.3, 1.88), (1.24, 1.94), (1.15, 1.98), (1.15, 2.3),
+                   (0.0, 2.3)], 16, fase=f16,
+               tags=["b", "q", "b", "q", "q", "b", "b", "b", "q", "b", "q", "q", "b", "b", "b"])
+    k.anel(O, (0, 0.42, 0), 16, 1.9, 1.55, 0.035, ch=0.01, fase=f16)
+    k.anel(O, (0, 1.96, 0), 16, 1.3, 1.1, 0.03, fase=f16)
+    k.disco(A, (0, 2.42, 0), 32, 1.05, 0.12, ch=0.03, fase=math.pi / 32)
+    k.anel(O, (0, 2.3, 0), 32, 1.2, 1.0, 0.05, ch=0.01, fase=math.pi / 32)
+    for i in range(32):
+        a = 2 * math.pi * (i + 0.5) / 32
+        k.bloco(A, _dir(a) * 1.07 + np.array([0, 2.42, 0]), (0.045, 0.08, 0.05), ch=0.01, R=_r_radial(a))
+    for i in range(16):
+        a = 2 * math.pi * i / 16
+        k.parafusos(A, [_dir(a) * 1.13 + np.array([0, 2.36, 0])], (0, 1, 0), 0.035, 0.03)
+        k.bloco(A, _dir(a) * 1.55 + np.array([0, 0.46, 0]), (0.1, 0.05, 0.05), ch=0.01, R=_r_radial(a))
+    # saias de couraça (8), em duas camadas
     for i in range(8):
         a = 2 * math.pi * i / 8
         d = _dir(a)
         t = _tang(a)
-        nn = unit(d * 1.3 + np.array([0, 0.3, 0]))
-        o = d * 1.48 + np.array([0, 1.15, 0])
-        k.chapa(C, o, t, np.cross(nn, t) if np.cross(nn, t)[1] > 0 else -np.cross(nn, t),
-                [(-0.42, -0.55), (0.42, -0.55), (0.34, 0.55), (-0.34, 0.55)], 0.1, ch=0.04)
-        k.filete(L if i % 2 == 0 else O, o + nn * 0.1 + np.array([0, -0.3, 0]), o + nn * 0.1 + np.array([0, 0.3, 0]) - d * 0.08,
-                 nn, 0.06, 0.03)
+        nn = unit(d * 1.24 + np.array([0, 0.3, 0]))
+        v = unit(np.cross(nn, t))
+        if v[1] < 0:
+            v = -v
+        u = _u_fora(t, v, nn)
+        o = d * 1.44 + np.array([0, 1.15, 0])
+        k.chapa(C, o, u, v, [(-0.42, -0.55), (0.42, -0.55), (0.34, 0.55), (-0.34, 0.55)], 0.1, ch=0.04)
+        k.chapa(C, o + nn * 0.1, u, v, [(-0.3, -0.42), (0.3, -0.42), (0.24, 0.36), (-0.24, 0.36)], 0.04, ch=0.015)
+        if i % 2 == 0:
+            k.filete(L, o + nn * 0.15 - v * 0.3, o + nn * 0.15 + v * 0.24, nn, 0.06, 0.03)
+        else:
+            k.grelha(o + nn * 0.14 - v * 0.04, u, v, 0.32, 0.5, 5, 0.04, moldura=O, fundo=E, aleta=A)
+        k.parafusos(A, [o + nn * 0.1 + u * su * 0.3 + v * sv * 0.48 for su in (-1, 1) for sv in (-1, 1)], nn, 0.03, 0.025)
+    # contrafortes e grampos de ancoragem
     for i in range(8):
         a = 2 * math.pi * i / 8 + F8
-        k.bloco(C, _dir(a) * 1.75 + np.array([0, 0.55, 0]), (0.25, 0.25, 0.14), ch=0.05, R=_r_radial(a),
-                cortes=[(unit((0.8, 1, 0)), (0.0, 0.1, 0))])
-        k.parafusos("aco", [_dir(a) * 1.92 + np.array([0, 0.2, 0])], _dir(a), 0.04, 0.03)
-    for i in range(16):
-        a = 2 * math.pi * i / 16
-        k.parafusos("aco", [_dir(a) * 1.1 + np.array([0, 2.36, 0])], (0, 1, 0), 0.035, 0.03)
-        k.bloco("aco", _dir(a) * 1.55 + np.array([0, 0.48, 0]), (0.1, 0.06, 0.05), R=_r_radial(a))
+        bloco2(k, C, _dir(a) * 1.75 + np.array([0, 0.56, 0]), (0.25, 0.25, 0.14), 0.05, R=_r_radial(a),
+               cortes=[(unit((0.8, 1, 0)), (0.0, 0.1, 0))])
+        k.filete(O, _dir(a) * 1.85 + np.array([0, 0.585, 0]), _dir(a) * 1.58 + np.array([0, 0.8, 0]),
+                 unit(_dir(a) * 0.8 + np.array([0, 1.0, 0])), 0.08, 0.03)
+        bloco2(k, A, _dir(a) * 2.12 + np.array([0, 0.08, 0]), (0.1, 0.08, 0.12), 0.025, R=_r_radial(a))
+        k.parafusos(A, [_dir(a) * 2.14 + np.array([0, 0.17, 0])], (0, 1, 0), 0.045, 0.035)
+    # dutos subindo pelo tronco
+    for i in range(4):
+        a = F8 + i * math.pi / 2
+        k.tubo(A, [_dir(a) * 1.62 + np.array([0, 0.84, 0]), _dir(a) * 1.53 + np.array([0, 1.0, 0]),
+                   _dir(a) * 1.32 + np.array([0, 1.9, 0]), _dir(a) * 1.2 + np.array([0, 2.08, 0])], 0.045, n=8,
+               colar=0.06, campo_colar=O)
     return PecaK("base", k, isolada=True, esc_ao=0.6)
 
 
 def torreta_cabeca():
-    """Cabeça da torreta (pivô em y = 2,6): casa facetada, canos gêmeos com
-    freio de boca e aletas, sensor rubi, bochechas de couraça e crista."""
+    """Cabeça da torreta (pivô em y = 2,6): casa facetada com couraças de
+    teto, mantelete aparafusado, canos gêmeos com luva, aletas e freio de
+    boca, cilindros de recuo, visor rubi com trio de lentes, casulos de
+    mísseis com grelha, bochechas, tambores de munição, crista e antena."""
     k = Kit()
-    C, O, L, E, A = "casco", "ouro", "luz", "escuro", "aco"
+    C, O, L, E, A, Q = "casco", "ouro", "luz", "escuro", "aco", "laca"
     k.extrusao(C, [(-1.2, -0.6), (1.2, -0.6), (1.45, -0.2), (1.2, 0.55), (0.5, 0.85), (-0.5, 0.85), (-1.2, 0.55),
                    (-1.45, -0.2)], -1.1, 1.4, ch=0.1, R=EIXO_MZ @ rot(x=180) @ rot(x=-90) @ rot(x=90))
-    k.bloco(C, (0, 0.1, 1.45), (1.0, 0.5, 0.25), ch=0.08)
-    k.grelha((0, 0.1, 1.71), (1, 0, 0), (0, 1, 0), 1.4, 0.6, 5, 0.08, moldura=O, fundo=E, aleta=A)
-    # sensor
-    k.bloco(E, (0, 0.38, -1.12), (0.48, 0.14, 0.06))
-    k.bloco(L, (0, 0.38, -1.16), (0.36, 0.05, 0.03), sombra=False)
-    k.filete(O, (-0.55, 0.56, -1.14), (0.55, 0.56, -1.14), (0, 0, -1), 0.06, 0.05)
-    # canos gêmeos
+    bloco2(k, C, (0, 0.1, 1.45), (1.0, 0.5, 0.25), 0.07)
+    k.grelha((0, 0.1, 1.71), (1, 0, 0), (0, 1, 0), 1.4, 0.62, 7, 0.08, moldura=O, fundo=E, aleta=A)
+    # couraças do teto e crista
+    for s in (-1, 1):
+        bloco2(k, C, (s * 0.52, 0.9, 0.2), (0.34, 0.06, 0.82), 0.03)
+        faixa_parafusos(k, A, (s * 0.84, 0.97, -0.5), (s * 0.84, 0.97, 0.9), (0, 1, 0), 5, 0.03, 0.025)
+    k.lamina(O, (0, 0.85, 1.0), (0, 1.02, -1.0), 0.3, 0.3, (1, 0, 0), ombro=0.3)
+    # visor e trio de lentes
+    bloco2(k, E, (0, 0.38, -1.1), (0.5, 0.15, 0.08), 0.04)
+    k.bloco(L, (0, 0.38, -1.18), (0.38, 0.05, 0.03), ch=0.01, sombra=False)
+    k.filete(O, (-0.56, 0.56, -1.16), (0.56, 0.56, -1.16), (0, 0, -1), 0.06, 0.05)
+    for x in (-0.3, 0.0, 0.3):
+        sensor(k, (x, 0.7, -1.13), (0, 0.15, -1), 0.07)
+    # mantelete
+    bloco2(k, C, (0, -0.17, -1.18), (1.0, 0.38, 0.1), 0.05)
+    k.parafusos(A, [(x, y, -1.29) for x in (-0.9, -0.2, 0.2, 0.9) for y in (-0.42, 0.08)], (0, 0, -1), 0.035, 0.03)
+    # canos gêmeos com luva, cilindros de recuo
     for s in (-1, 1):
         x = s * 0.55
-        k.haste(C, (x, -0.15, -0.8), (x, -0.15, -1.6), 0.3, 8, ch=0.05, fase=F8)
-        k.haste(A, (x, -0.15, -1.6), (x, -0.15, -3.1), 0.14, 12, fase=math.pi / 12)
-        for z in np.linspace(-1.75, -2.5, 6):
-            k.disco(A, (x, -0.15, z), 12, 0.22, 0.03, R=EIXO_Z, fase=math.pi / 12)
-        k.revolver(C, [(0.0, 0.0), (0.22, 0.0), (0.26, 0.08), (0.26, 0.36), (0.2, 0.42), (0.1, 0.42), (0.1, 0.0)][::1],
-                   8, c=(x, -0.15, -3.0), R=EIXO_MZ, fase=F8, ao_convexo=False)
-        for j in range(4):
-            a = math.pi / 4 + j * math.pi / 2
-            d = np.array([math.cos(a), math.sin(a), 0])
-            k.bloco(E, np.array([x, -0.15, -3.25]) + d * 0.2, (0.03, 0.06, 0.1), R=base(d, (0, 0, 1)), sombra=False)
-        k.disco(O, (x, -0.15, -1.65), 8, 0.34, 0.06, ch=0.02, R=EIXO_Z, fase=F8)
-    # bochechas e crista
+        k.haste(C, (x, -0.15, -1.2), (x, -0.15, -1.65), 0.3, 16, ch=0.05, fase=math.pi / 16)
+        k.disco(O, (x, -0.15, -1.67), 16, 0.34, 0.04, ch=0.015, R=EIXO_Z, fase=math.pi / 16)
+        cano(k, (x, -0.15, -1.68), (x, -0.15, -3.35), 0.13, n=16, aletas=6)
+        k.pistao(A, O, (x, 0.2, -1.25), (x, 0.08, -2.0), 0.05, 8)
+    # bochechas
     for s in (-1, 1):
         placa_zy(k, C, [(-1.0, -0.55), (1.0, -0.5), (1.2, 0.4), (-0.6, 0.6), (-1.2, 0.1)], s * 1.46 if s > 0 else -1.62,
                  1.62 if s > 0 else -1.46, ch=0.05)
         k.filete(O, (s * 1.63, -0.45, -1.0), (s * 1.63, -0.42, 1.0), (s, 0, 0), 0.08, 0.04)
-    k.lamina(O, (0, 0.85, 1.0), (0, 1.0, -1.0), 0.3, 0.3, (1, 0, 0), ombro=0.3)
+        faixa_parafusos(k, A, (s * 1.64, 0.3, -0.7), (s * 1.64, 0.4, 0.9), (s, 0, 0), 5, 0.03, 0.025)
     # casulos de mísseis nos flancos
     for s in (-1, 1):
         x = s * 1.9
-        k.bloco(C, (x, 0.15, 0.1), (0.3, 0.42, 0.75), ch=0.06)
+        bloco2(k, C, (x, 0.15, 0.1), (0.3, 0.42, 0.75), 0.05)
         for i in range(3):
             for j in range(2):
-                k.disco(E, (x + s * (-0.1 + j * 0.2), -0.05 + i * 0.22 + 0.0, -0.66), 6, 0.08, 0.02, R=EIXO_Z)
-        k.bloco(A, (s * 1.62, 0.15, 0.1), (0.06, 0.15, 0.3))
-        faixa_parafusos(k, A, (x + s * 0.31, 0.45, -0.5), (x + s * 0.31, 0.45, 0.7), (s, 0, 0), 4, 0.03, 0.025)
-    faixa_parafusos(k, A, (-1.0, 0.86, -0.8), (1.0, 0.86, -0.8), (0, 1, 0), 6, 0.035, 0.03)
-    faixa_parafusos(k, A, (-1.0, 0.86, 0.9), (1.0, 0.86, 0.9), (0, 1, 0), 6, 0.035, 0.03)
+                p = np.array([x + s * (-0.1 + j * 0.2), -0.07 + i * 0.22, -0.66])
+                k.anel(O, p, 12, 0.095, 0.075, 0.02, R=EIXO_Z, fase=math.pi / 12)
+                k.disco(E, p + np.array([0, 0, 0.01]), 12, 0.08, 0.02, R=EIXO_Z, fase=math.pi / 12)
+                k.revolver(L, [(0.0, 0.0), (0.05, 0.0), (0.0, 0.08)], 6, c=p + np.array([0, 0, 0.01]), R=EIXO_MZ)
+        k.grelha((x, 0.57, 0.25), (1, 0, 0), (0, 0, -1), 0.4, 0.75, 6, 0.04, moldura=O, fundo=E, aleta=A)
+        bloco2(k, A, (s * 1.6, 0.15, 0.1), (0.06, 0.16, 0.32), 0.02)
+        faixa_parafusos(k, A, (x + s * 0.31, 0.45, -0.5), (x + s * 0.31, 0.45, 0.7), (s, 0, 0), 5, 0.03, 0.025)
+        faixa_parafusos(k, A, (x + s * 0.31, -0.15, -0.5), (x + s * 0.31, -0.15, 0.7), (s, 0, 0), 5, 0.03, 0.025)
+        k.filete(Q, (x + s * 0.31, 0.15, -0.55), (x + s * 0.31, 0.15, 0.75), (s, 0, 0), 0.1, 0.02)
+    # tambores de munição atrás das bochechas
+    for s in (-1, 1):
+        R_ = base_y((s, 0, 0))
+        k.revolver(C, [(0.0, 0.0), (0.3, 0.0), (0.34, 0.04), (0.34, 0.36), (0.3, 0.4), (0.0, 0.4)], 16,
+                   c=(s * 1.2, 0.0, 1.62), R=R_, fase=math.pi / 16, tags=["b", "q", "b", "q", "b", "b"])
+        for yy in (0.12, 0.28):
+            k.anel(O, np.array([s * 1.2, 0.0, 1.62]) + np.array([s * yy, 0, 0]), 16, 0.36, 0.3, 0.02, R=R_,
+                   fase=math.pi / 16)
+    # antena e sensor de teto
+    k.haste(A, (-0.6, 0.8, 1.2), (-0.65, 1.55, 1.35), 0.025, 6)
+    for yy in (1.05, 1.3):
+        k.disco(O, (-0.6 - 0.05 * (yy - 0.8) / 0.75, yy, 1.2 + 0.15 * (yy - 0.8) / 0.75), 6, 0.06, 0.015)
+    sensor(k, (0.6, 0.86, 1.15), (0, 1, 0.2), 0.09)
     return PecaK("cabeca", k, isolada=True, esc_ao=0.6)
 
 
 def lanca_corpo():
-    """Lança: corpo-haste octogonal, ponta de ouro em lâmina, quatro aletas
-    em cruz, lâminas laterais e bocal."""
+    """Lança: corpo de seção em chanfro múltiplo, ponta de ouro com
+    lâminas em cruz, anel de sensores, cintas aparafusadas, couraças com
+    veio de laca, grelhas, aletas com raiz, dobradiça e atuador, bocal."""
     k = Kit()
-    C, O, L, E, A, M = "casco", "ouro", "luz", "escuro", "aco", "luz_motor"
-    k.loft(C, [_anel_oct(-2.3, 0.25, 0.25, bisel=0.3), _anel_oct(-1.2, 0.5, 0.5), _anel_oct(0.8, 0.55, 0.55),
-               _anel_oct(1.9, 0.42, 0.42)])
-    k.revolver(O, [(0.0, 0.0), (0.36, 0.0), (0.3, 0.3), (0.0, 1.6)], 4, c=(0, 0, -2.2), R=EIXO_MZ, fase=math.pi / 4)
+    C, O, L, E, A, Q = "casco", "ouro", "luz", "escuro", "aco", "laca"
+    secs = [(-2.3, 0.25, 0.1), (-1.8, 0.42, 0.16), (-1.2, 0.5, 0.2), (0.0, 0.55, 0.22), (0.8, 0.55, 0.22),
+            (1.4, 0.5, 0.2), (1.9, 0.42, 0.17)]
+    k.loft(C, [_secao_rr(z, w, w, b, m=3) for (z, w, b) in secs])
+    k.revolver(O, [(0.0, 0.0), (0.36, 0.0), (0.38, 0.05), (0.32, 0.3), (0.26, 0.36), (0.12, 1.1), (0.0, 1.6)], 8,
+               c=(0, 0, -2.2), R=EIXO_MZ, fase=math.pi / 8)
     for s in (-1, 1):
         k.lamina(O, (s * 0.2, 0, -2.0), (s * 0.12, 0, -3.8), 0.45, 0.1, (0, 1, 0), ombro=0.15)
+        k.lamina(O, (0, s * 0.2, -2.0), (0, s * 0.12, -3.3), 0.32, 0.1, (1, 0, 0), ombro=0.15)
+    # anel de sensores atrás da ponta
+    k.anel(A, (0, 0, -2.05), 16, 0.44, 0.3, 0.05, ch=0.012, R=EIXO_Z, fase=math.pi / 16)
+    for i in range(8):
+        a = 2 * math.pi * (i + 0.5) / 8
+        d = np.array([math.cos(a), math.sin(a), 0])
+        k.gema(L, d * 0.44 + np.array([0, 0, -2.05]), 0.035, 0.04, eixo=d, n=6)
+    # cintas aparafusadas
+    for z in (-1.4, -0.3, 0.9):
+        k.revolver(O if z < 0 else C, [(0.5, -0.08), (0.66, -0.08), (0.7, -0.05), (0.72, -0.02), (0.72, 0.02),
+                                       (0.7, 0.05), (0.66, 0.08), (0.5, 0.08)], 16, c=(0, 0, z), R=EIXO_Z,
+                   fase=math.pi / 16, ao_convexo=False, tags=["b", "q", "q", "b", "q", "q", "b", "b"])
+        for i in range(16):
+            a = 2 * math.pi * i / 16 + math.pi / 16
+            d = np.array([math.cos(a), math.sin(a), 0])
+            k.parafusos(A, [d * 0.68 + np.array([0, 0, z + 0.09])], (0, 0, 1), 0.026, 0.02)
+    # couraças laterais com veio de laca
+    for i in range(4):
+        a = i * math.pi / 2 + math.pi / 4
+        d = np.array([math.cos(a), math.sin(a), 0])
+        t = np.array([-d[1], d[0], 0])
+        u = _u_fora(t, (0, 0, 1), d)
+        p = d * 0.63 + np.array([0, 0, -0.8])
+        k.chapa(C, p, u, (0, 0, 1), [(-0.15, -0.36), (0.15, -0.36), (0.11, 0.3), (-0.11, 0.3)], 0.05, ch=0.02)
+        k.chapa(Q, p + d * 0.05, u, (0, 0, 1), [(-0.04, -0.28), (0.04, -0.28), (0.03, 0.22), (-0.03, 0.22)], 0.015)
+        k.parafusos(A, [p + d * 0.05 + t * su * 0.09 + np.array([0, 0, sv * 0.28]) for su in (-1, 1) for sv in (-1, 1)],
+                    d, 0.022, 0.018)
+    for i in range(4):
+        a = i * math.pi / 2
+        d = np.array([math.cos(a), math.sin(a), 0])
+        k.filete(L if i % 2 == 0 else O, d * 0.52 + np.array([0, 0, -1.2]), d * 0.545 + np.array([0, 0, -0.42]), d, 0.07,
+                 0.04)
+        k.filete(L if i % 2 == 0 else O, d * 0.565 + np.array([0, 0, -0.18]), d * 0.565 + np.array([0, 0, 0.75]), d, 0.07,
+                 0.04)
+        u = _u_fora(np.array([d[1], -d[0], 0]), (0, 0, -1), d)
+        k.grelha(d * 0.53 + np.array([0, 0, 1.2]), u, (0, 0, -1), 0.3, 0.36, 4, 0.04, moldura=C, fundo=E, aleta=A)
+    # aletas com raiz, dobradiça e atuador
     for i in range(4):
         a = math.pi / 4 + i * math.pi / 2
         d = np.array([math.cos(a), math.sin(a), 0])
@@ -1726,26 +2045,12 @@ def lanca_corpo():
         k.pena(C, [(0.0, -0.4), (0.9, 0.1), (0.95, 0.7), (0.0, 0.6)], 0.08, d * 0.45 + np.array([0, 0, 1.2]), d, (0, 0, 1),
                cume=0.5)
         k.filete(O, d * 0.5 + np.array([0, 0, 0.85]), d * 1.35 + np.array([0, 0, 1.3]), t, 0.06, 0.06)
-    for i in range(4):
-        a = i * math.pi / 2
-        d = np.array([math.cos(a), math.sin(a), 0])
-        k.filete(L if i % 2 == 0 else O, d * 0.52 + np.array([0, 0, -1.0]), d * 0.55 + np.array([0, 0, 0.6]), d, 0.07, 0.04)
-    k.revolver(A, [(0.0, 0.0), (0.42, 0.0), (0.48, 0.3), (0.38, 0.45), (0.0, 0.45)], 8, c=(0, 0, 1.9), R=EIXO_Z, fase=F8)
-    k.disco(M, (0, 0, 2.36), 8, 0.28, 0.01, R=EIXO_Z, fase=F8, sombra=False)
-    faixa_parafusos(k, A, (-0.3, 0.56, 0.2), (0.3, 0.56, 0.2), (0, 1, 0), 4, 0.04, 0.03)
-    for z in (-1.4, -0.3, 0.9):
-        k.revolver(O if z < 0 else C, [(0.45, -0.07), (0.6, -0.07), (0.62, 0.0), (0.6, 0.07), (0.45, 0.07)], 8,
-                   c=(0, 0, z), R=EIXO_Z, fase=0.0, ao_convexo=False)
-        for i in range(8):
-            a = 2 * math.pi * i / 8 + F8
-            d = np.array([math.cos(a), math.sin(a), 0])
-            k.parafusos(A, [d * 0.6 + np.array([0, 0, z + 0.13])], d, 0.03, 0.025)
-    for i in range(4):
-        a = i * math.pi / 2 + math.pi / 4
-        d = np.array([math.cos(a), math.sin(a), 0])
-        t = np.array([-d[1], d[0], 0])
-        k.chapa(C, d * 0.52 + np.array([0, 0, -0.5]), t, (0, 0, 1), [(-0.18, -0.6), (0.18, -0.6), (0.12, 0.5), (-0.12, 0.5)],
-                0.05, ch=0.02)
+        bloco2(k, C, d * 0.66 + np.array([0, 0, 1.35]), (0.08, 0.07, 0.45), 0.025, R=base(d, (0, 0, 1)) @ rot(x=90))
+        k.bloco(A, d * 0.72 + np.array([0, 0, 0.95]), (0.05, 0.04, 0.06), ch=0.012, R=base(d, t))
+        k.pistao(A, O, d * 0.5 + t * 0.1 + np.array([0, 0, 0.6]), d * 0.75 + t * 0.08 + np.array([0, 0, 1.05]), 0.025, 6)
+        k.gema(L, d * 1.32 + np.array([0, 0, 1.92]), 0.04, 0.05, eixo=d, n=6)
+    bocal(k, (0, 0, 1.9), (0, 0, 1), 0.42, 0.5, n=16, petalas=12)
+    faixa_parafusos(k, A, (-0.3, 0.57, 0.2), (0.3, 0.57, 0.2), (0, 1, 0), 4, 0.035, 0.03)
     return PecaK("corpo", k, isolada=True, esc_ao=0.5)
 
 

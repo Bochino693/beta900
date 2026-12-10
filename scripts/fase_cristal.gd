@@ -31,6 +31,9 @@ var _cidadela_presa := false
 var _aneis_cidadela: Array = []      # [Node3D, eixo, velocidade]
 var _ilhas: Array = []               # ilhas flutuantes que balançam
 var _m := {}
+## Vida selvagem e cenário vivo (FaunaCristalis). null com --sem_fauna e
+## --sem_ambiente_vivo juntos.
+var fauna: FaunaCristalis = null
 
 
 func _tipos_para_aquecer() -> Array:
@@ -124,6 +127,15 @@ func _configurar_ambiente() -> void:
 	_batalha.ceu = _ceu
 	_batalha.intensidade = 0.25
 	add_child(_batalha)
+	# fauna e cenário vivo (os bichos só com modelos3d/fauna_areia_cristal.glb)
+	fauna = FaunaCristalis.instalar(self)
+
+
+## A bomba também assusta (e fere) os bichos por perto.
+func explodir_bomba(pos: Vector3) -> void:
+	super(pos)
+	if fauna != null:
+		fauna.explosao(pos)
 
 
 ## Montanhas de cristal no horizonte (acompanham o trilho: silhuetas distantes).
@@ -335,6 +347,8 @@ func _ao_derrotar_chefe() -> void:
 #  Cenário procedural
 # -----------------------------------------------------------------------------
 func _gerar_trecho(raiz: Node3D, z0: float, z1: float, indice: int) -> void:
+	if fauna != null:
+		fauna.gerar_trecho(indice, z0, z1)
 	var r := rng_trecho(indice)
 	var dens := Game.densidade()
 	var d := -z0

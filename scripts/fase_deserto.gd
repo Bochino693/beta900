@@ -27,6 +27,9 @@ var _areia_vento: GPUParticles3D
 var _ceu_mat: ShaderMaterial
 var _fog_base := 0.0018
 var _vol_base := 0.004
+## Vida selvagem e cenário vivo (FaunaArenaria). null com --sem_fauna e
+## --sem_ambiente_vivo juntos.
+var fauna: FaunaArenaria = null
 
 
 func _configurar_ambiente() -> void:
@@ -77,6 +80,8 @@ func _configurar_ambiente() -> void:
 	guerra.chao = -30.0
 	trilho.add_child(guerra)
 	guerra.iniciar(self)
+	# fauna e cenário vivo (os bichos só com modelos3d/fauna_areia_cristal.glb)
+	fauna = FaunaArenaria.instalar(self)
 
 
 ## "deserto" (vento): sem síntese própria no sfx.gd cai no zumbido padrão.
@@ -127,6 +132,13 @@ func _criar_vento() -> GPUParticles3D:
 	p.position = Vector3(20, 0, -40)
 	p.amount_ratio = 0.15
 	return p
+
+
+## A bomba também assusta (e fere) os bichos por perto.
+func explodir_bomba(pos: Vector3) -> void:
+	super(pos)
+	if fauna != null:
+		fauna.explosao(pos)
 
 
 ## Rajada súbita da tempestade (usada pelo Kheprax).
@@ -293,6 +305,8 @@ func _matar_chefe_depuracao() -> void:
 #  Cenário procedural (trechos de 50 m)
 # -----------------------------------------------------------------------------
 func _gerar_trecho(raiz: Node3D, z0: float, z1: float, indice: int) -> void:
+	if fauna != null:
+		fauna.gerar_trecho(indice, z0, z1)
 	if not ModelosArenaria.tem_glb():
 		return
 	var r := rng_trecho(indice)

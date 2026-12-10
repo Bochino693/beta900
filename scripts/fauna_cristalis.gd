@@ -24,14 +24,14 @@ extends FaunaPlaneta
 const D_COLOSSO := [785.0, 1570.0, 3140.0]
 
 const ESP_CRISTALIS := {
-	"drusa": {"modo": "manada", "hp": 25.0, "pontos": 110, "escala": [0.9, 1.15], "margem": [22.0, 40.0], "livre": 18.0,
+	"drusa": {"modo": "manada", "hp": 25.0, "pontos": 110, "escala": [1.1, 1.35], "margem": [22.0, 40.0], "livre": 20.0, "plato": 0.75,
 		"alarme": 115.0, "vis": 650.0, "a": 1.6, "grande": true, "voz": 1.0, "corpo": 1.1, "brilha": true, "tam_queda": 1.6,
 		"formas": [["cabeca", 0.6], ["crista", 0.7]], "cor_golpe": Color(0.85, 0.75, 1.0), "cor_onda": Color(0.7, 0.6, 1.0)},
-	"talhador": {"modo": "cacador", "hp": 9.0, "pontos": 80, "escala": [0.95, 1.15], "margem": [22.0, 40.0], "livre": 12.0,
+	"talhador": {"modo": "cacador", "hp": 9.0, "pontos": 80, "escala": [1.1, 1.3], "margem": [22.0, 40.0], "livre": 20.0,
 		"alarme": 85.0, "vis": 480.0, "a": 1.4, "grande": false, "voz": 1.0, "corpo": 0.7, "brilha": true, "tam_queda": 1.2,
 		"formas": [["cabeca", 0.5], ["cauda2", 0.35]], "cor_golpe": Color(0.7, 0.9, 1.0)},
-	"prismela": {"modo": "voo", "hp": 2.0, "pontos": 40, "escala": [1.0, 1.4], "margem": [12.0, 36.0], "livre": 10.0,
-		"altura": [5.0, 20.0], "alarme": 42.0, "vis": 380.0, "a": 0.5, "grande": false, "voz": 1.0, "corpo": 0.35,
+	"prismela": {"modo": "voo", "hp": 2.0, "pontos": 40, "escala": [1.0, 1.4], "margem": [20.0, 40.0], "livre": 20.0,
+		"altura": [5.0, 20.0], "alt_trilho": [-7.0, 5.0], "alarme": 42.0, "vis": 380.0, "a": 0.5, "grande": false, "voz": 1.0, "corpo": 0.35,
 		"tam_queda": 0.5, "formas": [["cabeca", 0.3]], "asas_caixa": [2.6, 0.3, 1.6], "cor_golpe": Color(1.0, 0.8, 1.0)},
 	"opalina": {"modo": "deriva", "hp": 5.0, "pontos": 70, "escala": [1.1, 1.6], "margem": [16.0, 44.0], "livre": 16.0,
 		"altura": [12.0, 34.0], "alarme": 70.0, "vis": 620.0, "a": 1.0, "grande": false, "voz": 1.0, "corpo": 1.9, "brilha": true,
@@ -67,6 +67,14 @@ func _nivel_agua() -> float:
 
 func _max_ax() -> float:
 	return 44.0
+
+
+func _estilo_plataforma() -> String:
+	return "colunas"
+
+
+func _mat_plataforma() -> Material:
+	return ModelosCristalis.mat("rocha")
 
 
 func _povoar(r: RandomNumberGenerator, indice: int, z0: float, z1: float) -> void:
@@ -116,28 +124,6 @@ func _ao_criar_colosso(b: FaunaPlaneta.Bicho) -> void:
 	b.extra = p
 
 
-func _receitas() -> Dictionary:
-	return {
-		# drusa: pios de vidro; urro grave com o cristal vibrando junto
-		"drusa_chamado": ["cristal", 0.9, [1760.0, 2640.0, 3960.0, 5300.0], 5.0, [0.0, 0.12, 0.3], 0.35],
-		"drusa_urro": ["mistura", [["voz", 1.2, 140.0, 190.0, 108.0, 620.0, 1700.0, 0.5, 0.2, 0.02], 1.0], [["cristal", 1.2, [880.0, 1320.0, 2050.0, 2960.0], 2.5, [0.0], 0.3], 0.6]],
-		# talhador: guincho agudo; raspar de vidro
-		"talhador_chamado": ["voz", 0.7, 900.0, 1350.0, 1000.0, 2000.0, 3400.0, 0.55, 0.25, 0.03],
-		"talhador_urro": ["mistura", [["voz", 0.9, 700.0, 1100.0, 500.0, 1800.0, 3200.0, 0.6, 0.3, 0.03], 1.0], [["chiado", 0.9, 4200.0, 2500.0, 4.0, 0.3], 0.6]],
-		# prismela: sininhos
-		"prismela_chamado": ["cristal", 0.45, [3150.0, 4700.0, 6200.0], 9.0, [0.0, 0.07, 0.16, 0.22], 0.2],
-		"prismela_urro": ["cristal", 0.4, [4200.0, 5600.0, 7100.0], 12.0, [0.0, 0.05], 0.4],
-		# opalina: "uá" vítreo, macio
-		"opalina_chamado": ["mistura", [["voz", 1.2, 380.0, 470.0, 330.0, 820.0, 2200.0, 0.0, 0.05, 0.04], 1.0], [["cristal", 1.2, [1140.0, 1710.0], 2.0, [0.0], 0.0], 0.4]],
-		"opalina_urro": ["voz", 0.9, 520.0, 610.0, 260.0, 900.0, 2400.0, 0.1, 0.1, 0.05],
-		# carrilhão: acorde de órgão (o canto) e um urro dissonante
-		"carrilhao_chamado": ["canto", 3.2, 65.0, [[1.0, 1.0], [1.5, 0.6], [2.0, 0.7], [3.0, 0.35], [4.0, 0.3], [6.0, 0.15]], 0.12],
-		"carrilhao_urro": ["mistura", [["canto", 2.4, 61.0, [[1.0, 1.0], [1.06, 0.8], [1.5, 0.6], [2.12, 0.5], [3.1, 0.3]], 0.3], 1.0], [["voz", 2.4, 50.0, 70.0, 40.0, 300.0, 800.0, 0.7, 0.3, 0.02], 0.7]],
-		"queda_cristal": ["estilhaco", 1.2, 28],
-		"passo_colosso": ["mistura", [["baque", 1.0, 46.0, 24.0, 0.3], 1.0], [["cristal", 1.0, [520.0, 780.0, 1170.0], 3.0, [0.0], 0.1], 0.35]],
-	}
-
-
 # =============================================================================
 #  Cenário vivo: faíscas de luz refratada e pó cintilante
 # =============================================================================
@@ -146,6 +132,12 @@ func _ambiente_criar() -> void:
 	# luz e cor um pouco mais vivas, sem lavar nem enevoar
 	fase.ambiente.adjustment_saturation = maxf(fase.ambiente.adjustment_saturation, 1.18)
 	fase.ambiente.ambient_light_energy = maxf(fase.ambiente.ambient_light_energy, 0.62)
+	# de longe: borda escurecida e um aro frio fino (lê contra o violeta)
+	if com_bichos:
+		for m in ["pele", "duro"]:
+			ModelosFaunaAreiaCristal.ajustar(m, "silhueta", 0.35)
+			ModelosFaunaAreiaCristal.ajustar(m, "aro", 0.9)
+			ModelosFaunaAreiaCristal.ajustar(m, "cor_aro", Color(0.6, 0.8, 1.0))
 	# faíscas: dos dois lados (cristais das encostas) e rente ao lago
 	for lado: float in [-1.0, 1.0]:
 		var f := _faisca(int(120 * dens) + 30, Vector3(46.0, 32.0, 190.0), Vector2(3.0, 9.0))

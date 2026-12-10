@@ -134,6 +134,10 @@ uniform float ventre_fim = 0.48;
 uniform float poeira = 0.0;
 uniform float y_poeira = 1.0;
 uniform float irid = 0.0;
+// legibilidade de longe (ajustada pela fase): contorno escuro e aro de luz
+uniform float silhueta = 0.0;
+uniform float aro = 0.0;
+uniform vec3 cor_aro : source_color = vec3(0.7, 0.85, 1.0);
 #RUIDO
 varying vec3 p_rep;
 varying flat float v_marca;
@@ -234,6 +238,12 @@ void fragment() {
 		emi += film * fr * irid * 0.35;
 		c = mix(c, c * film * 1.6, fr * irid * 0.4);
 	}
+	// de longe o bicho ganha um contorno escuro discreto (e, onde o fundo é
+	// escuro, um aro de luz) para não sumir na paisagem; de perto nada muda
+	float fr_s = 1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0);
+	float longe = smoothstep(16.0, 60.0, length(VERTEX));
+	c *= 1.0 - silhueta * longe * smoothstep(0.45, 0.9, fr_s);
+	emi += cor_aro * aro * longe * fr_s * fr_s * fr_s;
 	ALBEDO = c;
 	ROUGHNESS = rug;
 	SPECULAR = 0.32;
@@ -257,6 +267,9 @@ uniform vec3 cor_garra2 : source_color = vec3(0.12, 0.1, 0.08);
 uniform float brilho_placa = 0.0;
 uniform vec3 cor_brilho : source_color = vec3(1.0, 0.5, 0.2);
 uniform float verniz = 0.0;
+uniform float silhueta = 0.0;
+uniform float aro = 0.0;
+uniform vec3 cor_aro : source_color = vec3(0.7, 0.85, 1.0);
 #RUIDO
 varying vec3 p_rep;
 varying flat float v_marca;
@@ -283,13 +296,17 @@ void fragment() {
 		c = mix(c, cor_garra2, smoothstep(0.7, 0.95, conv) * 0.5);
 		rug = 0.32 + veio * 0.15;
 	}
+	float fr_s = 1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0);
+	float longe = smoothstep(16.0, 60.0, length(VERTEX));
+	c *= 1.0 - silhueta * longe * smoothstep(0.45, 0.9, fr_s);
 	ALBEDO = c * mix(0.4, 1.0, ao);
 	ROUGHNESS = rug;
 	SPECULAR = 0.5;
 	CLEARCOAT = verniz;
 	AO = mix(0.2, 1.0, ao);
 	AO_LIGHT_AFFECT = 0.4;
-	EMISSION = cor_brilho * brilho_placa * smoothstep(0.6, 0.9, conv) * (1.0 - v_marca);
+	EMISSION = cor_brilho * brilho_placa * smoothstep(0.6, 0.9, conv) * (1.0 - v_marca)
+			+ cor_aro * aro * longe * fr_s * fr_s * fr_s;
 }
 """
 
@@ -710,10 +727,11 @@ const PALETA := {
 		"pele": {"cor_dorso": Color(0.66, 0.43, 0.24), "cor_flanco": Color(0.8, 0.58, 0.34), "cor_ventre": Color(0.94, 0.86, 0.7),
 			"cor_padrao": Color(0.3, 0.14, 0.07), "cor_padrao2": Color(0.95, 0.75, 0.45), "cor_palpebra": Color(0.4, 0.22, 0.1),
 			"cor_luz": Color(1.0, 0.55, 0.12), "padrao": 1, "freq_padrao": 1.3, "escama": 16.0, "luz": 3.5,
-			"poeira": 0.9, "y_poeira": 0.5, "cor_boca": Color(0.5, 0.1, 0.08)},
+			"poeira": 0.9, "y_poeira": 0.5, "cor_boca": Color(0.14, 0.07, 0.04)},
 		"duro": {"cor_placa": Color(0.55, 0.37, 0.2), "cor_placa2": Color(0.95, 0.74, 0.46), "cor_garra": Color(0.95, 0.9, 0.78),
 			"cor_garra2": Color(0.2, 0.12, 0.06), "verniz": 0.4},
-		"olho": {"cor_iris": Color(0.95, 0.86, 0.22), "cor_iris2": Color(0.45, 0.25, 0.02), "pupila": 0.42, "fenda": 1.0, "iris": 0.86, "brilho_iris": 0.6},
+		"olho": {"cor_iris": Color(0.82, 0.7, 0.2), "cor_iris2": Color(0.32, 0.16, 0.02), "pupila": 0.38, "fenda": 1.0, "iris": 0.97,
+				"brilho_iris": 0.5, "cor_esclera": Color(0.3, 0.2, 0.1)},
 		"membrana": {"cor_base": Color(0.95, 0.42, 0.1), "cor_borda": Color(1.0, 0.86, 0.42), "cor_raio": Color(0.25, 0.08, 0.03), "recorte": 0.22},
 	},
 	"girandola": {
@@ -732,20 +750,24 @@ const PALETA := {
 		"pele": {"cor_dorso": Color(0.6, 0.38, 0.23), "cor_flanco": Color(0.66, 0.45, 0.29), "cor_ventre": Color(0.62, 0.5, 0.38),
 			"cor_padrao": Color(0.42, 0.24, 0.14), "cor_palpebra": Color(0.38, 0.24, 0.15), "cor_luz": Color(1.0, 0.62, 0.2),
 			"padrao": 2, "eixo_padrao": Vector3(0.0, 1.0, 0.0), "freq_padrao": 0.16, "forca_padrao": 0.45, "escama": 2.6,
-			"relevo": 1.0, "rugos": 0.88, "poeira": 1.0, "y_poeira": 16.0, "cor_poeira": Color(0.84, 0.6, 0.38)},
-		"duro": {"cor_placa": Color(0.45, 0.34, 0.25), "cor_placa2": Color(0.75, 0.62, 0.46), "cor_garra": Color(0.88, 0.8, 0.64),
-			"cor_garra2": Color(0.3, 0.22, 0.14)},
-		"olho": {"cor_iris": Color(1.0, 0.5, 0.1), "cor_iris2": Color(0.4, 0.1, 0.02), "pupila": 0.28, "horizontal": 1.0, "brilho_iris": 0.8},
+			"relevo": 1.0, "rugos": 0.88, "poeira": 1.0, "y_poeira": 16.0, "cor_poeira": Color(0.84, 0.6, 0.38),
+			"cor_boca": Color(0.12, 0.06, 0.04), "luz": 1.6},
+		"duro": {"cor_placa": Color(0.45, 0.34, 0.25), "cor_placa2": Color(0.75, 0.62, 0.46), "cor_garra": Color(0.5, 0.38, 0.26),
+			"cor_garra2": Color(0.16, 0.1, 0.06)},
+		"olho": {"cor_iris": Color(0.95, 0.52, 0.12), "cor_iris2": Color(0.3, 0.08, 0.02), "pupila": 0.22, "horizontal": 1.0,
+				"iris": 0.98, "brilho_iris": 0.9, "cor_esclera": Color(0.2, 0.1, 0.05)},
 		"rocha": {"cor_a": Color(0.76, 0.47, 0.28), "cor_b": Color(0.44, 0.24, 0.13), "cor_c": Color(0.9, 0.66, 0.4),
 			"cor_d": Color(0.74, 0.5, 0.3), "estratos": 1.2, "estilo": 0},
 	},
 	"drusa": {
 		"pele": {"cor_dorso": Color(0.36, 0.28, 0.55), "cor_flanco": Color(0.55, 0.45, 0.72), "cor_ventre": Color(0.86, 0.82, 0.92),
 			"cor_padrao": Color(0.22, 0.15, 0.4), "cor_padrao2": Color(0.85, 0.72, 1.0), "cor_palpebra": Color(0.25, 0.18, 0.4),
-			"cor_luz": Color(0.65, 0.45, 1.0), "padrao": 1, "freq_padrao": 1.1, "escama": 12.0, "irid": 0.35},
+			"cor_luz": Color(0.65, 0.45, 1.0), "padrao": 1, "freq_padrao": 1.1, "escama": 12.0, "irid": 0.35,
+			"cor_boca": Color(0.1, 0.06, 0.14)},
 		"duro": {"cor_placa": Color(0.3, 0.25, 0.4), "cor_placa2": Color(0.75, 0.7, 0.88), "cor_garra": Color(0.3, 0.26, 0.36),
 			"cor_garra2": Color(0.06, 0.05, 0.08)},
-		"olho": {"cor_iris": Color(0.2, 0.95, 0.82), "cor_iris2": Color(0.02, 0.3, 0.35), "pupila": 0.3, "horizontal": 1.0, "brilho_iris": 0.7},
+		"olho": {"cor_iris": Color(0.2, 0.9, 0.8), "cor_iris2": Color(0.02, 0.25, 0.3), "pupila": 0.3, "horizontal": 1.0, "brilho_iris": 0.7,
+				"iris": 0.96, "cor_esclera": Color(0.12, 0.1, 0.2)},
 		"rocha": {"cor_a": Color(0.42, 0.38, 0.46), "cor_b": Color(0.2, 0.18, 0.24), "cor_c": Color(0.5, 0.45, 0.58),
 			"cor_d": Color(0.26, 0.23, 0.32), "cor_cintila": Color(0.85, 0.7, 1.0), "estilo": 1},
 		"cristal": {"cor_a": Color(0.55, 0.22, 0.95), "cor_b": Color(0.8, 0.95, 1.0), "brilho": 0.75},

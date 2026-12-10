@@ -25,17 +25,17 @@ extends FaunaPlaneta
 const D_COLOSSO := [795.0, 2310.0]
 
 const ESP_ARENARIA := {
-	"andejo": {"modo": "manada", "hp": 30.0, "pontos": 120, "escala": [0.88, 1.08], "margem": [26.0, 46.0], "livre": 27.0,
+	"andejo": {"modo": "manada", "hp": 30.0, "pontos": 120, "escala": [0.88, 1.08], "margem": [24.0, 38.0], "livre": 24.0,
 		"alarme": 135.0, "vis": 800.0, "a": 1.6, "grande": true, "voz": 1.0, "corpo": 0.95, "tam_queda": 2.2,
 		"formas": [["pescoco1", 0.5], ["cabeca", 0.6], ["cauda2", 0.35]], "cor_golpe": Color(1.0, 0.8, 0.5)},
-	"broquel": {"modo": "casco", "hp": 12.0, "pontos": 90, "escala": [0.9, 1.2], "margem": [14.0, 44.0], "livre": 8.0,
-		"alarme": 95.0, "vis": 480.0, "a": 1.1, "grande": false, "voz": 1.0, "corpo": 1.05, "tam_queda": 1.0,
+	"broquel": {"modo": "casco", "hp": 12.0, "pontos": 90, "escala": [1.15, 1.45], "margem": [20.0, 40.0], "livre": 18.0, "plato": 0.75,
+		"alarme": 55.0, "vis": 480.0, "a": 1.1, "grande": false, "voz": 1.0, "corpo": 1.05, "tam_queda": 1.0,
 		"formas": [["cabeca", 0.45]], "cor_golpe": Color(1.0, 0.95, 0.8)},
-	"sulcador": {"modo": "nadador", "hp": 10.0, "pontos": 100, "escala": [0.95, 1.2], "margem": [14.0, 44.0], "livre": 8.0,
+	"sulcador": {"modo": "nadador", "hp": 10.0, "pontos": 100, "escala": [1.15, 1.4], "margem": [20.0, 40.0], "livre": 18.0,
 		"alarme": 75.0, "vis": 480.0, "a": 2.0, "grande": false, "voz": 1.0, "corpo": 0.6, "fundo": 0.72, "tam_queda": 1.2,
 		"formas": [["cabeca", 0.55], ["cauda2", 0.45]], "cor_golpe": Color(1.0, 0.75, 0.45)},
-	"girandola": {"modo": "giro", "hp": 4.0, "pontos": 60, "escala": [1.0, 1.35], "margem": [14.0, 42.0], "livre": 16.0,
-		"altura": [14.0, 40.0], "alarme": 70.0, "vis": 620.0, "a": 1.0, "grande": false, "voz": 1.0, "corpo": 0.55,
+	"girandola": {"modo": "giro", "hp": 4.0, "pontos": 60, "escala": [1.0, 1.35], "margem": [32.0, 50.0], "livre": 32.0,
+		"altura": [14.0, 40.0], "alt_trilho": [-5.0, 9.0], "raio_voo": [6.0, 10.0], "alarme": 70.0, "vis": 620.0, "a": 1.0, "grande": false, "voz": 1.0, "corpo": 0.55,
 		"tam_queda": 0.8, "formas": [["cabeca", 0.5]], "disco": [3.1, 0.8], "cor_golpe": Color(1.0, 0.85, 0.6)},
 	"duneiro": {"modo": "colosso", "hp": 1.0e9, "pontos": 0, "escala": [2.5, 2.6], "imortal": true, "vis": 0.0,
 		"a": 7.0, "grande": true, "voz": 1.0, "corpo": 9.0, "pata_x": 11.0, "pata_z": 7.1,
@@ -71,6 +71,16 @@ func _nome_aquecer() -> String:
 
 func _max_ax() -> float:
 	return 52.0
+
+
+func _estilo_plataforma() -> String:
+	return "mesa"
+
+
+func _mat_plataforma() -> Material:
+	if not _cache.has("mat_mesa"):
+		_cache["mat_mesa"] = ModelosArenaria.material("arenito", {"areia": 0.85})
+	return _cache["mat_mesa"]
 
 
 # =============================================================================
@@ -133,31 +143,6 @@ func _ao_criar_colosso(b: FaunaPlaneta.Bicho) -> void:
 	p.position = Vector3(0, 19.5, 0.5)
 	b.no.add_child(p)
 	b.extra = p
-
-
-# =============================================================================
-#  Vozes (sintetizadas numa thread; ver FaunaPlaneta._sintetizar)
-# =============================================================================
-func _receitas() -> Dictionary:
-	return {
-		# andejo: chamado nasal de trompa; urro grave e áspero
-		"andejo_chamado": ["voz", 1.1, 150.0, 205.0, 118.0, 720.0, 1550.0, 0.15, 0.12, 0.02],
-		"andejo_urro": ["voz", 1.3, 96.0, 132.0, 70.0, 460.0, 1150.0, 0.6, 0.25, 0.03],
-		# broquel: placas do casco batendo + guincho curto
-		"broquel_chamado": ["mistura", [["estalo", 0.55, 10, 2600.0], 1.0], [["voz", 0.35, 520.0, 640.0, 470.0, 1250.0, 2700.0, 0.1, 0.15, 0.03], 0.5]],
-		"broquel_urro": ["voz", 0.55, 700.0, 830.0, 420.0, 1400.0, 3000.0, 0.3, 0.3, 0.04],
-		# sulcador: sibilo de areia; rosnado com chiado
-		"sulcador_chamado": ["chiado", 0.8, 2600.0, 5200.0, 3.0, 0.45],
-		"sulcador_urro": ["mistura", [["voz", 0.9, 112.0, 150.0, 80.0, 520.0, 1250.0, 0.8, 0.4, 0.02], 1.0], [["chiado", 0.9, 3200.0, 1800.0, 2.5, 0.3], 0.7]],
-		# girandola: assobio que sobe e desce; grito trinado
-		"girandola_chamado": ["assobio", 0.75, 1400.0, 2200.0, 1700.0, 0.08, 0.0],
-		"girandola_urro": ["assobio", 0.6, 2600.0, 3100.0, 1500.0, 0.15, 18.0],
-		# duneiro: gemido de pedra, infra-grave; urro com areia moída
-		"duneiro_chamado": ["voz", 2.6, 34.0, 45.0, 30.0, 230.0, 540.0, 0.45, 0.2, 0.015],
-		"duneiro_urro": ["mistura", [["voz", 2.2, 42.0, 58.0, 36.0, 270.0, 720.0, 0.85, 0.35, 0.02], 1.0], [["chiado", 2.2, 650.0, 300.0, 1.2, 0.5], 0.6]],
-		"queda_areia": ["baque", 1.3, 72.0, 32.0, 0.7],
-		"passo_colosso": ["baque", 1.0, 46.0, 24.0, 0.5],
-	}
 
 
 # =============================================================================
@@ -235,6 +220,10 @@ func _ambiente_criar() -> void:
 		ModelosFaunaAreiaCristal.ajustar("espelho", "dir_sol", fase.sol.global_transform.basis.z)
 		ModelosFaunaAreiaCristal.ajustar("espelho", "ceu_alto", Color(0.62, 0.66, 0.74))
 		ModelosFaunaAreiaCristal.ajustar("espelho", "ceu_baixo", Color(0.98, 0.74, 0.5))
+		# de longe, a silhueta escurece na borda (lê contra a areia clara)
+		for m in ["pele", "duro"]:
+			ModelosFaunaAreiaCristal.ajustar(m, "silhueta", 0.45)
+			ModelosFaunaAreiaCristal.ajustar(m, "aro", 0.0)
 	# redemoinhos de poeira
 	var sh := Shader.new()
 	sh.code = SH_REDEMOINHO.replace("#RUIDO", Shaders.RUIDO)

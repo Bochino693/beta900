@@ -236,6 +236,29 @@ def aglomerado(fc, base, normal, rng, n, comp, raio, abre=35.0, lados=6):
         cristal(fc, np.asarray(base, float) + off, d, L, rr, rng, lados=lados)
 
 
+def raio_pele(b, campo, origem, direcao, alcance=8.0, passo=0.02):
+    """Primeiro ponto da superfície do campo ao longo de um raio (mais robusto
+    que a descida pelo gradiente perto de recortes e uniões suaves).
+    Devolve (ponto, normal) ou (None, None)."""
+    o = np.asarray(origem, float)
+    d = nz(direcao)
+    ts = np.arange(0.0, alcance, passo)
+    pts = o[None, :] + ts[:, None] * d[None, :]
+    fi = b.m.campos.index(campo)
+    v = fs.sdf.avaliar_pontos(b.m, pts)[:, fi]
+    dentro = np.nonzero(v <= 0.0)[0]
+    if len(dentro) == 0:
+        return None, None
+    i = int(dentro[0])
+    if i > 0:       # interpola entre a última amostra fora e a primeira dentro
+        t = ts[i - 1] + passo * v[i - 1] / max(v[i - 1] - v[i], 1e-9)
+    else:
+        t = 0.0
+    p = o + d * t
+    _, g = fs._dist_grad(b.m, fi, np.atleast_2d(p))
+    return p, g[0]
+
+
 def malha_rigida(b, superficie, fc, osso, marca=0.0):
     if fc.polis:
         b.direta(superficie, fc.malha(marca), osso=osso)
@@ -630,7 +653,9 @@ def sulcador():
         lb = larg[i] * 0.82
         b.em(o).elipsoide(PL, q[0] + V(0, -0.025, 0) + fr * 0.04, (lb, 0.035, 0.125), rot=base_y(nn[0], V(1, 0, 0)), k=0.02)
         b.em(o).caixa(PL, q[0] + fr * 0.15 + V(0, 0.01, 0), (lb * 1.1, 0.03, 0.03), rot=base_y(nn[0], V(1, 0, 0)), op=SUBTRAIR, k=0.01)
-    # ---- cabeça em pá: escudo córneo de fio vivo, olhos em torres
+    # ---- cabeça em pá: escudo córneo de fio vivo que avança sobre a boca
+    # (corta a areia), olhos pequenos recolhidos sob a borda do escudo e uma
+    # fileira de fossetas que sentem o tremor da duna; boca fechada por baixo
     m = b.em("cabeca")
     m.elipsoide(P, (0, 0.47, -1.95), (0.52, 0.2, 0.55), op=TEMP_INICIO)
     m.plano(P, nz(V(0, 1, -0.5)), V(0, 0.56, -2.05), op=TEMP_INTERSECTAR)
@@ -638,18 +663,22 @@ def sulcador():
     for s in (-1, 1):
         m.plano(P, nz(V(s * 0.85, 0, -0.55)), V(0, 0, -2.78), op=TEMP_INTERSECTAR)
     m.gravar(P, 0.08)
-    m.elipsoide(PL, (0, 0.53, -1.98), (0.56, 0.11, 0.56), op=TEMP_INICIO)              # escudo da pá
+    m.elipsoide(PL, (0, 0.53, -2.0), (0.58, 0.11, 0.6), op=TEMP_INICIO)                # escudo da pá
     m.plano(PL, nz(V(0, 1, -0.5)), V(0, 0.585, -2.05), op=TEMP_INTERSECTAR)
-    m.plano(PL, nz(V(0, -1, 0.25)), V(0, 0.48, -2.0), op=TEMP_INTERSECTAR)
+    m.plano(PL, nz(V(0, -1, 0.25)), V(0, 0.47, -2.0), op=TEMP_INTERSECTAR)
     for s in (-1, 1):
-        m.plano(PL, nz(V(s * 0.85, 0, -0.55)), V(0, 0, -2.77), op=TEMP_INTERSECTAR)
+        m.plano(PL, nz(V(s * 0.85, 0, -0.55)), V(0, 0, -2.85), op=TEMP_INTERSECTAR)
     m.gravar(PL, 0.02)
     for k in range(4):     # sulcos do escudo (linhas de crescimento)
         m.elipsoide(PL, (0, 0.6, -1.9 - k * 0.1), (0.4 - k * 0.07, 0.012, 0.012), op=SUBTRAIR, k=0.006)
+    for i in range(9):     # fossetas sensoriais rente ao fio do escudo
+        a = (i - 4) / 4.0
+        q, nn = projetar(b.m, PL, [V(a * 0.42, 0.62, -2.6 + abs(a) * 0.55)])
+        if na_pele(b.m, PL, q[0], tol=0.02):
+            m.esfera(PL, q[0], 0.022, op=SUBTRAIR, k=0.006)
     for s in (-1, 1):
         m.elipsoide(PL, (s * 0.28, 0.58, -1.7), (0.18, 0.06, 0.2), rot=base_y(V(s * 0.3, 1, 0), V(0, 0, 1)), k=0.03)
         m.elipsoide(P, (s * 0.09, 0.6, -2.08), (0.025, 0.012, 0.045), op=SUBTRAIR, k=0.006)     # narina no alto
-        m.cone(P, (s * 0.21, 0.55, -1.84), (s * 0.24, 0.69, -1.88), 0.11, 0.085, k=0.05)        # torre do olho
     m = b.em("mandibula")
     m.elipsoide(P, (0, 0.36, -2.0), (0.46, 0.1, 0.5), op=TEMP_INICIO)
     m.plano(P, nz(V(0, -1, -0.5)), V(0, 0.29, -2.1), op=TEMP_INTERSECTAR)
@@ -659,17 +688,15 @@ def sulcador():
     for s in (-1, 1):      # pregas da garganta
         for k in range(3):
             m.elipsoide(P, (s * 0.15, 0.3, -1.75 + k * 0.08), (0.12, 0.01, 0.012), rot=base_y(V(0, 1, 0), V(1, 0, 0)), op=SUBTRAIR, k=0.008)
+    # a boca é só uma costura fechada sob o fio do escudo (abre no bote)
     Rb = base_y(V(0, 1, 0.12), V(1, 0, 0))
-    b.em("cabeca").caixa(P, (0, 0.395, -2.1), (0.42, 0.012, 0.34), rot=Rb, op=SUBTRAIR, k=0.012)
-    b.boca.append((V(0, 0.395, -2.1), (0.44, 0.05, 0.38), Rb))
-    pts_d = []
-    for i in range(11):
-        x = (-1 + 2 * i / 10) * 0.4
-        pts_d.append(V(x * 0.92, 0.4, max(-2.4, -2.75 + abs(x) * 1.545) + 0.05))
-    dentes(b.em("cabeca"), G, pts_d, V(0, -1, -0.25), 0.065, 0.02)
-    dentes(b.em("mandibula"), G, [p + V(0, -0.012, 0.04) for p in pts_d[1:-1]], V(0, 1, -0.25), 0.05, 0.018)
+    b.em("cabeca").caixa(P, (0, 0.395, -2.1), (0.4, 0.004, 0.3), rot=Rb, op=SUBTRAIR, k=0.004)
+    b.boca.append((V(0, 0.395, -2.06), (0.42, 0.03, 0.34), Rb))
     for s, ln in ((1, "d"), (-1, "e")):
-        olho_completo(b, ln, "cabeca", V(s * 0.245, 0.73, -1.9), 0.07, V(s * 0.62, 0.42, -0.66), abertura=56, recuo=20, esp_palp=0.24)
+        c_o = V(s * 0.465, 0.44, -1.76)
+        f_o = V(s * 0.85, 0.2, -0.48)
+        b.em("cabeca").esfera(P, c_o + nz(f_o) * 0.02, 0.07, k=0.015, op=SUBTRAIR)          # órbita sob o escudo
+        olho_completo(b, ln, "cabeca", c_o, 0.042, f_o, abertura=40, recuo=24, esp_palp=0.26)
     # ---- barbatana dorsal em foice (o que aparece cortando a duna)
     bases, topos = [], []
     cad_v = ["tronco", "quadril"]
@@ -904,32 +931,89 @@ def duneiro():
             n = nz(V(math.sin(a), math.cos(a), 0) - d * np.dot(V(math.sin(a), math.cos(a), 0), d))
             p = curva[i] + n * raios[i] * 0.98
             b.em(o).elipsoide(P, p, (0.45, 0.1, 0.14), rot=base_y(n, nz(np.cross(n, d))), k=0.08, op=SUBTRAIR)
-    m = b.em("cabeca")
-    m.elipsoide(P, (0, 25.5, -16.6), (2.6, 1.9, 2.8), k=0.6)
-    m.elipsoide(P, (0, 24.9, -19.4), (2.2, 1.2, 2.7), k=0.8)
-    m.elipsoide(R, (0, 26.45, -17.2), (2.45, 0.85, 2.7), k=0.9)                          # escudo de pedra
-    m.elipsoide(R, (0, 26.15, -19.1), (2.15, 0.55, 1.35), k=0.7)                         # aba de pedra sobre os olhos
-    m.cone(R, (0, 27.4, -15.2), (0, 26.6, -20.8), 0.8, 0.3, k=0.4)                       # quilha da testa
+    # cabeça em proa (arado de cavar): as faces do crânio convergem numa
+    # quilha vertical em vez de uma frente chata (de frente lê como lâmina, não
+    # como focinho), topo coberto por lajes de arenito em camadas, olhos
+    # pequenos e fundos sob a borda das lajes, duas fileiras de fossetas
+    # sensoriais nos flancos; a mandíbula fica recolhida atrás da proa
+    # (boca fechada, sem dentes)
+    n_topo, p_topo = nz(V(0, 1, -0.28)), V(0, 26.1, -18.0)
+    n_base, p_base = nz(V(0, -1, 0.15)), V(0, 23.4, -18.0)
+    planos = [(n_topo, p_topo, 0.0), (n_base, p_base, 0.0)]
     for s in (-1, 1):
-        m.elipsoide(P, (s * 0.75, 25.9, -20.6), (0.42, 0.28, 0.3), k=0.2)               # narinas no alto
-        m.elipsoide(P, (s * 0.75, 26.0, -20.75), (0.2, 0.1, 0.18), op=SUBTRAIR, k=0.06)
-        m.elipsoide(P, (s * 2.2, 25.0, -17.4), (0.6, 1.0, 1.4), k=0.5)                   # bochecha
-        # presas de cavar: grossas, para a frente e para baixo
-        garra_curva(b.em("cabeca"), G, V(s * 1.55, 24.2, -19.8), V(s * 0.3, -0.65, -0.8), V(0, 0, -1), 3.0, 0.55, curva=-0.55, n=6, k=0.25)
-        for k in range(3):
-            b.em("cabeca").esfera(L, V(s * (2.35 - 0.12 * k), 25.4 - k * 0.32, -18.4 - k * 0.5), 0.15)
-    m = b.em("mandibula")
-    m.elipsoide(P, (0, 23.6, -19.0), (1.9, 0.75, 2.2), k=0.4)
-    m.elipsoide(P, (0, 23.4, -17.4), (1.7, 1.0, 1.6), k=0.5)
-    m.elipsoide(P, (0, 22.6, -17.0), (1.2, 1.3, 1.4), k=0.6)                             # papada
+        planos.append((nz(V(s * 0.9, 0, -0.6)), V(0, 0, -22.9), 0.3))      # faces da proa
+        planos.append((nz(V(s * 0.75, 0.8, -0.15)), V(s * 1.75, 25.95, -18.2), 0.0))   # chanfros do topo
+    m = b.em("cabeca")
+    C_cr, R_cr = V(0, 24.65, -18.5), V(2.5, 2.0, 4.1)
+    m.elipsoide(P, C_cr, R_cr, op=TEMP_INICIO)
+    for n_, p_, k_ in planos:
+        m.plano(P, n_, p_, k=k_, op=TEMP_INTERSECTAR)
+    m.gravar(P, 0.35)
+    # couraça de placas de arenito que acompanha o crânio (casca 0.28 m) e
+    # cobre o topo, os chanfros e a parte alta das faces: a borda de baixo
+    # faz a aba sobre os olhos; sulcos transversais e na linha do meio
+    # separam as placas, e a coroa de trás é uma segunda camada
+    def couraca(d, banda, z_ini, z_fim, k):
+        m.elipsoide(R, C_cr, R_cr + d, op=TEMP_INICIO)
+        for n_, p_, k_ in planos:
+            if n_ is n_base:
+                continue
+            m.plano(R, n_, p_ + n_ * d, k=k_, op=TEMP_INTERSECTAR)
+        m.plano(R, -n_topo, p_topo - n_topo * banda, op=TEMP_INTERSECTAR)
+        m.plano(R, V(0, 0, -1), V(0, 0, z_ini), op=TEMP_INTERSECTAR)
+        m.plano(R, V(0, 0, 1), V(0, 0, z_fim), op=TEMP_INTERSECTAR)
+        m.gravar(R, k)
+    couraca(0.28, 0.62, -22.6, -14.6, 0.12)
+    couraca(0.5, 0.3, -18.6, -14.9, 0.1)                                          # coroa
+    # lâmina da proa: a couraça desce inteira pela quilha (uma peça só com o
+    # topo, lisa: nada de "lábio" nem fendas que leiam como focinho)
+    m.elipsoide(R, C_cr, R_cr + 0.26, op=TEMP_INICIO)
+    for n_, p_, k_ in planos:
+        if n_ is n_base:
+            continue
+        m.plano(R, n_, p_ + n_ * 0.26, k=k_, op=TEMP_INTERSECTAR)
+    m.plano(R, V(0, 0, 1), V(0, 0, -21.3), op=TEMP_INTERSECTAR)
+    m.plano(R, V(0, -1, 0), V(0, 23.25, 0), op=TEMP_INTERSECTAR)
+    m.gravar(R, 0.12)
+    for z_ in (-19.8, -17.0):
+        m.caixa(R, (0, 25.5 + 0.28 * (z_ + 18.0), z_), (3.2, 1.0, 0.045), rot=rot_eixo((1, 0, 0), -16), op=SUBTRAIR, k=0.03)
+    m.caixa(R, (0, 26.3, -18.5), (0.04, 0.6, 4.5), rot=rot_eixo((1, 0, 0), -16), op=SUBTRAIR, k=0.03)
+    b.em("cabeca").ruido(R, (0, 26.2, -17.0), 0.05, 1.1, oitavas=3, semente=23, cristas=0.3, estratos=0.06,
+                         freq_estratos=3.0, raio_bbox=6.5)
+    # fossetas sensoriais: duas fileiras nos flancos da cunha (sentem tremor e calor)
+    for s in (-1, 1):
+        for fila, y_f in enumerate((24.55, 24.0)):
+            for i in range(5 - fila):
+                z = -18.4 - i * 0.75 - fila * 0.37
+                q, nn = raio_pele(b, P, V(s * 5.0, y_f, z), V(-s, 0, 0))
+                if q is None:
+                    continue
+                r_f = 0.2 - 0.015 * i
+                m.esfera(P, q, r_f, k=0.04, op=SUBTRAIR)
+                m.esfera(L, q - nn * (r_f * 0.75), r_f * 0.42)
+    # mandíbula recolhida por baixo da cunha (não aparece de frente)
+    mj = b.em("mandibula")
+    mj.elipsoide(P, (0, 22.75, -18.3), (1.6, 0.65, 2.6), op=TEMP_INICIO)
+    mj.plano(P, nz(V(0, 1, -0.15)), V(0, 23.38, -18.0), op=TEMP_INTERSECTAR)
+    for s in (-1, 1):
+        mj.plano(P, nz(V(s * 0.9, 0, -0.42)), V(0, 0, -23.6), op=TEMP_INTERSECTAR)
+    mj.plano(P, V(0, 0, -1), V(0, 0, -20.2), op=TEMP_INTERSECTAR)
+    mj.gravar(P, 0.15)
+    mj.elipsoide(P, (0, 22.85, -16.9), (1.05, 0.85, 1.3), k=0.6)                         # garganta
     for i in range(5):                # rugas fundas na garganta (couro pesado)
-        z = -16.0 - i * 0.7
-        b.em("mandibula").elipsoide(P, (0, 21.75 + i * 0.12, z), (1.15 - i * 0.08, 0.1, 0.16), k=0.08, op=SUBTRAIR)
-    Rb = base_y(V(0, 1, 0.08), V(1, 0, 0))
-    b.em("cabeca").caixa(P, (0, 24.25, -19.6), (1.9, 0.07, 1.7), rot=Rb, op=SUBTRAIR, k=0.08)
-    b.boca.append((V(0, 24.25, -19.6), (2.0, 0.2, 1.8), Rb))
+        z = -16.0 - i * 0.6
+        mj.elipsoide(P, (0, 22.1 + i * 0.13, z), (0.95 - i * 0.08, 0.09, 0.14), k=0.08, op=SUBTRAIR)
+    # boca: costura fechada por baixo, entre a cunha e a mandíbula (abre no urro)
+    Rb = base_y(nz(V(0, 1, -0.15)), V(1, 0, 0))
+    b.em("cabeca").caixa(P, (0, 23.12, -19.3), (1.0, 0.03, 0.6), rot=Rb, op=SUBTRAIR, k=0.03)
+    b.boca.append((V(0, 23.12, -19.3), (1.1, 0.07, 0.65), Rb))
     for s, ln in ((1, "d"), (-1, "e")):
-        olho_completo(b, ln, "cabeca", V(s * 2.05, 25.75, -18.5), 0.33, V(s * 0.8, -0.05, -0.6), abertura=40, recuo=40, esp_palp=0.2)
+        q_o, n_o = raio_pele(b, P, V(s * 5.0, 25.15, -18.6), V(-s, 0, 0))
+        n_o = nz(n_o)
+        c_olho = q_o - n_o * 0.08
+        frente_o = nz(n_o * 0.8 + V(0, -0.05, -0.6))
+        m.esfera(P, c_olho + n_o * 0.1, 0.4, k=0.08, op=SUBTRAIR)                         # órbita funda
+        olho_completo(b, ln, "cabeca", c_olho, 0.21, frente_o, abertura=34, recuo=30, esp_palp=0.22)
     # ---- cauda curta e erguida com clava de pedra
     cc = catmull([V(0, 22.0, 10.0), V(0, 22.4, 12.2), V(0, 23.2, 15.0), V(0, 23.8, 16.6)], 8)
     rc = [interp(t, [0, 1.0], [2.9, 1.0]) for t in np.linspace(0, 1, 8)]
@@ -1049,21 +1133,64 @@ def drusa():
             b.em(o).elipsoide(CR, q[0], (0.12, 0.07, 0.12), rot=base_y(nn[0]), k=0.04)
     # ---- cabeça larga de raspar líquen, coroa de prismas
     b.em("pescoco0").elipsoide(P, (0, 1.42, -1.85), (0.5, 0.42, 0.5), k=0.2)
-    m = b.em("cabeca")
-    m.elipsoide(P, (0, 1.36, -2.3), (0.42, 0.32, 0.42), k=0.12)
-    m.elipsoide(P, (0, 1.25, -2.62), (0.36, 0.2, 0.3), k=0.1)
-    m.elipsoide(PL, (0, 1.21, -2.84), (0.3, 0.06, 0.1), k=0.06)                      # lábio raspador córneo
+    # cabeça de pastador de líquen em proa: crânio liso que afina numa quilha
+    # vertical (é com ela que raspa a rocha), topo inclinado para a frente sob
+    # um elmo de crosta mineral só no alto; olhos pequenos e fundos sob a aba
+    # do elmo, fossetas sensoriais em fila nas faces, boca por baixo
+    n_t, p_t = nz(V(0, 1, -0.45)), V(0, 1.58, -2.3)
+    planos = [(n_t, p_t, 0.05), (nz(V(0, -1, 0.14)), V(0, 1.04, -2.5), 0.05)]
     for sx in (-1, 1):
-        m.elipsoide(P, (sx * 0.12, 1.4, -2.78), (0.04, 0.025, 0.035), op=SUBTRAIR, k=0.01)
-        m.elipsoide(P, (sx * 0.3, 1.52, -2.42), (0.14, 0.07, 0.14), k=0.05)             # sobrancelha
-        m.esfera(L, (sx * 0.36, 1.3, -2.3), 0.035)
+        planos.append((nz(V(sx * 0.9, 0, -0.45)), V(0, 0, -3.02), 0.07))
+    C_cr, R_cr = V(0, 1.3, -2.42), V(0.37, 0.3, 0.54)
+    m = b.em("cabeca")
+    m.elipsoide(P, C_cr, R_cr, op=TEMP_INICIO)
+    for n_, p_, k_ in planos:
+        m.plano(P, n_, p_, k=k_, op=TEMP_INTERSECTAR)
+    m.gravar(P, 0.05)
+    # elmo: casca de crosta só no alto, da testa para trás, bordas arredondadas
+    m.elipsoide(CR, C_cr, R_cr + 0.02, op=TEMP_INICIO)
+    for n_, p_, k_ in planos:
+        if n_[1] > -0.5:
+            m.plano(CR, n_, p_ + n_ * 0.02, k=k_, op=TEMP_INTERSECTAR)
+    m.plano(CR, -n_t, p_t - n_t * 0.07, k=0.03, op=TEMP_INTERSECTAR)
+    m.plano(CR, V(0, 0, 1), V(0, 0, -2.08), k=0.03, op=TEMP_INTERSECTAR)
+    m.plano(CR, V(0, 0, -1), V(0, 0, -2.7), k=0.04, op=TEMP_INTERSECTAR)
+    m.gravar(CR, 0.03)
+    for z_ in (-2.5, -2.3):                                                                  # juntas das placas do elmo
+        m.caixa(CR, (0, 1.58 + 0.45 * (z_ + 2.3), z_), (0.6, 0.15, 0.007), rot=rot_eixo((1, 0, 0), -24), op=SUBTRAIR, k=0.005)
+    # quilha de crosta na proa: a lâmina com que raspa, vertical, não boca
+    pts_q = []
+    for z_ in (-2.66, -2.76, -2.85):
+        q, _ = raio_pele(b, P, V(0, 2.0, z_), V(0, -1, 0), alcance=1.2, passo=0.004)
+        if q is not None:
+            pts_q.append(q)
+    for y_ in (1.3, 1.24, 1.19):
+        q, _ = raio_pele(b, P, V(0, y_, -3.6), V(0, 0, 1), alcance=1.2, passo=0.004)
+        if q is not None:
+            pts_q.append(q)
+    if len(pts_q) >= 4:
+        m.tubo(CR, pts_q, list(np.linspace(0.028, 0.016, len(pts_q))), k=0.025)
+    for sx in (-1, 1):
+        for j in range(4):      # fossetas sensoriais na face, em fila
+            q, nn = raio_pele(b, P, V(sx * 1.0, 1.24 - j * 0.012, -2.74 + j * 0.09), V(-sx, 0, 0), alcance=1.2, passo=0.004)
+            if q is not None:
+                m.esfera(P, q, 0.024, op=SUBTRAIR, k=0.006)
+                m.esfera(L, q - nn * 0.02, 0.01)
     m = b.em("mandibula")
-    m.elipsoide(P, (0, 1.1, -2.58), (0.32, 0.12, 0.3), k=0.05)
-    Rb = base_y(V(0, 1, 0.1), V(1, 0, 0))
-    b.em("cabeca").caixa(P, (0, 1.17, -2.72), (0.3, 0.012, 0.22), rot=Rb, op=SUBTRAIR, k=0.012)
-    b.boca.append((V(0, 1.17, -2.72), (0.32, 0.04, 0.24), Rb))
+    m.elipsoide(P, (0, 1.06, -2.4), (0.25, 0.1, 0.3), op=TEMP_INICIO)
+    m.plano(P, nz(V(0, 1, -0.12)), V(0, 1.105, -2.5), op=TEMP_INTERSECTAR)
+    m.plano(P, V(0, 0, -1), V(0, 0, -2.66), op=TEMP_INTERSECTAR)
+    m.gravar(P, 0.03)
+    Rb = base_y(nz(V(0, 1, -0.12)), V(1, 0, 0))
+    b.em("cabeca").caixa(P, (0, 1.105, -2.5), (0.13, 0.008, 0.09), rot=Rb, op=SUBTRAIR, k=0.008)
+    b.boca.append((V(0, 1.105, -2.5), (0.14, 0.025, 0.1), Rb))
     for sx, ln in ((1, "d"), (-1, "e")):
-        olho_completo(b, ln, "cabeca", V(sx * 0.33, 1.44, -2.5), 0.075, V(sx * 0.8, 0.1, -0.6), abertura=56, recuo=22, esp_palp=0.22)
+        q_o, n_o = raio_pele(b, P, V(sx * 1.0, 1.39, -2.44), V(-sx, 0, 0), alcance=1.2, passo=0.004)
+        n_o = nz(n_o)
+        c_o = q_o - n_o * 0.012
+        f_o = nz(n_o * 0.8 + V(0, -0.05, -0.6))
+        b.em("cabeca").esfera(P, c_o + n_o * 0.02, 0.06, k=0.015, op=SUBTRAIR)              # órbita funda
+        olho_completo(b, ln, "cabeca", c_o, 0.038, f_o, abertura=36, recuo=28, esp_palp=0.24)
     coroa = Facetas()
     for k in range(9):
         a = math.radians(-64 + k * 16)

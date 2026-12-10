@@ -36,10 +36,17 @@ extends Node3D
 ##  Custo: pose dos ossos todo quadro até 70 m, depois a cada 2 ou 4
 ##  quadros, nada além de 320 m (o colosso a cada 2 quadros até 1500 m);
 ##  sombra só de perto; teto de bichos × Game.densidade(); o que fica para
-##  trás é liberado; vozes sintetizadas uma vez só, numa thread.
+##  trás é liberado; vozes em OGG pré-gerado (audio/fauna/, gerado por
+##  ferramentas/som/fauna_areia_cristal_sons.py), carregadas uma vez só.
+##
+##  Visibilidade: parte das manadas e das caçadas vive no topo de mesas de
+##  arenito (Arenária) ou lajes de colunas (Cristalis) criadas aqui, a 22+ m
+##  do trilho e 6 a 9 m abaixo dele: da cabine, os bichos ficam acima do
+##  painel. Os bichos de uma plataforma não saem da borda.
 ##
 ##  Depuração: --fauna_teste=andejo,sulcador --fauna_d=400 põe esses bichos
-##  a 400 m da largada; --fauna_log lista onde estão e quanto custam;
+##  a 400 m da largada; --fauna_plato / --fauna_chao forçam as manadas no
+##  alto / no chão; --fauna_log lista onde estão e quanto custam;
 ##  --fauna_dano atira sozinho no bicho mais perto (testa golpes e quedas);
 ##  --sem_fauna desliga os bichos; --sem_ambiente_vivo desliga redemoinhos,
 ##  miragem, cardumes de poeira e faíscas (para medir).
@@ -47,7 +54,7 @@ extends Node3D
 
 ## Teto de bichos vivos ao mesmo tempo (× Game.densidade()).
 const LIMITE_BICHOS := 40
-const TAXA_SOM := 16000
+const PASTA_SONS := "res://audio/fauna/"
 
 var fase: FaseBase
 ## Tabela de espécies do planeta (preenchida pela subclasse).
@@ -66,15 +73,17 @@ var _aquecido := false
 var _vozes: Array[AudioStreamPlayer] = []
 var _vez := 0
 var _us := 0
-var _ms_inicio := 0
 var _feitos := {}
 var _nuvens: Array = []          # [GPUParticles3D, manada, segundos]
-var _tarefa := -1
 var _ultimo_colosso := -1.0e9
+## Mesas (ou lajes de colunas) onde manadas e caçadores ficam, com o topo
+## perto da altura do horizonte da cabine e a 22+ m do trilho: de lá os
+## bichos aparecem acima do painel. {"c": Vector3(x, topo, z), "r", "no"}
+var plataformas: Array = []
+const LIVRE_PLATAFORMA := 20.0
 
-## Vozes sintetizadas (uma vez por execução do jogo): nome -> AudioStreamWAV.
+## Vozes carregadas de audio/fauna/ (uma vez por execução do jogo): nome -> AudioStream.
 static var _sons: Dictionary = {}
-static var _sons_pedidos: Dictionary = {}
 static var _cache: Dictionary = {}
 
 
@@ -89,7 +98,6 @@ func _instalar_em(f: FaseBase) -> void:
 
 
 func _ready() -> void:
-	_ms_inicio = Time.get_ticks_msec()
 	_mat_flash = StandardMaterial3D.new()
 	_mat_flash.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	_mat_flash.albedo_color = Color(2.2, 1.9, 1.5, 0.55)
@@ -100,16 +108,11 @@ func _ready() -> void:
 		p.bus = &"Efeitos"
 		add_child(p)
 		_vozes.append(p)
-	if com_bichos:
-		_pedir_sons()
 	if com_ambiente:
 		_ambiente_criar()
 
 
 func _exit_tree() -> void:
-	if _tarefa >= 0:
-		WorkerThreadPool.wait_for_task_completion(_tarefa)
-		_tarefa = -1
 	for b: Bicho in bichos:
 		b.liberar()
 	bichos.clear()
@@ -148,11 +151,6 @@ func _max_ax() -> float:
 ## O colosso pode cruzar aqui? (a subclasse evita ruínas e marcos)
 func _caminho_livre(_z_a: float, _z_b: float) -> bool:
 	return true
-
-
-## Receitas das vozes do planeta: nome -> receita (ver _sintetizar).
-func _receitas() -> Dictionary:
-	return {}
 
 
 func _ambiente_criar() -> void:
@@ -224,11 +222,27 @@ func _pode() -> bool:
 
 ## Altura do chão (ou da água, se estiver acima).
 func chao(x: float, z: float) -> float:
-	return maxf(fase.terreno.altura(x, z), _nivel_agua())
+	return maxf(solo(x, z), _nivel_agua())
+
+
+## Terreno ou topo de plataforma (o que for mais alto).
+func solo(x: float, z: float) -> float:
+	var h := fase.terreno.altura(x, z)
+	for p: Dictionary in plataformas:
+		var c: Vector3 = p["c"]
+		var r: float = p["r"]
+		if (x - c.x) * (x - c.x) + (z - c.z) * (z - c.z) < r * r:
+			h = maxf(h, c.y)
+	return h
 
 
 ## Chão firme (nem água, nem paredão)?
 func chao_ok(x: float, z: float) -> bool:
+	for p: Dictionary in plataformas:
+		var c: Vector3 = p["c"]
+		var r: float = p["r"]
+		if (x - c.x) * (x - c.x) + (z - c.z) * (z - c.z) < r * r:
+			return true
 	var t := fase.terreno
 	if t.altura(x, z) < _nivel_agua() + 0.4:
 		return false
@@ -236,8 +250,19 @@ func chao_ok(x: float, z: float) -> bool:
 
 
 ## Manada no chão: posição ao lado do trilho, fora do corredor da nave.
-func _manada(r: RandomNumberGenerator, e: String, qtd: int, z: float, espalho: float) -> Dictionary:
+## Com "plato" no ESP, a maior parte das manadas fica no topo de uma mesa.
+func _manada(r: RandomNumberGenerator, e: String, qtd: int, z: float, espalho: float, raio_plat: float = 0.0) -> Dictionary:
 	var c: Dictionary = ESP[e]
+	var prob := float(c.get("plato", 0.0))
+	if Game.args.has("fauna_plato"):
+		prob = 1.0
+	elif Game.args.has("fauna_chao"):
+		prob = 0.0
+	if r.randf() < prob:
+		var rp := raio_plat if raio_plat > 0.0 else clampf(espalho * 1.2 + 3.0, 8.0, 12.0)
+		var plat := _plataforma(r, z, rp)
+		if not plat.is_empty():
+			return _manada_no_alto(r, e, qtd, espalho, plat)
 	var m: Array = c["margem"]
 	var livre := float(c.get("livre", 0.0))
 	var t := fase.terreno
@@ -273,21 +298,213 @@ func _manada(r: RandomNumberGenerator, e: String, qtd: int, z: float, espalho: f
 	return manada
 
 
+## Plataforma num lugar livre: a borda do topo a 22+ m do trilho, longe de
+## outras plataformas e onde o paredão ainda não chega à altura. {} se não achar.
+func _plataforma(r: RandomNumberGenerator, z: float, raio: float) -> Dictionary:
+	var t := fase.terreno
+	var topo := fase.altura_trilho - r.randf_range(6.0, 9.0)
+	for tent in 8:
+		var lado := -1.0 if r.randf() < 0.5 else 1.0
+		var cx := lado * (LIVRE_PLATAFORMA + raio * 1.2 + r.randf_range(0.0, 10.0))
+		var cz := z + r.randf_range(-18.0, 18.0)
+		if absf(cx - t.centro_canion(cz)) > _max_ax() + 4.0:
+			continue
+		var ok := true
+		for p: Dictionary in plataformas:
+			var c: Vector3 = p["c"]
+			if Vector2(cx - c.x, cz - c.z).length() < raio + float(p["r"]) + 6.0:
+				ok = false
+				break
+		if not ok:
+			continue
+		var h_min := 1.0e9
+		var h_max := -1.0e9
+		for k in 13:
+			var a := TAU * float(k) / 12.0
+			var rr := 0.0 if k == 12 else raio * 1.3
+			var h := t.altura(cx + cos(a) * rr, cz + sin(a) * rr)
+			h_min = minf(h_min, h)
+			h_max = maxf(h_max, h)
+		if h_max > topo - 3.0:
+			continue        # o paredão já sobe ali
+		var mi := MeshInstance3D.new()
+		mi.mesh = _malha_plataforma(r, raio, topo - (h_min - 3.0))
+		mi.material_override = _mat_plataforma()
+		mi.position = Vector3(cx, h_min - 3.0, cz)
+		mi.rotation.y = r.randf() * TAU
+		add_child(mi)
+		var plat := {"c": Vector3(cx, topo, cz), "r": raio, "no": mi}
+		plataformas.append(plat)
+		if Game.args.has("fauna_log"):
+			print("FAUNA plataforma em (%.0f, %.1f, %.0f) r=%.0f" % [cx, topo, cz, raio])
+		return plat
+	if Game.args.has("fauna_log"):
+		print("FAUNA sem lugar para plataforma perto de z=%.0f" % z)
+	return {}
+
+
+## Estilo da plataforma do planeta: "mesa" (arenito) ou "colunas" (prismas).
+func _estilo_plataforma() -> String:
+	return "mesa"
+
+
+func _mat_plataforma() -> Material:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = Color(0.5, 0.4, 0.35)
+	return m
+
+
+func _malha_plataforma(r: RandomNumberGenerator, raio: float, alt: float) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	if _estilo_plataforma() == "colunas":
+		_colunas(st, r, raio, alt)
+	else:
+		_mesa(st, r, raio, alt)
+	return st.commit()
+
+
+## Triângulo com a face (e a normal) voltada para "fora".
+static func _tri(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, fora: Vector3) -> void:
+	var pl := Plane(a, b, c)
+	if pl.normal.dot(fora) < 0.0:
+		var x := b
+		b = c
+		c = x
+		pl = Plane(a, b, c)
+	st.set_normal(pl.normal)
+	st.add_vertex(a)
+	st.set_normal(pl.normal)
+	st.add_vertex(b)
+	st.set_normal(pl.normal)
+	st.add_vertex(c)
+
+
+## Mesa de arenito: paredes em degraus (estratos que recuam), topo plano.
+static func _mesa(st: SurfaceTool, r: RandomNumberGenerator, raio: float, alt: float) -> void:
+	var n := 30
+	var f1 := r.randf() * TAU
+	var f2 := r.randf() * TAU
+	var f3 := r.randf() * TAU
+	var perfil := [[0.0, 1.55], [0.16, 1.36], [0.33, 1.2], [0.35, 1.12], [0.6, 1.08], [0.62, 1.03], [0.92, 1.01], [1.0, 1.0]]
+	var aneis: Array = []
+	for nv: Array in perfil:
+		var u := float(nv[0])
+		var pts := PackedVector3Array()
+		for i in n:
+			var a := TAU * float(i) / float(n)
+			var forma := 1.16 + 0.07 * sin(3.0 * a + f1) + 0.05 * sin(5.0 * a + f2) + 0.03 * sin(11.0 * a + f3)
+			var j := r.randf_range(-0.03, 0.03) if u > 0.0 and u < 1.0 else 0.0
+			var rr := raio * float(nv[1]) * (forma + j)
+			pts.append(Vector3(cos(a) * rr, u * alt + (r.randf_range(-0.25, 0.25) if u > 0.0 and u < 1.0 else 0.0), sin(a) * rr))
+		aneis.append(pts)
+	for k in aneis.size() - 2:
+		var a0: PackedVector3Array = aneis[k]
+		var a1: PackedVector3Array = aneis[k + 1]
+		for i in n:
+			var i2 := (i + 1) % n
+			var fora := Vector3(a0[i].x + a0[i2].x, 0.0, a0[i].z + a0[i2].z).normalized()
+			_tri(st, a0[i], a0[i2], a1[i], fora)
+			_tri(st, a1[i], a0[i2], a1[i2], fora)
+	# topo: borda quebrada um pouco abaixo, miolo plano (onde os bichos pisam)
+	var borda: PackedVector3Array = aneis[aneis.size() - 1]
+	var miolo := PackedVector3Array()
+	for i in n:
+		var v := borda[i]
+		v.y = alt - r.randf_range(0.15, 0.7)
+		borda[i] = v
+		miolo.append(Vector3(v.x * 0.93, alt, v.z * 0.93))
+	var a_ult: PackedVector3Array = aneis[aneis.size() - 2]
+	for i in n:
+		var i2 := (i + 1) % n
+		var fora := Vector3(borda[i].x + borda[i2].x, 0.0, borda[i].z + borda[i2].z).normalized()
+		_tri(st, a_ult[i], a_ult[i2], borda[i], fora)
+		_tri(st, borda[i], a_ult[i2], borda[i2], fora)
+		var chanfro := (fora + Vector3.UP * 1.5).normalized()
+		_tri(st, borda[i], borda[i2], miolo[i], chanfro)
+		_tri(st, miolo[i], borda[i2], miolo[i2], chanfro)
+	var c := Vector3(0.0, alt + 0.05, 0.0)
+	for i in n:
+		_tri(st, c, miolo[i], miolo[(i + 1) % n], Vector3.UP)
+
+
+## Laje de colunas prismáticas: as de dentro rentes ao topo, as da borda
+## quebradas mais baixas.
+static func _colunas(st: SurfaceTool, r: RandomNumberGenerator, raio: float, alt: float) -> void:
+	var s := 2.3
+	var rc := s / sqrt(3.0) * 0.96
+	var lim := raio * 1.3
+	var nj := int(ceil(lim / (s * 0.866))) + 1
+	var ni := int(ceil(lim / s)) + 1
+	for j in range(-nj, nj + 1):
+		for i in range(-ni, ni + 1):
+			var cx := s * (float(i) + 0.5 * float(absi(j) % 2))
+			var cz := s * 0.866 * float(j)
+			var d := Vector2(cx, cz).length()
+			if d > lim:
+				continue
+			var h := alt - r.randf_range(0.0, 0.14)
+			if d > raio + rc * 0.5:
+				h = alt - r.randf_range(0.7, 4.5)
+			var cima := PackedVector3Array()
+			var baixo := PackedVector3Array()
+			for k in 6:
+				var a := deg_to_rad(30.0 + 60.0 * float(k))
+				cima.append(Vector3(cx + cos(a) * rc, h, cz + sin(a) * rc))
+				baixo.append(Vector3(cx + cos(a) * rc, 0.0, cz + sin(a) * rc))
+			for k in 6:
+				var k2 := (k + 1) % 6
+				var fora := Vector3(cima[k].x + cima[k2].x - 2.0 * cx, 0.0, cima[k].z + cima[k2].z - 2.0 * cz).normalized()
+				_tri(st, baixo[k], baixo[k2], cima[k], fora)
+				_tri(st, cima[k], baixo[k2], cima[k2], fora)
+			for k in range(1, 5):
+				_tri(st, cima[0], cima[k], cima[k + 1], Vector3.UP)
+
+
+## Manada no topo de uma plataforma (não sai da borda).
+func _manada_no_alto(r: RandomNumberGenerator, e: String, qtd: int, espalho: float, plat: Dictionary) -> Dictionary:
+	var c: Vector3 = plat["c"]
+	var rp: float = float(plat["r"]) - 2.0
+	var manada := {"alarme": false, "fuga": 0.0, "membros": [], "lado": signf(c.x), "t": 0.0, "plat": plat}
+	var rumo := r.randf() * TAU
+	for i in qtd:
+		if not _pode():
+			break
+		# mais para a borda virada para o trilho (onde a cabine vê de perto)
+		var a := r.randf() * TAU
+		var d := sqrt(r.randf()) * minf(espalho, rp) * 0.7
+		var px := c.x - signf(c.x) * rp * 0.35 + cos(a) * d
+		var b := _novo(e, r, Vector3(px, 0.0, c.z + sin(a) * d), rumo + r.randf_range(-0.6, 0.6), plat)
+		if b == null:
+			break
+		b.manada = manada
+		(manada["membros"] as Array).append(b)
+	return manada
+
+
 ## Predador atrás de uma manada (o sulcador nada até ela; o talhador corre).
 func _cacada(r: RandomNumberGenerator, e_presa: String, e_cacador: String, z: float, n_presas: int) -> void:
-	var presas := _manada(r, e_presa, n_presas, z, 3.5)
+	var presas := _manada(r, e_presa, n_presas, z, 3.5, 11.0)
 	var membros: Array = presas["membros"]
 	if membros.is_empty():
 		return
 	var alvo: Bicho = membros[0]
 	var lado: float = presas["lado"]
+	var plat: Dictionary = presas.get("plat", {})
 	for i in r.randi_range(1, 2):
 		if not _pode():
 			return
 		var p := alvo.no.position + Vector3(lado * r.randf_range(5.0, 11.0), 0.0, r.randf_range(14.0, 26.0))
-		if not chao_ok(p.x, p.z):
+		if not plat.is_empty():
+			# na mesma mesa, do outro lado da presa
+			var c: Vector3 = plat["c"]
+			var v := Vector2(c.x - alvo.no.position.x, c.z - alvo.no.position.z)
+			var a := (v.angle() if v.length() > 0.5 else r.randf() * TAU) + r.randf_range(-0.7, 0.7)
+			var rp: float = float(plat["r"]) - 2.0
+			p = Vector3(c.x + cos(a) * rp * r.randf_range(0.55, 0.9), 0.0, c.z + sin(a) * rp * r.randf_range(0.55, 0.9))
+		elif not chao_ok(p.x, p.z):
 			p.x = alvo.no.position.x + lado * 3.0
-		var b := _novo(e_cacador, r, p, 0.0)
+		var b := _novo(e_cacador, r, p, 0.0, plat)
 		if b == null:
 			return
 		b.presa = alvo
@@ -310,6 +527,10 @@ func _bando(r: RandomNumberGenerator, e: String, qtd: int, z: float) -> void:
 		cx = signf(cx if cx != 0.0 else lado) * (livre + r.randf_range(0.0, 10.0))
 	var h: Array = c.get("altura", [15.0, 35.0])
 	var centro := Vector3(cx, chao(cx, z) + r.randf_range(float(h[0]), float(h[1])), z)
+	if c.has("alt_trilho"):
+		# perto da altura da nave (fora do corredor): lê na janela da cabine
+		var ht: Array = c["alt_trilho"]
+		centro.y = maxf(chao(cx, z) + 5.0, fase.altura_trilho + r.randf_range(float(ht[0]), float(ht[1])))
 	var manada := {"alarme": false, "fuga": 0.0, "membros": [], "lado": signf(cx) if cx != 0.0 else lado, "t": 0.0}
 	var modo := str(c["modo"])
 	for i in qtd:
@@ -323,7 +544,8 @@ func _bando(r: RandomNumberGenerator, e: String, qtd: int, z: float) -> void:
 		b.centro_voo = p if modo == "deriva" else centro + Vector3(r.randf_range(-5, 5), r.randf_range(-3, 3), r.randf_range(-5, 5))
 		match modo:
 			"giro":
-				b.raio_voo = r.randf_range(9.0, 18.0)
+				var rv: Array = c.get("raio_voo", [9.0, 18.0])
+				b.raio_voo = r.randf_range(float(rv[0]), float(rv[1]))
 				b.giro_voo = (0.3 if r.randf() < 0.5 else -0.3) * r.randf_range(0.8, 1.2)
 				b.giro_proprio = (1.0 if r.randf() < 0.5 else -1.0) * r.randf_range(1.2, 1.8)
 			"voo":
@@ -356,7 +578,7 @@ func _ao_criar_colosso(_b: Bicho) -> void:
 	pass
 
 
-func _novo(e: String, r: RandomNumberGenerator, pos: Vector3, rumo: float) -> Bicho:
+func _novo(e: String, r: RandomNumberGenerator, pos: Vector3, rumo: float, plat: Dictionary = {}) -> Bicho:
 	if not _aquecido:
 		_aquecer()
 	var no := ModelosFaunaAreiaCristal.criar("fauna_" + e)
@@ -368,6 +590,7 @@ func _novo(e: String, r: RandomNumberGenerator, pos: Vector3, rumo: float) -> Bi
 	b.fauna = self
 	b.esp = e
 	b.cfg = c
+	b.plat = plat
 	b.modo = str(c["modo"])
 	b.no = no
 	b.rig = no.get_meta("rig")
@@ -418,6 +641,13 @@ func _aquecer() -> void:
 	var p := fase.trilho.global_position + Vector3(1.5, -0.5, -14.0)
 	for tipo in ["poeira", "estilhacos", "areia", "brilho"]:
 		rajada(p, tipo, 0.02)
+	# vozes do planeta já carregadas (sem leitura de disco no meio da ação)
+	for e: String in ESP:
+		_som(e + "_chamado")
+		_som(e + "_urro")
+		if str(ESP[e]["modo"]) == "colosso":
+			_som("passo_" + e)
+	_som("queda_" + tema_queda)
 
 
 # =============================================================================
@@ -428,9 +658,6 @@ func _process(delta: float) -> void:
 		return
 	_quadro += 1
 	var t_ini := Time.get_ticks_usec()
-	if _tarefa >= 0 and WorkerThreadPool.is_task_completed(_tarefa):
-		WorkerThreadPool.wait_for_task_completion(_tarefa)
-		_tarefa = -1
 	var nave := fase.jogador.global_position
 	if com_ambiente:
 		_ambiente_atualizar(delta, nave)
@@ -440,6 +667,13 @@ func _process(delta: float) -> void:
 	var cam := get_viewport().get_camera_3d()
 	var olho := cam.global_position if cam != null else nave
 	var frente := -cam.global_transform.basis.z if cam != null else Vector3.FORWARD
+	var ip := plataformas.size() - 1
+	while ip >= 0:
+		var pl: Dictionary = plataformas[ip]
+		if (pl["c"] as Vector3).z > nave.z + 160.0:
+			(pl["no"] as Node).queue_free()
+			plataformas.remove_at(ip)
+		ip -= 1
 	var i := bichos.size() - 1
 	while i >= 0:
 		var b: Bicho = bichos[i]
@@ -489,6 +723,8 @@ func _process(delta: float) -> void:
 	_us += Time.get_ticks_usec() - t_ini
 	if Game.args.has("fauna_log") and _quadro % 120 == 0:
 		_log(nave)
+	if Game.args.has("fauna_fotos"):
+		_fotos(delta, nave)
 	if Game.args.has("fauna_dano") and _quadro % 45 == 0:
 		_dano_teste(nave)
 
@@ -514,9 +750,27 @@ func _dano_teste(nave: Vector3) -> void:
 	print("FAUNA_DANO %s %s hp=%.1f d=%.0f" % [alvo.esp, alvo.estado, alvo.hp, melhor])
 
 
+## --fauna_fotos=7.0,8.5 --fauna_saida=/caminho/base: várias capturas da
+## tela numa só execução (base_1.png, base_2.png...), com a lista dos bichos.
+var _t_fotos := 0.0
+var _n_fotos := 0
+
+
+func _fotos(delta: float, nave: Vector3) -> void:
+	_t_fotos += delta
+	var tempos := str(Game.args["fauna_fotos"]).split(",")
+	if _n_fotos >= tempos.size() or _t_fotos < float(tempos[_n_fotos]):
+		return
+	_n_fotos += 1
+	var arq := "%s_%d.png" % [str(Game.args.get("fauna_saida", "user://fauna")), _n_fotos]
+	get_viewport().get_texture().get_image().save_png(arq)
+	print("foto ", arq)
+	_log(nave)
+
+
 func _log(nave: Vector3) -> void:
-	var t := "FAUNA nave z=%.0f, %d bichos, %d vozes (%.1f s reais), %.3f ms/quadro:" % [nave.z, bichos.size(),
-			_sons.size(), (Time.get_ticks_msec() - _ms_inicio) / 1000.0, _us / 120000.0]
+	var t := "FAUNA nave z=%.0f y=%.1f, %d bichos, %d plataformas, %d vozes carregadas, %.3f ms/quadro:" % [nave.z, nave.y,
+			bichos.size(), plataformas.size(), _sons.size(), _us / 120000.0]
 	_us = 0
 	for b: Bicho in bichos:
 		var p := b.no.global_position - nave
@@ -530,7 +784,7 @@ func _log(nave: Vector3) -> void:
 func voz(nome: String, volume: float, b: Bicho, prioridade: bool = false) -> void:
 	if _voz_cd > 0.0 and not prioridade:
 		return
-	var s: AudioStreamWAV = _sons.get(nome, null)
+	var s := _som(nome)
 	if s == null or fase.jogador == null:
 		return
 	_voz_cd = 0.45
@@ -549,271 +803,16 @@ func voz(nome: String, volume: float, b: Bicho, prioridade: bool = false) -> voi
 	p.play()
 
 
-func _pedir_sons() -> void:
-	var rec := _receitas()
-	var falta := {}
-	for nome: String in rec:
-		if not _sons.has(nome) and not _sons_pedidos.has(nome):
-			falta[nome] = rec[nome]
-			_sons_pedidos[nome] = true
-	if falta.is_empty():
-		return
-	_tarefa = WorkerThreadPool.add_task(_sintetizar_lote.bind(falta), false, "vozes da fauna")
-
-
-## Roda numa thread: só mexe em dados próprios; entrega cada voz ao laço
-## principal assim que fica pronta (as primeiras já soam enquanto o resto sai).
-func _sintetizar_lote(receitas: Dictionary) -> void:
-	for nome: String in receitas:
-		var feito := {}
-		feito[nome] = _para_wav(_sintetizar(receitas[nome]))
-		FaunaPlaneta._guardar_sons.call_deferred(feito)
-
-
-## Entrega as vozes prontas (estática: vale mesmo se a fase já acabou).
-static func _guardar_sons(feitos: Dictionary) -> void:
-	for nome: String in feitos:
-		_sons[nome] = feitos[nome]
-
-
-static func _para_wav(a: PackedFloat32Array) -> AudioStreamWAV:
-	var bytes := PackedByteArray()
-	bytes.resize(a.size() * 2)
-	for i in a.size():
-		bytes.encode_s16(i * 2, int(clampf(a[i], -1.0, 1.0) * 32000.0))
-	var w := AudioStreamWAV.new()
-	w.format = AudioStreamWAV.FORMAT_16_BITS
-	w.mix_rate = TAXA_SOM
-	w.stereo = false
-	w.data = bytes
-	return w
-
-
-## Ressonador de dois polos (formante): passa-faixa simples.
-class Ress extends RefCounted:
-	var b0 := 0.0
-	var a1 := 0.0
-	var a2 := 0.0
-	var y1 := 0.0
-	var y2 := 0.0
-
-	func _init(freq: float, q: float) -> void:
-		ajustar(freq, q)
-
-	func ajustar(freq: float, q: float) -> void:
-		var f := clampf(freq, 20.0, TAXA_SOM * 0.45)
-		var r := exp(-PI * f / (q * TAXA_SOM))
-		a1 = 2.0 * r * cos(TAU * f / TAXA_SOM)
-		a2 = -r * r
-		b0 = 1.0 - r
-
-	func passo(x: float) -> float:
-		var y := b0 * x + a1 * y1 + a2 * y2
-		y2 = y1
-		y1 = y
-		return y
-
-
-static func _env(u: float, ataque: float, soltura: float) -> float:
-	return smoothstep(0.0, ataque, u) * (1.0 - smoothstep(1.0 - soltura, 1.0, u))
-
-
-static func _normalizar(a: PackedFloat32Array, pico: float) -> void:
-	var m := 0.0001
-	for v in a:
-		m = maxf(m, absf(v))
-	var k := pico / m
-	for i in a.size():
-		a[i] *= k
-
-
-static func _curva3(u: float, a: float, b: float, c: float) -> float:
-	return lerpf(a, b, smoothstep(0.0, 0.3, u)) if u < 0.3 else lerpf(b, c, smoothstep(0.3, 1.0, u))
-
-
-## Receitas:
-##   ["voz", dur, f_ini, f_meio, f_fim, formante1, formante2, aspereza, sopro, vibrato]
-##   ["cristal", dur, [parciais Hz], decaimento, [instantes dos golpes], brilho]
-##   ["assobio", dur, f_ini, f_meio, f_fim, sopro, trinado_hz]
-##   ["chiado", dur, f_ini, f_fim, q, aspereza]
-##   ["estalo", dur, n, freq]
-##   ["canto", dur, f0, [[múltiplo, amplitude]...], tremolo]
-##   ["baque", dur, f_ini, f_fim, areia]
-##   ["estilhaco", dur, n]
-##   ["mistura", [receita, ganho], [receita, ganho]...]
-static func _sintetizar(rec: Array) -> PackedFloat32Array:
-	var tipo := str(rec[0])
-	var a := PackedFloat32Array()
-	var rng := RandomNumberGenerator.new()
-	rng.seed = hash(str(rec))
-	match tipo:
-		"mistura":
-			var partes: Array = []
-			var n := 0
-			for k in range(1, rec.size()):
-				var s := _sintetizar(rec[k][0])
-				partes.append([s, float(rec[k][1])])
-				n = maxi(n, s.size())
-			a.resize(n)
-			for pr: Array in partes:
-				var s: PackedFloat32Array = pr[0]
-				for i in s.size():
-					a[i] += s[i] * float(pr[1])
-			_normalizar(a, 0.85)
-		"voz":
-			var dur := float(rec[1])
-			var n := int(dur * TAXA_SOM)
-			a.resize(n)
-			var r1 := Ress.new(float(rec[5]), 4.5)
-			var r2 := Ress.new(float(rec[6]), 6.0)
-			var asper := float(rec[7])
-			var sopro := float(rec[8])
-			var vib := float(rec[9])
-			var f1 := 0.0
-			var f2 := 0.0
-			var ruido_lp := 0.0
-			for i in n:
-				var t := float(i) / TAXA_SOM
-				var u := t / dur
-				var f := _curva3(u, float(rec[2]), float(rec[3]), float(rec[4])) * (1.0 + sin(t * 33.0) * vib + sin(t * 7.0) * vib * 0.5)
-				f1 = fmod(f1 + f / TAXA_SOM, 1.0)
-				f2 = fmod(f2 + f * 0.5 / TAXA_SOM, 1.0)
-				# pulso glotal (dente de serra amaciado) + sub-harmônico áspero
-				var src := (2.0 * f1 - 1.0) - 0.6 * sin(TAU * f1) + asper * 0.7 * (2.0 * f2 - 1.0)
-				var rn := rng.randf_range(-1.0, 1.0)
-				ruido_lp = lerpf(ruido_lp, rn, 0.35)
-				var rosnado := ruido_lp * asper * (0.55 + 0.45 * sin(TAU * 31.0 * t))
-				var x := src * (1.0 - sopro) + rn * sopro * 1.4 + rosnado
-				a[i] = (r1.passo(x) + r2.passo(x) * 0.7) * _env(u, 0.12, 0.35)
-			_normalizar(a, 0.8)
-		"cristal":
-			var dur := float(rec[1])
-			var n := int(dur * TAXA_SOM)
-			a.resize(n)
-			var parciais: Array = rec[2]
-			var decai := float(rec[3])
-			var golpes: Array = rec[4]
-			var brilho := float(rec[5])
-			for g: float in golpes:
-				var i0 := int(g * TAXA_SOM)
-				var amp_g := 1.0 / (1.0 + g * 2.0)
-				for k in parciais.size():
-					var fk := float(parciais[k]) * rng.randf_range(0.99, 1.01)
-					var dk := decai * (1.0 + k * 0.6)
-					var ak := amp_g / (1.0 + k * 0.5)
-					var ph := rng.randf() * TAU
-					for i in range(i0, n):
-						var t := float(i - i0) / TAXA_SOM
-						var e := exp(-t * dk)
-						if e < 0.002:
-							break
-						a[i] += sin(TAU * fk * t + ph) * e * ak
-				for i in range(i0, mini(i0 + 160, n)):
-					a[i] += rng.randf_range(-1.0, 1.0) * brilho * (1.0 - float(i - i0) / 160.0)
-			_normalizar(a, 0.7)
-		"assobio":
-			var dur := float(rec[1])
-			var n := int(dur * TAXA_SOM)
-			a.resize(n)
-			var sopro := float(rec[5])
-			var trin := float(rec[6])
-			var ph := 0.0
-			var r1 := Ress.new(float(rec[3]), 8.0)
-			for i in n:
-				var t := float(i) / TAXA_SOM
-				var u := t / dur
-				var f := _curva3(u, float(rec[2]), float(rec[3]), float(rec[4])) * (1.0 + (sin(TAU * trin * t) * 0.05 if trin > 0.0 else 0.0))
-				ph = fmod(ph + f / TAXA_SOM, 1.0)
-				r1.ajustar(f, 8.0)
-				var s := sin(TAU * ph) + 0.18 * sin(TAU * ph * 2.0)
-				a[i] = (s + r1.passo(rng.randf_range(-1.0, 1.0)) * sopro * 6.0) * _env(u, 0.1, 0.4)
-			_normalizar(a, 0.7)
-		"chiado":
-			var dur := float(rec[1])
-			var n := int(dur * TAXA_SOM)
-			a.resize(n)
-			var r1 := Ress.new(float(rec[2]), float(rec[4]))
-			var asper := float(rec[5])
-			for i in n:
-				var t := float(i) / TAXA_SOM
-				var u := t / dur
-				if i % 64 == 0:
-					r1.ajustar(lerpf(float(rec[2]), float(rec[3]), u), float(rec[4]))
-				var am := 1.0 - asper * (0.5 + 0.5 * sin(TAU * 23.0 * t + sin(t * 9.0) * 2.0))
-				a[i] = r1.passo(rng.randf_range(-1.0, 1.0)) * am * _env(u, 0.08, 0.45)
-			_normalizar(a, 0.7)
-		"estalo":
-			var dur := float(rec[1])
-			var n := int(dur * TAXA_SOM)
-			a.resize(n)
-			var qtd := int(rec[2])
-			var r1 := Ress.new(float(rec[3]), 6.0)
-			var marcas := {}
-			for k in qtd:
-				marcas[int(rng.randf_range(0.0, dur * 0.85) * TAXA_SOM)] = rng.randf_range(0.5, 1.0)
-			var impulso := 0.0
-			for i in n:
-				if marcas.has(i):
-					impulso = float(marcas[i])
-				var x := rng.randf_range(-1.0, 1.0) * impulso
-				impulso *= 0.93
-				a[i] = r1.passo(x) + x * 0.3
-			_normalizar(a, 0.7)
-		"canto":
-			var dur := float(rec[1])
-			var n := int(dur * TAXA_SOM)
-			a.resize(n)
-			var f0 := float(rec[2])
-			var parciais: Array = rec[3]
-			var trem := float(rec[4])
-			var fases := PackedFloat32Array()
-			fases.resize(parciais.size() * 2)
-			for i in n:
-				var t := float(i) / TAXA_SOM
-				var u := t / dur
-				var s := 0.0
-				for k in parciais.size():
-					var fk := f0 * float(parciais[k][0])
-					var ak := float(parciais[k][1]) * (1.0 + trem * sin(TAU * (0.9 + k * 0.37) * t + k))
-					fases[k * 2] = fmod(fases[k * 2] + fk / TAXA_SOM, 1.0)
-					fases[k * 2 + 1] = fmod(fases[k * 2 + 1] + fk * 1.004 / TAXA_SOM, 1.0)
-					s += (sin(TAU * fases[k * 2]) + sin(TAU * fases[k * 2 + 1])) * ak
-				a[i] = s * _env(u, 0.25, 0.4)
-			_normalizar(a, 0.75)
-		"baque":
-			var dur := float(rec[1])
-			var n := int(dur * TAXA_SOM)
-			a.resize(n)
-			var areia := float(rec[4])
-			var ph := 0.0
-			var lp := 0.0
-			for i in n:
-				var t := float(i) / TAXA_SOM
-				var u := t / dur
-				var f := lerpf(float(rec[2]), float(rec[3]), sqrt(u))
-				ph = fmod(ph + f / TAXA_SOM, 1.0)
-				lp = lerpf(lp, rng.randf_range(-1.0, 1.0), 0.08)
-				a[i] = sin(TAU * ph) * exp(-t * 6.0) + lp * areia * 3.0 * exp(-t * 2.2) * smoothstep(0.0, 0.04, u)
-			_normalizar(a, 0.85)
-		"estilhaco":
-			var dur := float(rec[1])
-			var n := int(dur * TAXA_SOM)
-			a.resize(n)
-			for i in mini(n, 2400):
-				a[i] += rng.randf_range(-1.0, 1.0) * exp(-float(i) / 500.0) * 0.8
-			for k in int(rec[2]):
-				var i0 := int(pow(rng.randf(), 2.0) * dur * 0.5 * TAXA_SOM)
-				var fk := rng.randf_range(2200.0, 7800.0)
-				var ak := rng.randf_range(0.15, 0.5)
-				var dk := rng.randf_range(18.0, 45.0)
-				for i in range(i0, n):
-					var t := float(i - i0) / TAXA_SOM
-					var e := exp(-t * dk)
-					if e < 0.003:
-						break
-					a[i] += sin(TAU * fk * t) * e * ak
-			_normalizar(a, 0.75)
-	return a
+## Vozes pré-geradas (ferramentas/som/fauna_areia_cristal_sons.py): OGG em
+## audio/fauna/, carregadas na primeira vez e guardadas (estático: valem para
+## as duas fases). null se o arquivo não existir.
+static func _som(nome: String) -> AudioStream:
+	if _sons.has(nome):
+		return _sons[nome]
+	var arq := PASTA_SONS + nome + ".ogg"
+	var s: AudioStream = load(arq) if ResourceLoader.exists(arq) else null
+	_sons[nome] = s
+	return s
 
 
 # =============================================================================
@@ -1137,6 +1136,7 @@ class Bicho extends RefCounted:
 	var flash := 0.0
 	var bravo := false
 	var presa: Bicho = null
+	var plat: Dictionary = {}       # plataforma onde vive (não sai da borda)
 	var olhar_t := 0.0
 	var tentativas := 0
 	# voo / giro / deriva
@@ -1191,11 +1191,11 @@ class Bicho extends RefCounted:
 		var a := float(cfg["a"]) * escala
 		var f := frente()
 		var di := Vector3(-f.z, 0.0, f.x)
-		var hf := t.altura(p.x + f.x * a, p.z + f.z * a)
-		var hb := t.altura(p.x - f.x * a, p.z - f.z * a)
-		var hr := t.altura(p.x + di.x * a * 0.6, p.z + di.z * a * 0.6)
-		var hl := t.altura(p.x - di.x * a * 0.6, p.z - di.z * a * 0.6)
-		var hc := t.altura(p.x, p.z)
+		var hf := _h(t, p.x + f.x * a, p.z + f.z * a)
+		var hb := _h(t, p.x - f.x * a, p.z - f.z * a)
+		var hr := _h(t, p.x + di.x * a * 0.6, p.z + di.z * a * 0.6)
+		var hl := _h(t, p.x - di.x * a * 0.6, p.z - di.z * a * 0.6)
+		var hc := _h(t, p.x, p.z)
 		var alvo := Vector2(clampf(atan2(hf - hb, 2.0 * a) * 0.75, -0.35, 0.35), clampf(atan2(hl - hr, 1.2 * a) * 0.5, -0.2, 0.2))
 		_incl = alvo if ja else _incl.lerp(alvo, 1.0 - exp(-4.0 * dt))
 		var y := minf(minf(hf, hb), hc) * 0.35 + hc * 0.65
@@ -1204,6 +1204,24 @@ class Bicho extends RefCounted:
 		no.position.y = y
 		no.basis = Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, _incl.x) * Basis(Vector3.BACK, _incl.y)
 		no.scale = Vector3.ONE * escala
+
+	## Chão sob um ponto: o topo da plataforma (plano) ou o terreno.
+	func _h(t: Terreno, x: float, z: float) -> float:
+		if not plat.is_empty():
+			return (plat["c"] as Vector3).y
+		return t.altura(x, z)
+
+	## Não deixa passar da borda da plataforma.
+	func _prender() -> void:
+		if plat.is_empty():
+			return
+		var c: Vector3 = plat["c"]
+		var d := Vector2(no.position.x - c.x, no.position.z - c.z)
+		var rp: float = float(plat["r"]) - 1.0
+		if d.length() > rp:
+			d = d.normalized() * rp
+			no.position.x = c.x + d.x
+			no.position.z = c.z + d.y
 
 	## O colosso se apoia no chão médio sob as quatro patas.
 	func orientar_colosso(dt: float, ja: bool = false) -> void:
@@ -1292,7 +1310,7 @@ class Bicho extends RefCounted:
 				vel_quer = rig.v_andar * escala * (0.8 if estado == "andar" else 0.0)
 				rig.pastar_quer = 1.0 if estado == "pastar" and d_nave > 90.0 else 0.0
 				rig.agachar_quer = 0.0
-				_brilho(0.12 + 0.08 * sin(t_vida * 1.3 + semente))
+				_brilho(0.3 + 0.1 * sin(t_vida * 1.3 + semente))     # a crista lê de longe
 				correr = 0.0
 				if alarme:
 					_mudar("encolher" if modo == "casco" else "alerta")
@@ -1369,6 +1387,12 @@ class Bicho extends RefCounted:
 		var az := pos.z + f.z * a
 		var c := t.centro_canion(pos.z)
 		var lado := signf(pos.x - c) if pos.x != c else 1.0
+		if not plat.is_empty():
+			# na plataforma: perto da borda, volta para o meio
+			var cp: Vector3 = plat["c"]
+			if Vector2(ax - cp.x, az - cp.z).length() > float(plat["r"]) - 1.2:
+				yaw_quer = atan2(-(cp.x - pos.x), -(cp.z - pos.z))
+			return
 		var livre := float(cfg.get("livre", 0.0))
 		if livre > 0.0 and absf(ax) < livre:
 			yaw_quer = atan2(-signf(pos.x) if pos.x != 0.0 else -lado, -f.z * 0.5)
@@ -1384,6 +1408,7 @@ class Bicho extends RefCounted:
 		vel = move_toward(vel, vel_quer, (6.0 if correr > 0.5 else 2.5) * escala * dt)
 		if vel > 0.01:
 			no.position += frente() * vel * dt
+			_prender()
 		rig.vel = vel / escala
 		rig.correr = move_toward(rig.correr, correr, dt * 1.5)
 		_t_chao -= dt
@@ -1473,7 +1498,8 @@ class Bicho extends RefCounted:
 			"bote":
 				bote_v.y -= 18.0 * dt
 				no.position += bote_v * dt
-				var h := t.altura(no.position.x, no.position.z)
+				_prender()
+				var h := _h(t, no.position.x, no.position.z)
 				var horiz := Vector2(bote_v.x, bote_v.z).length()
 				no.basis = Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, clampf(atan2(bote_v.y, horiz), -0.8, 0.8))
 				no.scale = Vector3.ONE * escala
@@ -1733,7 +1759,7 @@ class Bicho extends RefCounted:
 				wp.y = fauna.fase.terreno.altura(wp.x, wp.z)
 				fauna.rajada(wp + Vector3(0, 0.5, 0), "poeira" if fauna.tema_queda == "areia" else "brilho", escala * 1.5, 1.2)
 				if d < 260.0:
-					fauna.voz("passo_colosso", -8.0, self, true)
+					fauna.voz("passo_" + esp, -8.0, self, true)
 				if d < 90.0:
 					fauna.fase.tremer(0.06)
 

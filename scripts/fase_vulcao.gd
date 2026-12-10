@@ -12,9 +12,31 @@ extends FaseBase
 ##  Ígneos (o povo-salamandra) estão presos em jaulas de obsidiana.
 ##  Chefe: IGNAR, O SENHOR DAS BRASAS, colosso de magma vassalo dos
 ##  Imperadores Supremos, que se ergue do rio de lava.
+##
+##  Duas partes:
+##   PERIFERIA (0–3400 m): o cânion selvagem de sempre, com a fauna.
+##   CAPITAL — CALDÁRIA (3400 m até o chefe): a cidadela de Ignar na caldeira
+##   de um vulcão morto. O rio vira um canal reto entre cais de basalto; o
+##   cânion é fechado por uma muralha com o portão externo; lá dentro, o Bairro
+##   das Forjas, o Portão das Forjas, a Avenida dos Colossos (estátuas do
+##   tirano, torres-fornalha com torretas, pontes sobre o canal, gaiolas de
+##   bronze com nobres Ígneos) e o Portão do Trono, que se abre no lago de lava
+##   onde fica o Trono-Fornalha: a arena do chefe.
+##   Aventura (--explorar): a capital entra no ciclo, sem lago nem trono; sai-se
+##   por um portão dos fundos de volta ao cânion. Arcade: só a periferia.
 ## =============================================================================
 
 const NIVEL_LAVA := -2.0
+
+## --- CALDÁRIA (posições em metros de pista; as da capital contam do portão)
+const CAPITAL_INI := 3400.0
+const CAP_PORTAO2 := 420.0
+const CAP_PORTAO3 := 900.0
+const CAP_SAIDA := 1150.0       # portão dos fundos (só na Aventura)
+const LARG_CANAL := 20.0
+const LARG_LAGO := 110.0
+const CHAO_CIDADE := 5.0
+const FUNDO_CANAL := -9.0
 const RELEVO := {
 	"t_base": 2.0, "t_amp": 0.9, "t_canyon_ini": 30.0, "t_canyon_fim": 88.0,
 	"t_canyon_alt": 82.0, "t_vale": 12.0, "t_meandro": 22.0,
@@ -38,9 +60,18 @@ var _avisou_nucleo := false
 ## Vida selvagem de Ígnea (null sem o .glb da fauna ou com --sem_fauna).
 var fauna: FaunaIgnea = null
 
+## Capital: ativa fora do Arcade; na Aventura volta a cada ciclo; o lago do
+## trono e a arena só existem no modo história.
+var _cap_ativa := false
+var _cap_ciclo := 0.0
+var _cap_lago := false
+var _k_amb := -1.0
+var _trono: Node3D = null
+
 
 func _tipos_para_aquecer() -> Array:
-	return ["mariposa_brasa", "salamandra", "golem_magma", "geiser", "bolha_lava", "meteoro", "drone", "robo", "sentinela"]
+	return ["mariposa_brasa", "salamandra", "golem_magma", "geiser", "bolha_lava", "meteoro", "drone", "robo", "sentinela",
+		"torreta_imperial", "guarda_imperial", "sentinela_imperial", "lanca_imperial", "armada_caca"]
 
 
 # -----------------------------------------------------------------------------
@@ -62,30 +93,82 @@ uniform vec3 cor_a : source_color = vec3(0.06, 0.053, 0.05);
 uniform vec3 cor_b : source_color = vec3(0.15, 0.13, 0.12);
 uniform vec3 cor_cinza : source_color = vec3(0.3, 0.28, 0.27);
 uniform vec3 cor_lava : source_color = vec3(1.0, 0.3, 0.05);
+// Caldária: o cânion se endireita, o portão o fecha e, atrás dele, a caldeira
+// tem chão de cidade (lajes), canal reto de lava e a borda da cratera
+uniform float cap_ativa = 0.0;
+uniform float cap_ini = 3400.0;
+uniform float cap_ciclo = 0.0;
+uniform float cap_lago = 0.0;
+uniform float cap_portao3 = 900.0;
+uniform float cap_saida = 1150.0;
+uniform float larg_canal = 20.0;
+uniform float larg_lago = 110.0;
+uniform float chao_cidade = 5.0;
+uniform float fundo_canal = -9.0;
 #RUIDO
 #RELEVO
 varying vec3 wpos;
 varying vec3 wnorm;
-float altura_base(vec2 p) {
+float dm_de(float z) {
+	float d = -z;
+	return cap_ciclo > 0.0 ? mod(d, cap_ciclo) : d;
+}
+float k_reta(float dm) {
+	float k = smoothstep(cap_ini - 420.0, cap_ini - 140.0, dm);
+	if (cap_ciclo > 0.0) {
+		k *= 1.0 - smoothstep(cap_ciclo - 120.0, cap_ciclo - 20.0, dm);
+	}
+	return k * cap_ativa;
+}
+float k_cidade(float dm) {
+	float k = smoothstep(cap_ini + 5.0, cap_ini + 110.0, dm);
+	if (cap_ciclo > 0.0) {
+		k *= 1.0 - smoothstep(cap_ini + cap_saida + 10.0, cap_ini + cap_saida + 110.0, dm);
+	}
+	return k * cap_ativa;
+}
+float largura(float dm) {
+	return mix(larg_canal, larg_lago, cap_lago * smoothstep(cap_ini + cap_portao3 + 3.0, cap_ini + cap_portao3 + 10.0, dm));
+}
+float terraco(float h) {
+	float t = (h + 40.0) / passo;
+	float f = fract(t);
+	return (floor(t) + smoothstep(0.45, 0.85, f)) * passo - 40.0;
+}
+float altura_canion(vec2 p, float kr) {
 	float h = sin(p.x * 0.031 + sin(p.y * 0.011) * 2.0) * 3.5;
 	h += sin(p.y * 0.023 + p.x * 0.012) * 3.0;
 	h += sin(p.x * 0.071 - p.y * 0.052 + 1.7) * 1.4;
 	h += sin(p.x * 0.13 + p.y * 0.11) * 0.6;
 	h *= t_amp;
-	float ax = abs(p.x + sin(p.y * 0.004) * t_meandro);
+	float ax = abs(p.x + sin(p.y * 0.004) * t_meandro * (1.0 - kr));
 	float c = smoothstep(t_canyon_ini, t_canyon_fim, ax);
 	h += c * c * t_canyon_alt * (0.8 + 0.2 * sin(p.y * 0.017 + p.x * 0.05));
 	h -= t_vale * (1.0 - smoothstep(0.0, 24.0, ax));
-	return h + t_base;
+	h += t_base;
+	float k = smoothstep(t_canyon_ini - 8.0, t_canyon_ini + 10.0, ax);
+	return mix(h, terraco(h), k * 0.9);
+}
+float altura_cidade(vec2 p, float w) {
+	float ax = abs(p.x);
+	float h = mix(fundo_canal, chao_cidade + 0.35 * sin(p.x * 0.17 + p.y * 0.05), smoothstep(w - 1.5, w + 0.5, ax));
+	float r0 = max(105.0, w + 40.0);
+	float c = smoothstep(r0, r0 + 70.0, ax);
+	h += c * c * 95.0 * (0.85 + 0.15 * sin(p.y * 0.013 + p.x * 0.04));
+	float k = smoothstep(r0 - 6.0, r0 + 12.0, ax);
+	return mix(h, terraco(h), k * 0.9);
 }
 float altura(vec2 p) {
-	float h = altura_base(p);
-	float ax = abs(p.x + sin(p.y * 0.004) * t_meandro);
-	float k = smoothstep(t_canyon_ini - 8.0, t_canyon_ini + 10.0, ax);
-	float t = (h + 40.0) / passo;
-	float f = fract(t);
-	float d = (floor(t) + smoothstep(0.45, 0.85, f)) * passo - 40.0;
-	return mix(h, d, k * 0.9);
+	float dm = dm_de(p.y);
+	float kc = k_cidade(dm);
+	float h = 0.0;
+	if (kc < 1.0) {
+		h = altura_canion(p, k_reta(dm));
+	}
+	if (kc > 0.0) {
+		h = mix(h, altura_cidade(p, largura(dm)), kc);
+	}
+	return h;
 }
 void vertex() {
 	vec3 w = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
@@ -115,7 +198,27 @@ void fragment() {
 	float plano = 1.0 - smoothstep(0.08, 0.3, incl);
 	float alto = smoothstep(6.0, 22.0, h + (nn - 0.5) * 12.0);
 	c = mix(c, cor_cinza * (0.78 + n2 * 0.3), plano * alto * 0.85);
-	c *= mix(0.3, 1.0, borda);
+	// Caldária: lajes de basalto no chão da cidade, com cinza nos cantos
+	float laje = 0.0;
+	if (cap_ativa > 0.0) {
+		float kcf = k_cidade(dm_de(wpos.z));
+		laje = kcf * (1.0 - smoothstep(0.05, 0.25, incl)) * (1.0 - smoothstep(0.8, 2.2, abs(wpos.y - chao_cidade)));
+		if (laje > 0.0) {
+			vec2 q = wpos.xz / vec2(3.4, 2.6);
+			q.x += floor(q.y) * 0.5;
+			vec2 fq = fract(q);
+			float dj = min(min(fq.x, 1.0 - fq.x) * 3.4, min(fq.y, 1.0 - fq.y) * 2.6);
+			float pxl = length(fwidth(wpos.xz));
+			float junta = (1.0 - smoothstep(0.05, 0.09 + pxl, dj)) * (1.0 - smoothstep(0.12, 0.35, pxl));
+			float idl = hash13(vec3(floor(q), 2.0));
+			vec3 cl = mix(cor_a * 1.4, cor_b * 1.25, idl) * (0.85 + n2 * 0.25);
+			cl = mix(cl, cor_cinza * 0.9, smoothstep(0.42, 0.75, nn) * 0.6);
+			cl *= 1.0 - junta * 0.75;
+			c = mix(c, cl, laje);
+			nf = normalize(mix(nf, n, laje * 0.85));
+		}
+	}
+	c *= mix(0.3, 1.0, max(borda, laje));
 	ALBEDO = c;
 	ROUGHNESS = 0.86 - borda * 0.08;
 	SPECULAR = 0.35;
@@ -125,26 +228,106 @@ void fragment() {
 	float fenda = (1.0 - borda) * smoothstep(10.0, 0.5, h);
 	float veio = smoothstep(0.6, 0.66, fbm3(wpos * vec3(0.06, 0.015, 0.03), 3)) * plano * smoothstep(14.0, 2.0, h);
 	float pul = 0.75 + 0.25 * sin(TIME * 1.3 + wpos.x * 0.15 + wpos.z * 0.07);
-	EMISSION = cor_lava * (fenda * 2.0 + quente * 1.4 + veio * 1.1) * pul;
+	EMISSION = cor_lava * (fenda * 2.0 + quente * 1.4 + veio * 1.1) * pul * (1.0 - laje);
 }
 """
 
 
+## Altura da rocha (com os degraus): a mesma função do shader, inclusive o
+## cânion que se endireita e a caldeira da capital.
 func altura_rocha(x: float, z: float) -> float:
-	var h := terreno.altura(x, z)
-	var ax := absf(x + sin(z * 0.004) * float(RELEVO["t_meandro"]))
+	var dm := _dm(-z)
+	var kc := _k_cidade(dm)
+	var h := 0.0
+	if kc < 1.0:
+		h = _altura_canion(x, z, _k_reta(dm))
+	if kc > 0.0:
+		h = lerpf(h, _altura_cidade(x, z, _largura(dm)), kc)
+	return h
+
+
+func _terraco(h: float) -> float:
+	var t := (h + 40.0) / PASSO_TERRACO
+	var f := t - floorf(t)
+	return (floorf(t) + smoothstep(0.45, 0.85, f)) * PASSO_TERRACO - 40.0
+
+
+func _altura_canion(x: float, z: float, kr: float) -> float:
+	var h := sin(x * 0.031 + sin(z * 0.011) * 2.0) * 3.5
+	h += sin(z * 0.023 + x * 0.012) * 3.0
+	h += sin(x * 0.071 - z * 0.052 + 1.7) * 1.4
+	h += sin(x * 0.13 + z * 0.11) * 0.6
+	h *= float(RELEVO["t_amp"])
+	var ax := absf(x + sin(z * 0.004) * float(RELEVO["t_meandro"]) * (1.0 - kr))
+	var c := smoothstep(float(RELEVO["t_canyon_ini"]), float(RELEVO["t_canyon_fim"]), ax)
+	h += c * c * float(RELEVO["t_canyon_alt"]) * (0.8 + 0.2 * sin(z * 0.017 + x * 0.05))
+	h -= float(RELEVO["t_vale"]) * (1.0 - smoothstep(0.0, 24.0, ax))
+	h += float(RELEVO["t_base"])
 	var ini := float(RELEVO["t_canyon_ini"])
 	var k := smoothstep(ini - 8.0, ini + 10.0, ax)
 	if k <= 0.0:
 		return h
-	var t := (h + 40.0) / PASSO_TERRACO
-	var f := t - floorf(t)
-	var d := (floorf(t) + smoothstep(0.45, 0.85, f)) * PASSO_TERRACO - 40.0
-	return lerpf(h, d, k * 0.9)
+	return lerpf(h, _terraco(h), k * 0.9)
+
+
+func _altura_cidade(x: float, z: float, w: float) -> float:
+	var ax := absf(x)
+	var h := lerpf(FUNDO_CANAL, CHAO_CIDADE + 0.35 * sin(x * 0.17 + z * 0.05), smoothstep(w - 1.5, w + 0.5, ax))
+	var r0 := maxf(105.0, w + 40.0)
+	var c := smoothstep(r0, r0 + 70.0, ax)
+	h += c * c * 95.0 * (0.85 + 0.15 * sin(z * 0.013 + x * 0.04))
+	var k := smoothstep(r0 - 6.0, r0 + 12.0, ax)
+	if k <= 0.0:
+		return h
+	return lerpf(h, _terraco(h), k * 0.9)
 
 
 func altura_chao(x: float, z: float) -> float:
 	return maxf(altura_rocha(x, z), NIVEL_LAVA)
+
+
+## Centro do cânion (o meandro some na chegada à capital).
+func centro_canion(z: float) -> float:
+	return -sin(z * 0.004) * float(RELEVO["t_meandro"]) * (1.0 - _k_reta(_dm(-z)))
+
+
+# --- posição na capital (a Aventura repete a fase em ciclos)
+func _dm(d: float) -> float:
+	return fposmod(d, _cap_ciclo) if _cap_ciclo > 0.0 else d
+
+
+func _k_reta(dm: float) -> float:
+	if not _cap_ativa:
+		return 0.0
+	var k := smoothstep(CAPITAL_INI - 420.0, CAPITAL_INI - 140.0, dm)
+	if _cap_ciclo > 0.0:
+		k *= 1.0 - smoothstep(_cap_ciclo - 120.0, _cap_ciclo - 20.0, dm)
+	return k
+
+
+func _k_cidade(dm: float) -> float:
+	if not _cap_ativa:
+		return 0.0
+	var k := smoothstep(CAPITAL_INI + 5.0, CAPITAL_INI + 110.0, dm)
+	if _cap_ciclo > 0.0:
+		k *= 1.0 - smoothstep(CAPITAL_INI + CAP_SAIDA + 10.0, CAPITAL_INI + CAP_SAIDA + 110.0, dm)
+	return k
+
+
+func _largura(dm: float) -> float:
+	if not _cap_lago:
+		return LARG_CANAL
+	return lerpf(LARG_CANAL, LARG_LAGO, smoothstep(CAPITAL_INI + CAP_PORTAO3 + 3.0, CAPITAL_INI + CAP_PORTAO3 + 10.0, dm))
+
+
+## Luz, névoa e céu da caldeira (0 = cânion, 1 = dentro da capital).
+func _k_ambiente(dm: float) -> float:
+	if not _cap_ativa:
+		return 0.0
+	var k := smoothstep(CAPITAL_INI - 80.0, CAPITAL_INI + 160.0, dm)
+	if _cap_ciclo > 0.0:
+		k *= 1.0 - smoothstep(CAPITAL_INI + CAP_SAIDA, CAPITAL_INI + CAP_SAIDA + 160.0, dm)
+	return k
 
 
 # -----------------------------------------------------------------------------
@@ -153,6 +336,11 @@ func altura_chao(x: float, z: float) -> float:
 func _configurar_ambiente() -> void:
 	tema = "vulcao"
 	altura_trilho = 18.0
+	# Caldária: fora do Arcade (e só com o .glb esculpido); na Aventura a
+	# capital volta a cada ciclo da fase, sem o lago do trono
+	_cap_ativa = not Game.modo_arcade and ModelosCapitalIgnea.disponivel()
+	_cap_ciclo = comprimento if exploracao else 0.0
+	_cap_lago = _cap_ativa and not exploracao
 	# céu: noite rubra, cinzas iluminadas por baixo
 	_mat_ceu = ModelosIgnea.material("ceu", {
 		"cor_zenite": Color(0.028, 0.012, 0.012), "cor_horizonte": Color(0.42, 0.1, 0.03),
@@ -200,8 +388,10 @@ func _configurar_ambiente() -> void:
 	_luz_lava.light_volumetric_fog_energy = 0.75
 	_luz_lava.light_specular = 0.4
 	add_child(_luz_lava)
-	# chão: cânion de basalto com o rio de lava no fundo
-	terreno = Terreno.new()
+	# chão: cânion de basalto com o rio de lava no fundo (e a caldeira da capital)
+	var tc := TerrenoCaldaria.new()
+	tc.fase = self
+	terreno = tc
 	terreno.configurar(RELEVO, {"cor_baixa": Color(0.1, 0.08, 0.07), "cor_media": Color(0.1, 0.08, 0.07),
 		"cor_alta": Color(0.2, 0.18, 0.17), "cor_rocha": Color(0.08, 0.07, 0.065)})
 	var sh := Shader.new()
@@ -212,6 +402,16 @@ func _configurar_ambiente() -> void:
 		_mat_terreno.set_shader_parameter(k, RELEVO[k])
 	_mat_terreno.set_shader_parameter("passo", PASSO_TERRACO)
 	_mat_terreno.set_shader_parameter("nivel_lava", NIVEL_LAVA)
+	_mat_terreno.set_shader_parameter("cap_ativa", 1.0 if _cap_ativa else 0.0)
+	_mat_terreno.set_shader_parameter("cap_ini", CAPITAL_INI)
+	_mat_terreno.set_shader_parameter("cap_ciclo", _cap_ciclo)
+	_mat_terreno.set_shader_parameter("cap_lago", 1.0 if _cap_lago else 0.0)
+	_mat_terreno.set_shader_parameter("cap_portao3", CAP_PORTAO3)
+	_mat_terreno.set_shader_parameter("cap_saida", CAP_SAIDA)
+	_mat_terreno.set_shader_parameter("larg_canal", LARG_CANAL)
+	_mat_terreno.set_shader_parameter("larg_lago", LARG_LAGO)
+	_mat_terreno.set_shader_parameter("chao_cidade", CHAO_CIDADE)
+	_mat_terreno.set_shader_parameter("fundo_canal", FUNDO_CANAL)
 	terreno.material = _mat_terreno
 	terreno.material_override = _mat_terreno
 	add_child(terreno)
@@ -255,6 +455,9 @@ func _configurar_ambiente() -> void:
 		fauna.name = "Fauna"
 		fauna.fase = self
 		add_child(fauna)
+	# o Trono-Fornalha no fim do lago (arena do chefe)
+	if _cap_lago:
+		_criar_trono()
 
 
 ## Ondulação de calor sobre o rio (cópia da tela com deslocamento).
@@ -369,6 +572,12 @@ func _posicionar_vulcoes() -> void:
 func _physics_process(delta: float) -> void:
 	super(delta)
 	_posicionar_vulcoes()
+	if _cap_ativa:
+		var k := _k_ambiente(_dm(distancia))
+		if absf(k - _k_amb) > 0.002:
+			_k_amb = k
+			_ambiente_capital(k)
+		_posicionar_trono()
 	# erupções
 	for v in _vulcoes:
 		v["cd"] = float(v["cd"]) - delta
@@ -485,9 +694,51 @@ func _criar_eventos() -> void:
 	_onda(3020.0, "golem_magma", "andadores", 4)
 	_onda(3100.0, "geiser", "torres", 6)
 	_item_ev(3160.0, "laser", 0.0, 0.0)
-	_ev(3200.0, _radio.bind("{ALA} — ALA DA TEG", "Estão usando os Ígneos como escravos nas perfuratrizes. Quebre as jaulas, {NOME}: eles sabem lutar!", 7.0))
+	if _cap_ativa:
+		_ev(2890.0, _radio.bind("{ALA} — ALA DA TEG", "Os paredões estão ficando retos, {NOME}... é obra de pedreiro. É Caldária, a capital de Ignar! Os Ígneos são escravos nas forjas de lá: quebre as gaiolas, eles sabem lutar!", 7.0))
+	else:
+		_ev(3200.0, _radio.bind("{ALA} — ALA DA TEG", "Estão usando os Ígneos como escravos nas perfuratrizes. Quebre as jaulas, {NOME}: eles sabem lutar!", 7.0))
 	_onda(3240.0, "drone", "cruzar", 6, {"lado": -1.0})
-	_capsula_ev(3320.0, -6.0, 0.0)
+	_capsula_ev(3300.0, -6.0, 0.0)
+	if not _cap_ativa:
+		_eventos_fim_sem_capital()
+		return
+	# --- CALDÁRIA: a capital de Ignar (inimigos de elite da Armada e da guarda)
+	_texto(3330.0, "As muralhas de Caldária fecham o cânion!", UI.COR_PERIGO)
+	_ev(CAPITAL_INI + 6.0, _chegar_capital)
+	_texto(CAPITAL_INI + 40.0, "Torretas nas torres-fornalha!", UI.COR_PERIGO)
+	_onda(CAPITAL_INI + 70.0, "guarda_imperial", "escolta", 3)
+	_texto(CAPITAL_INI + 120.0, "Gaiolas de bronze! Liberte os nobres Ígneos", UI.COR_SUCESSO)
+	_onda(CAPITAL_INI + 180.0, "lanca_imperial", "kamikaze", 4)
+	_ev(CAPITAL_INI + 200.0, _nave_abatida)
+	_onda(CAPITAL_INI + 290.0, "golem_magma", "andadores", 3)
+	_onda(CAPITAL_INI + 350.0, "sentinela_imperial", "v", 7)
+	_texto(CAPITAL_INI + CAP_PORTAO2 - 20.0, "Portão das Forjas — Avenida dos Colossos", UI.COR_DESTAQUE)
+	_ev(CAPITAL_INI + 440.0, _radio.bind("{ALA} — ALA DA TEG", "Estátuas de Ignar por toda parte... ele se acha um deus. Derrube as torretas e siga o canal, {NOME}!", 7.0))
+	_onda(CAPITAL_INI + 500.0, "armada_caca", "escolta", 4)
+	_item_ev(CAPITAL_INI + 560.0, "laser", 0.0, 0.0)
+	_onda(CAPITAL_INI + 610.0, "lanca_imperial", "kamikaze", 5)
+	_onda(CAPITAL_INI + 680.0, "mariposa_brasa", "circulo", 8)
+	_ev(CAPITAL_INI + 760.0, _bombas.bind(8))
+	_onda(CAPITAL_INI + 830.0, "guarda_imperial", "escolta", 4, {"duracao": 12.0})
+	if exploracao:
+		# Aventura: sem trono nem chefe; sai-se pelo portão dos fundos
+		_onda(CAPITAL_INI + 960.0, "sentinela_imperial", "linha", 6)
+		_onda(CAPITAL_INI + 1060.0, "lanca_imperial", "kamikaze", 4)
+		_texto(CAPITAL_INI + CAP_SAIDA - 30.0, "Portão dos fundos: de volta ao Cânion de Basalto", UI.COR_DESTAQUE)
+		return
+	_texto(CAPITAL_INI + CAP_PORTAO3 - 30.0, "Portão do Trono!", UI.COR_PERIGO)
+	_ev(CAPITAL_INI + CAP_PORTAO3 + 30.0, _radio.bind("{ALA} — ALA DA TEG", "{NOME}, o lago da fornalha... os sensores enlouqueceram. Tem algo GIGANTE se mexendo debaixo da lava!", 7.0))
+	_texto(CAPITAL_INI + 980.0, "O lago de lava está fervendo...", UI.COR_PERIGO)
+	_onda(CAPITAL_INI + 1000.0, "sentinela_imperial", "linha", 6)
+	_item_ev(CAPITAL_INI + 1050.0, "escudo", 0.0, 0.0)
+	_item_ev(CAPITAL_INI + 1080.0, "bomba", 3.0, 2.0)
+	_ev(CAPITAL_INI + 1160.0, tremer.bind(0.8))
+	_ev(CAPITAL_INI + 1240.0, tremer.bind(1.2))
+
+
+## Sem a capital (sem o .glb): o fim original da fase, rio de lava até o chefe.
+func _eventos_fim_sem_capital() -> void:
 	_onda(3420.0, "salamandra", "kamikaze", 4)
 	_onda(3540.0, "bolha_lava", "minas", 14)
 	_ev(3600.0, _nave_abatida)
@@ -623,7 +874,12 @@ func _espalhar(raiz: Node3D, peca: String, transforms: Array, sombra: bool, alca
 
 
 func _gerar_trecho(raiz: Node3D, z0: float, z1: float, indice: int) -> void:
-	if fauna != null:
+	# Caldária: cidade no lugar do cânion (e sem a fauna selvagem)
+	var c0 := _dm(-z0) - CAPITAL_INI
+	if _cap_ativa and _na_capital(c0 + 25.0):
+		_gerar_capital(raiz, z0, c0, indice)
+		return
+	if fauna != null and not _colosso_na_capital(indice, z0):
 		fauna.gerar_trecho(raiz, indice, z0, z1)
 	var r := rng_trecho(indice)
 	var dens := Game.densidade()
@@ -643,6 +899,8 @@ func _gerar_trecho(raiz: Node3D, z0: float, z1: float, indice: int) -> void:
 		var vc := r.randi() % 3
 		if fauna != null and fauna.sem_obstaculo(x, z):
 			continue     # clareira da manada / caminho do colosso
+		if _junto_ao_portao(z):
+			continue     # nada encostado na muralha de Caldária
 		(colunas[vc] as Array).append(Transform3D(b, Vector3(x, y - 0.8, z)))
 	for v in 3:
 		_espalhar(raiz, "colunas_%d" % v, colunas[v], true)
@@ -657,7 +915,7 @@ func _gerar_trecho(raiz: Node3D, z0: float, z1: float, indice: int) -> void:
 		var b := Basis(Vector3.UP, r.randf() * TAU)
 		b = b.rotated(Vector3.FORWARD, lado * r.randf_range(0.1, 0.55)) * Basis.from_scale(Vector3(s, s * r.randf_range(1.0, 1.8), s))
 		var va := r.randi() % 2
-		if fauna != null and fauna.sem_obstaculo(x, z):
+		if (fauna != null and fauna.sem_obstaculo(x, z)) or _junto_ao_portao(z):
 			continue
 		(agulhas[va] as Array).append(Transform3D(b, Vector3(x, y - 0.5, z)))
 	for v in 2:
@@ -687,11 +945,13 @@ func _gerar_trecho(raiz: Node3D, z0: float, z1: float, indice: int) -> void:
 	if d > 250.0 and r.randf() < 0.16:
 		_destrocos(raiz, r, (z0 + z1) * 0.5)
 	# --- perfuratrizes da Legião nas margens (fundo)
-	if indice % 5 == 3:
+	if indice % 5 == 3 and not (_cap_ativa and c0 > -80.0 and c0 < 0.0):
 		var lado := -1.0 if indice % 10 == 3 else 1.0
 		_perfuratriz(raiz, r, lado * r.randf_range(32.0, 46.0), (z0 + z1) * 0.5, false)
-	# --- obstáculos no caminho
+	# --- obstáculos no caminho (a chegada ao portão e a saída ficam livres)
 	if not trecho_livre_para_obstaculos(z0):
+		return
+	if _cap_ativa and ((c0 > -170.0 and c0 < 0.0) or (_cap_ciclo > 0.0 and c0 > CAP_SAIDA and c0 < CAP_SAIDA + 200.0)):
 		return
 	var sorteio := r.randf()
 	var zc := (z0 + z1) * 0.5
@@ -864,3 +1124,400 @@ func _destrocos(raiz: Node3D, r: RandomNumberGenerator, z: float) -> void:
 	tr.scale = Vector3.ONE * 0.8
 	ModelosIgnea.por(tr, hi, "trelica_%d" % (r.randi() % 2), _mats, false)
 	ModelosIgnea.coluna_fumaca(raiz, vis.position + Vector3(0, 2.0, 0), 7.0, 70.0)
+
+
+# =============================================================================
+#  CALDÁRIA — a capital de Ignar
+# =============================================================================
+## Torres e estátuas fixas de cada bairro (posição na capital, lado).
+const FORJAS_TORRES := [[135.0, -1.0], [315.0, 1.0]]
+const FORJAS_ESTATUA := [235.0, -1.0]
+const FORJAS_PONTE := 200.0
+const FORJAS_GAIOLAS := [[150.0, -6.0, 3.0], [330.0, 7.0, -2.0]]
+const AV_TORRES := [480.0, 570.0, 660.0, 750.0, 840.0, 930.0, 1020.0, 1110.0]
+const AV_ESTATUAS := [525.0, 615.0, 705.0, 795.0, 975.0, 1065.0]
+const AV_PONTES := [[560.0, 9.0], [760.0, 16.0], [1000.0, 22.5]]
+const AV_GAIOLAS := [[620.0, -5.0, 1.0], [830.0, 6.0, -3.0], [1080.0, 0.0, 2.0]]
+
+
+## O colosso da fauna nasce 360 m à frente do trecho que o sorteia (a cada 22
+## trechos): se ele cairia dentro da capital, esse trecho fica sem fauna. Só
+## acontece nos ciclos da Aventura; no modo história o trecho já é da cidade.
+func _colosso_na_capital(indice: int, z0: float) -> bool:
+	if not _cap_ativa or indice % 22 != 11:
+		return false
+	var c := _dm(-z0 + 360.0) - CAPITAL_INI
+	return c > -100.0 and c < CAP_SAIDA + 260.0
+
+
+func _na_capital(cm: float) -> bool:
+	if cm < 0.0:
+		return false
+	return _cap_ciclo <= 0.0 or cm < CAP_SAIDA + 60.0
+
+
+func _junto_ao_portao(z: float) -> bool:
+	if not _cap_ativa:
+		return false
+	var c := _dm(-z) - CAPITAL_INI
+	return c > -18.0 and c < 0.0
+
+
+func _portoes() -> Array:
+	var p := [[0.0, "externo"], [CAP_PORTAO2, "forjas"], [CAP_PORTAO3, "trono"]]
+	if _cap_ciclo > 0.0:
+		p.append([CAP_SAIDA, "saida"])
+	return p
+
+
+func _junto_de_portao(c: float, margem: float) -> bool:
+	for g in _portoes():
+		if absf(c - float(g[0])) < margem:
+			return true
+	return false
+
+
+## Posição z (mundo) do ponto c da capital, no trecho que começa em z0 (c0).
+func _zc(z0: float, c0: float, c: float) -> float:
+	return z0 - (c - c0)
+
+
+## Peças com a frente em +X: do lado esquerdo olham para o canal assim; do
+## lado direito, meia volta.
+func _rot_lado(lado: float) -> Basis:
+	return Basis.IDENTITY if lado < 0.0 else Basis(Vector3.UP, PI)
+
+
+func _por(tr: Dictionary, peca: String, b: Basis, p: Vector3) -> void:
+	if not tr.has(peca):
+		tr[peca] = []
+	(tr[peca] as Array).append(Transform3D(b, p))
+
+
+func _no_trecho(c: float, c0: float) -> bool:
+	return c >= c0 and c < c0 + TAM_TRECHO
+
+
+## Chegada: o cartão da capital ao passar pelo portão externo.
+func _chegar_capital() -> void:
+	hud.mostrar_titulo("CAPITAL — CALDÁRIA", "Cidadela da Caldeira de Ignar", 4.0)
+	Game.sfx.tocar("braam", -8.0, 0.0)
+	tremer(0.35)
+
+
+## Dentro da caldeira: o ar parado das fornalhas é mais limpo que o do cânion
+## (a cidade se lê de longe), a névoa fica mais quente, o sol some atrás da
+## fumaça e o canal ilumina tudo por baixo.
+func _ambiente_capital(k: float) -> void:
+	ambiente.fog_light_color = Color(0.2, 0.055, 0.025).lerp(Color(0.26, 0.07, 0.025), k)
+	ambiente.fog_density = lerpf(0.0026, 0.002, k)
+	ambiente.volumetric_fog_density = lerpf(0.0065, 0.0045, k)
+	ambiente.volumetric_fog_emission = Color(0.025, 0.006, 0.002).lerp(Color(0.03, 0.008, 0.002), k)
+	ambiente.adjustment_contrast = lerpf(1.14, 1.2, k)
+	sol.light_energy = lerpf(0.8, 0.7, k)
+	sol.light_color = Color(1.0, 0.6, 0.42).lerp(Color(1.0, 0.52, 0.34), k)
+	_luz_lava.light_energy = lerpf(1.25, 1.75, k)
+	_mat_ceu.set_shader_parameter("cor_horizonte", Color(0.42, 0.1, 0.03).lerp(Color(0.62, 0.14, 0.03), k))
+	_mat_ceu.set_shader_parameter("cor_luz_baixo", Color(1.0, 0.3, 0.07).lerp(Color(1.0, 0.42, 0.09), k))
+	_mat_ceu.set_shader_parameter("cor_zenite", Color(0.028, 0.012, 0.012).lerp(Color(0.045, 0.012, 0.008), k))
+	_mat_ceu.set_shader_parameter("cobertura", lerpf(0.62, 0.8, k))
+
+
+## Trono-Fornalha: no fim do lago, com fumaça e brasa saindo das chaminés.
+func _criar_trono() -> void:
+	_trono = ModelosCapitalIgnea.trono()
+	_trono.name = "TronoFornalha"
+	_trono.visible = false
+	add_child(_trono)
+	for lado in [-1.0, 1.0]:
+		var topo := Vector3(lado * 72.0, 110.0, -12.0)
+		var pluma := _particulas_distantes(Color(0.08, 0.06, 0.05, 0.85), 22, 12.0, Vector3(0, 7.0, 0), Vector3(3.0, 1.0, 0), 26.0, 70.0, false)
+		pluma.position = topo
+		_trono.add_child(pluma)
+		var brasa := _particulas_distantes(Color(1.0, 0.42, 0.1, 1.0), 12, 2.5, Vector3(0, 10.0, 0), Vector3.ZERO, 12.0, 24.0, true)
+		brasa.position = topo + Vector3(0, 2.0, 0)
+		_trono.add_child(brasa)
+	var coroa := _particulas_distantes(Color(1.0, 0.5, 0.12, 1.0), 16, 2.0, Vector3(0, 8.0, 0), Vector3.ZERO, 9.0, 20.0, true)
+	coroa.position = Vector3(0, 76.0, -4.0)
+	_trono.add_child(coroa)
+
+
+## Distância do trono à frente da nave: parado no mundo até a arena; depois
+## acompanha a nave e só se aproxima devagar (a luta não o ultrapassa).
+func _l_trono(d: float) -> float:
+	var a := CAPITAL_INI + 1160.0
+	var l0 := 520.0
+	if d <= a:
+		return l0 + (a - d)
+	var x := d - a
+	var tau := 120.0
+	return maxf(300.0, l0 - 0.05 * x - 0.95 * tau * (1.0 - exp(-x / tau)))
+
+
+func _posicionar_trono() -> void:
+	if _trono == null:
+		return
+	var vis := distancia > CAPITAL_INI + 700.0
+	_trono.visible = vis
+	if vis:
+		_trono.position = Vector3(0, NIVEL_LAVA - 1.6, trilho.position.z - _l_trono(distancia))
+
+
+## Shaders da capital compilados antes de aparecerem (sem engasgo no portão).
+func _aquecer_shaders() -> void:
+	if _cap_ativa:
+		var raiz := Node3D.new()
+		add_child(raiz)
+		raiz.position = trilho.position + Vector3(0, -8, -45)
+		var x := -14.0
+		for p in ["braseiro", "estandarte", "pedestal", "casa0"]:
+			var n := Modelos.pivo(raiz, Vector3(x, 0, 0))
+			n.scale = Vector3.ONE * 0.3
+			ModelosCapitalIgnea.por(n, p)
+			x += 7.0
+		var g := ModelosCapitalIgnea.gaiola(0.0)
+		g.position = Vector3(x, 0, 0)
+		raiz.add_child(g)
+		var e := ModelosCapitalIgnea.estatua()
+		e.position = Vector3(x + 6.0, 0, 0)
+		e.scale = Vector3.ONE * 0.2
+		raiz.add_child(e)
+		get_tree().create_timer(0.3).timeout.connect(raiz.queue_free)
+	super()
+
+
+func _torreta(pos: Vector3) -> void:
+	if arcade != null or estado != "jogando":
+		return
+	criar_inimigo("torreta_imperial", pos, "torre", {})
+
+
+## Estátua de Ignar (olha para o canal, um pouco virada para quem chega).
+func _estatua(raiz: Node3D, pos: Vector3, lado: float, esc: float = 1.0) -> void:
+	var e := ModelosCapitalIgnea.estatua()
+	e.position = pos
+	e.rotation.y = -lado * (PI * 0.5 - 0.45)
+	e.scale = Vector3.ONE * esc
+	raiz.add_child(e)
+
+
+## Ponte sobre o canal: passe por cima ou por baixo, conforme a altura.
+func _ponte_canal(raiz: Node3D, z: float, y: float) -> void:
+	var vis := Node3D.new()
+	ModelosCapitalIgnea.por(vis, "ponte", true)
+	criar_obstaculo(Vector3(0, y, z), vis, [Obstaculo.caixa(Vector3(68.0, 5.4, 7.4), Vector3(0, 1.6, 0))], raiz)
+
+
+## Gaiola de bronze da elite, pendurada sobre o canal e vigiada por guardas.
+func _gaiola_elite(raiz: Node3D, pos: Vector3) -> void:
+	if arcade != null:
+		return
+	var vis := ModelosCapitalIgnea.gaiola(46.0)
+	var o := criar_obstaculo(pos, vis, [Obstaculo.esfera(2.5, Vector3(0, 0.2, 0))], raiz, 7.0, 8.0)
+	o.pontos = 500
+	o.explodir = false
+	o.ao_destruir = _libertar_elite
+	capsulas_criadas += 1
+	var tw := vis.create_tween().set_loops()
+	tw.tween_property(vis, "rotation:z", 0.05, 1.7).set_trans(Tween.TRANS_SINE)
+	tw.tween_property(vis, "rotation:z", -0.05, 1.7).set_trans(Tween.TRANS_SINE)
+	if estado == "jogando":
+		for s in [-1.0, 1.0]:
+			criar_inimigo("sentinela_imperial", pos + Vector3(s * 7.0, 2.0, 5.0), "alvo", {"amp": 1.2})
+
+
+func _libertar_elite(pos: Vector3) -> void:
+	_libertar(pos)
+	ModelosIgnea.clarao(self, pos, 12.0, Color(1.0, 0.7, 0.3), 0.5, 2.5)
+
+
+func _gerar_capital(raiz: Node3D, z0: float, c0: float, indice: int) -> void:
+	var r := rng_trecho(indice)
+	var tr := {}
+	var arena := _cap_lago and c0 >= CAP_PORTAO3
+	var fim_cidade := CAP_SAIDA + 8.0 if _cap_ciclo > 0.0 else 1.0e9
+	# --- cais do canal (peças de 25 m) e um braseiro por trecho, alternando
+	for i in 2:
+		var c := c0 + 12.5 + 25.0 * i
+		if c > fim_cidade:
+			continue
+		var w := LARG_LAGO if (arena and c > CAP_PORTAO3 + 9.0) else LARG_CANAL
+		for lado in [-1.0, 1.0]:
+			_por(tr, "cais", _rot_lado(lado), Vector3(lado * w, 0.0, _zc(z0, c0, c)))
+	var cb := c0 + 25.0
+	if cb < fim_cidade and not _junto_de_portao(cb, 14.0):
+		var lado_b := -1.0 if indice % 2 == 0 else 1.0
+		var wb := LARG_LAGO if (arena and cb > CAP_PORTAO3 + 9.0) else LARG_CANAL
+		_por(tr, "braseiro", Basis(Vector3.UP, r.randf() * TAU), Vector3(lado_b * (wb + 3.4), 6.0, _zc(z0, c0, cb)))
+	# --- portões
+	for g in _portoes():
+		if _no_trecho(float(g[0]), c0):
+			_portao(raiz, tr, _zc(z0, c0, float(g[0])), str(g[1]))
+	# --- lago do trono: cais ao longo da muralha do Portão do Trono
+	if _cap_lago and _no_trecho(CAP_PORTAO3 + 9.0, c0):
+		var zl := _zc(z0, c0, CAP_PORTAO3 + 9.0)
+		for lado in [-1.0, 1.0]:
+			for i in 4:
+				_por(tr, "cais", Basis(Vector3.UP, PI * 0.5), Vector3(lado * (LARG_CANAL + 12.5 + 25.0 * i), 0.0, zl))
+	# --- bairros
+	if arena:
+		_arena(raiz, tr, r, z0, c0)
+	elif c0 < CAP_PORTAO2:
+		_bairro_forjas(raiz, tr, r, z0, c0)
+	elif c0 < fim_cidade:
+		_avenida(raiz, tr, r, z0, c0)
+	# --- uma chamada de desenho por peça e campo; sombra só nas grandes
+	for peca in tr:
+		var grande: bool = peca in ["muralha", "torre", "arco"]
+		var alcance := 420.0 if peca in ["braseiro", "casa0", "casa1", "estandarte"] else 0.0
+		ModelosCapitalIgnea.espalhar(self, raiz, str(peca), tr[peca], grande, alcance)
+
+
+## Portão: arco ogival, muralha ao longo de X até a rocha, torres-fornalha
+## com torretas e estandartes; fogo nas chaminés dos portões principais.
+func _portao(raiz: Node3D, tr: Dictionary, z: float, tipo: String) -> void:
+	var y := 0.0 if tipo == "externo" else CHAO_CIDADE - 0.4
+	_por(tr, "arco", Basis.IDENTITY, Vector3(0, y, z))
+	for sz in [-1.0, 1.0]:
+		for sx in [-1.0, 1.0]:
+			_por(tr, "estandarte", Basis(Vector3.UP, 0.0 if sz > 0.0 else PI), Vector3(sx * 13.0, y + 53.6, z + sz * 8.4))
+	var lago := tipo == "trono" and _cap_lago
+	var alcance := 154.0 if lago else 94.0
+	var frente := Basis(Vector3.UP, -PI * 0.5)
+	for lado in [-1.0, 1.0]:
+		var x := 49.0
+		while x - 15.0 < alcance - 1.0:
+			_por(tr, "muralha", frente, Vector3(lado * x, y - 0.2, z))
+			_por(tr, "estandarte", Basis.IDENTITY, Vector3(lado * x, y + 25.0, z + 5.6))
+			x += 30.0
+		_por(tr, "torre", Basis.IDENTITY, Vector3(lado * 40.0, y - 0.3, z + 2.0))
+		if lago:
+			_por(tr, "torre", Basis.IDENTITY, Vector3(lado * 140.0, y - 0.3, z + 1.0))
+		_torreta(Vector3(lado * 35.4, y + 40.1, z + 3.5))
+		if tipo == "externo" or tipo == "trono":
+			ModelosIgnea.coluna_fumaca(raiz, Vector3(lado * 40.0, y + 48.0, z + 2.0), 5.0, 60.0, -1.0, true)
+
+
+## Bairro das Forjas: casas-forja dos escravos viradas para o canal, duas
+## torres com torretas, a primeira estátua do tirano, uma ponte alta e gaiolas.
+func _bairro_forjas(raiz: Node3D, tr: Dictionary, r: RandomNumberGenerator, z0: float, c0: float) -> void:
+	var dens := Game.densidade()
+	for t in FORJAS_TORRES:
+		if _no_trecho(float(t[0]), c0):
+			var lado := float(t[1])
+			var z := _zc(z0, c0, float(t[0]))
+			_por(tr, "torre", Basis.IDENTITY, Vector3(lado * 37.0, CHAO_CIDADE - 0.3, z))
+			_torreta(Vector3(lado * 32.4, CHAO_CIDADE + 40.1, z + 1.0))
+	if _no_trecho(float(FORJAS_ESTATUA[0]), c0):
+		_estatua(raiz, Vector3(float(FORJAS_ESTATUA[1]) * 34.0, CHAO_CIDADE - 0.2, _zc(z0, c0, float(FORJAS_ESTATUA[0]))), float(FORJAS_ESTATUA[1]))
+	if _no_trecho(FORJAS_PONTE, c0):
+		_ponte_canal(raiz, _zc(z0, c0, FORJAS_PONTE), 22.5)
+	for g in FORJAS_GAIOLAS:
+		if _no_trecho(float(g[0]), c0):
+			_gaiola_elite(raiz, Vector3(float(g[1]), altura_trilho + float(g[2]), _zc(z0, c0, float(g[0]))))
+	for fila in 2:
+		var c := c0 + 12.5 + 25.0 * fila + r.randf_range(-3.0, 3.0)
+		if c < 18.0 or c > CAP_PORTAO2 - 16.0:
+			continue
+		for lado in [-1.0, 1.0]:
+			for slot in 4:
+				var x := 40.0 + 20.0 * slot + r.randf_range(-2.5, 2.5)
+				if r.randf() > 0.55 + 0.3 * dens or _reservado_forjas(lado, x, c):
+					continue
+				var tipo := "casa0" if r.randf() < 0.6 else "casa1"
+				var b := Basis(Vector3.UP, lado * PI * 0.5 + r.randf_range(-0.12, 0.12))
+				_por(tr, tipo, b, Vector3(lado * x, CHAO_CIDADE - 0.3, _zc(z0, c0, c)))
+	if r.randf() < 0.35 * dens:
+		var lado_f := -1.0 if r.randf() < 0.5 else 1.0
+		ModelosIgnea.coluna_fumaca(raiz, Vector3(lado_f * r.randf_range(45.0, 90.0), CHAO_CIDADE + 14.0, _zc(z0, c0, c0 + r.randf_range(5.0, 45.0))), 4.0, 45.0, -1.0, false)
+
+
+func _reservado_forjas(lado: float, x: float, c: float) -> bool:
+	for t in FORJAS_TORRES:
+		if float(t[1]) == lado and absf(c - float(t[0])) < 16.0 and x < 58.0:
+			return true
+	if float(FORJAS_ESTATUA[1]) == lado and absf(c - float(FORJAS_ESTATUA[0])) < 14.0 and x < 52.0:
+		return true
+	return absf(c - FORJAS_PONTE) < 12.0 and x < 50.0
+
+
+## Avenida dos Colossos: muralhas dos dois lados do canal com estandartes,
+## torres-fornalha alternadas (torretas), estátuas de Ignar, pontes e gaiolas.
+func _avenida(raiz: Node3D, tr: Dictionary, r: RandomNumberGenerator, z0: float, c0: float) -> void:
+	var fim := CAP_PORTAO3 if _cap_lago else CAP_SAIDA
+	var k := maxi(int(ceil((c0 - (CAP_PORTAO2 + 15.0)) / 30.0)), 0)
+	while true:
+		var c := CAP_PORTAO2 + 15.0 + 30.0 * k
+		k += 1
+		if c >= c0 + TAM_TRECHO or c + 15.0 > fim + 1.0:
+			break
+		if c < c0:
+			continue
+		var z := _zc(z0, c0, c)
+		for lado in [-1.0, 1.0]:
+			_por(tr, "muralha", _rot_lado(lado), Vector3(lado * 50.0, CHAO_CIDADE - 0.3, z))
+			_por(tr, "estandarte", Basis(Vector3.UP, -lado * PI * 0.5), Vector3(lado * 44.6, CHAO_CIDADE + 24.8, z + r.randf_range(-6.0, 6.0)))
+	for i in AV_TORRES.size():
+		var c: float = AV_TORRES[i]
+		if _no_trecho(c, c0) and c < fim - 20.0 and absf(c - CAP_PORTAO3) > 20.0:
+			var lado := -1.0 if i % 2 == 0 else 1.0
+			var z := _zc(z0, c0, c)
+			_por(tr, "torre", Basis.IDENTITY, Vector3(lado * 50.0, CHAO_CIDADE - 0.3, z))
+			_torreta(Vector3(lado * 45.4, CHAO_CIDADE + 40.1, z + 1.0))
+	for i in AV_ESTATUAS.size():
+		var c: float = AV_ESTATUAS[i]
+		if _no_trecho(c, c0) and c < fim - 20.0:
+			var lado := -1.0 if i % 2 == 0 else 1.0
+			_estatua(raiz, Vector3(lado * 34.0, CHAO_CIDADE - 0.2, _zc(z0, c0, c)), lado)
+	for p in AV_PONTES:
+		if _no_trecho(float(p[0]), c0) and float(p[0]) < fim - 20.0:
+			_ponte_canal(raiz, _zc(z0, c0, float(p[0])), float(p[1]))
+	for g in AV_GAIOLAS:
+		if _no_trecho(float(g[0]), c0) and float(g[0]) < fim - 20.0:
+			_gaiola_elite(raiz, Vector3(float(g[1]), altura_trilho + float(g[2]), _zc(z0, c0, float(g[0]))))
+
+
+## Arena do trono: o lago de lava cercado pela muralha do recinto, torres e
+## estátuas gigantes de Ignar; o lago ferve. Continua durante a luta.
+func _arena(raiz: Node3D, tr: Dictionary, r: RandomNumberGenerator, z0: float, c0: float) -> void:
+	var k := maxi(int(ceil((c0 - 915.0) / 30.0)), 0)
+	while true:
+		var c := 915.0 + 30.0 * k
+		k += 1
+		if c >= c0 + TAM_TRECHO:
+			break
+		if c < c0:
+			continue
+		for lado in [-1.0, 1.0]:
+			_por(tr, "muralha", _rot_lado(lado), Vector3(lado * 140.0, CHAO_CIDADE - 0.3, _zc(z0, c0, c)))
+	var kt := maxi(int(ceil((c0 - 1020.0) / 120.0)), 0)
+	var ct := 1020.0 + 120.0 * kt
+	if _no_trecho(ct, c0):
+		var z := _zc(z0, c0, ct)
+		for lado in [-1.0, 1.0]:
+			_por(tr, "torre", Basis.IDENTITY, Vector3(lado * 140.0, CHAO_CIDADE - 0.3, z))
+			if ct < 1260.0:
+				_torreta(Vector3(lado * 135.4, CHAO_CIDADE + 40.1, z + 1.0))
+	var ke := maxi(int(ceil((c0 - 970.0) / 100.0)), 0)
+	var ce := 970.0 + 100.0 * ke
+	if _no_trecho(ce, c0):
+		var lado := -1.0 if ke % 2 == 0 else 1.0
+		_estatua(raiz, Vector3(lado * 124.0, CHAO_CIDADE - 0.2, _zc(z0, c0, ce)), lado, 1.35)
+	if r.randf() < 0.55:
+		_fonte_lava(raiz, Vector3(r.randf_range(-95.0, 95.0), NIVEL_LAVA, _zc(z0, c0, c0 + r.randf_range(0.0, 50.0))))
+
+
+func _exit_tree() -> void:
+	if Game.args.has("depurar"):
+		print("DEPURAR ignea d=%.0f estado=%s chefe=%s capital=%s nos=%d" % [distancia, estado, str(chefe != null and is_instance_valid(chefe)), str(_cap_ativa), Performance.get_monitor(Performance.OBJECT_NODE_COUNT)])
+
+
+## Terreno da fase: a altura vem da própria fase (cânion + caldeira da capital).
+class TerrenoCaldaria extends Terreno:
+	var fase: FaseVulcao
+
+	func altura(x: float, z: float) -> float:
+		return fase.altura_rocha(x, z)
+
+	func centro_canion(z: float) -> float:
+		return fase.centro_canion(z)

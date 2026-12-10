@@ -429,7 +429,7 @@
   "arquivo": "audio/vozes/ayla_moreno/246d717efbfd.ogg",
   "genero": "homem",
   "titulo": "ALA — {ALA}",
-  "origem": "fase_deserto.gd:171"
+  "origem": "fase_deserto.gd:220"
  },
  {
   "chave": "246d717efbfd",
@@ -438,7 +438,7 @@
   "arquivo": "audio/vozes/caio_moreno/246d717efbfd.ogg",
   "genero": "mulher",
   "titulo": "ALA — {ALA}",
-  "origem": "fase_deserto.gd:171"
+  "origem": "fase_deserto.gd:220"
  },
  {
   "chave": "a4f6dbd0e1af",
@@ -447,7 +447,7 @@
   "arquivo": "audio/vozes/a4f6dbd0e1af.ogg",
   "genero": "ambos",
   "titulo": "SINAL DA TEG",
-  "origem": "fase_deserto.gd:208"
+  "origem": "fase_deserto.gd:261"
  },
  {
   "chave": "bae3b9ef0f24",
@@ -456,7 +456,7 @@
   "arquivo": "audio/vozes/bae3b9ef0f24.ogg",
   "genero": "ambos",
   "titulo": "DRA. LIRA SOREN — CIÊNCIA DA TEG",
-  "origem": "fase_deserto.gd:280"
+  "origem": "fase_deserto.gd:336"
  },
  {
   "chave": "5f6fdab76e95",
@@ -465,7 +465,7 @@
   "arquivo": "audio/vozes/5f6fdab76e95.ogg",
   "genero": "ambos",
   "titulo": "CAPITÃ SALAZAR — 7ª ESQUADRA DA TEG",
-  "origem": "fase_gelo.gd:407"
+  "origem": "fase_gelo.gd:565"
  },
  {
   "chave": "eedd43558dff",
@@ -474,7 +474,7 @@
   "arquivo": "audio/vozes/eedd43558dff.ogg",
   "genero": "ambos",
   "titulo": "CAPITÃ SALAZAR — 7ª ESQUADRA DA TEG",
-  "origem": "fase_gelo.gd:424"
+  "origem": "fase_gelo.gd:582"
  },
  {
   "chave": "3fdf912d1634",
@@ -483,7 +483,7 @@
   "arquivo": "audio/vozes/ayla_moreno/3fdf912d1634.ogg",
   "genero": "homem",
   "titulo": "SINAL FRACO — FREQUÊNCIA DO ESQUADRÃO CORVO",
-  "origem": "fase_gelo.gd:438"
+  "origem": "fase_gelo.gd:596"
  },
  {
   "chave": "5aae40ec7aa0",
@@ -492,7 +492,25 @@
   "arquivo": "audio/vozes/caio_moreno/5aae40ec7aa0.ogg",
   "genero": "mulher",
   "titulo": "SINAL FRACO — FREQUÊNCIA DO ESQUADRÃO CORVO",
-  "origem": "fase_gelo.gd:438"
+  "origem": "fase_gelo.gd:596"
+ },
+ {
+  "chave": "467ad96c213a",
+  "personagem": "salazar",
+  "texto_falado": "Estas galerias desembocam numa muralha, Tenente! É Hiemália, a capital de Bórea. A elite dos Glaciais está presa lá dentro, em gaiolas de cristal: solte-os e eles viram a guerra!",
+  "arquivo": "audio/vozes/467ad96c213a.ogg",
+  "genero": "ambos",
+  "titulo": "CAPITÃ SALAZAR — 7ª ESQUADRA DA TEG",
+  "origem": "fase_gelo.gd:611"
+ },
+ {
+  "chave": "44be8767db82",
+  "personagem": "salazar",
+  "texto_falado": "Uma serpente de gelo enrolada em cada coluna... Bórea quer ser adorada. Derrube as torretas das torres e siga o canal, Tenente!",
+  "arquivo": "audio/vozes/44be8767db82.ogg",
+  "genero": "ambos",
+  "titulo": "CAPITÃ SALAZAR — 7ª ESQUADRA DA TEG",
+  "origem": "fase_gelo.gd:629"
  },
  {
   "chave": "40c016b5cbe7",
@@ -501,7 +519,7 @@
   "arquivo": "audio/vozes/40c016b5cbe7.ogg",
   "genero": "ambos",
   "titulo": "CAPITÃ SALAZAR — 7ª ESQUADRA DA TEG",
-  "origem": "fase_gelo.gd:454"
+  "origem": "fase_gelo.gd:644"
  },
  {
   "chave": "74d317e893bd",
@@ -744,7 +762,7 @@
   "arquivo": "audio/vozes/ayla_moreno/89f74ba5b528.ogg",
   "genero": "homem",
   "titulo": "{ALA} — ALA DA TEG",
-  "origem": "fase_vulcao.gd:390"
+  "origem": "fase_vulcao.gd:599"
  },
  {
   "chave": "89f74ba5b528",
@@ -753,7 +771,7 @@
   "arquivo": "audio/vozes/caio_moreno/89f74ba5b528.ogg",
   "genero": "mulher",
   "titulo": "{ALA} — ALA DA TEG",
-  "origem": "fase_vulcao.gd:390"
+  "origem": "fase_vulcao.gd:599"
  },
  {
   "chave": "7d9502742858",
@@ -762,7 +780,7 @@
   "arquivo": "audio/vozes/ayla_moreno/7d9502742858.ogg",
   "genero": "homem",
   "titulo": "{ALA} — ALA DA TEG",
-  "origem": "fase_vulcao.gd:455"
+  "origem": "fase_vulcao.gd:664"
  },
  {
   "chave": "e12676f75fbb",
@@ -771,7 +789,7 @@
   "arquivo": "audio/vozes/caio_moreno/e12676f75fbb.ogg",
   "genero": "mulher",
   "titulo": "{ALA} — ALA DA TEG",
-  "origem": "fase_vulcao.gd:455"
+  "origem": "fase_vulcao.gd:664"
  },
  {
   "chave": "73c5996547f4",
@@ -780,7 +798,7 @@
   "arquivo": "audio/vozes/ayla_moreno/73c5996547f4.ogg",
   "genero": "homem",
   "titulo": "{ALA} — ALA DA TEG",
-  "origem": "fase_vulcao.gd:464"
+  "origem": "fase_vulcao.gd:673"
  },
  {
   "chave": "73c5996547f4",
@@ -789,7 +807,7 @@
   "arquivo": "audio/vozes/caio_moreno/73c5996547f4.ogg",
   "genero": "mulher",
   "titulo": "{ALA} — ALA DA TEG",
-  "origem": "fase_vulcao.gd:464"
+  "origem": "fase_vulcao.gd:673"
  },
  {
   "chave": "fb97bcc99168",
@@ -798,7 +816,25 @@
   "arquivo": "audio/vozes/fb97bcc99168.ogg",
   "genero": "ambos",
   "titulo": "ALMIRANTE VEGA — COMANDO DA TEG",
-  "origem": "fase_vulcao.gd:476"
+  "origem": "fase_vulcao.gd:685"
+ },
+ {
+  "chave": "ace5df689db3",
+  "personagem": "ayla_moreno",
+  "texto_falado": "Os paredões estão ficando retos, Tenente... é obra de pedreiro. É Caldária, a capital de Ignar! Os Ígneos são escravos nas forjas de lá: quebre as gaiolas, eles sabem lutar!",
+  "arquivo": "audio/vozes/ayla_moreno/ace5df689db3.ogg",
+  "genero": "homem",
+  "titulo": "{ALA} — ALA DA TEG",
+  "origem": "fase_vulcao.gd:698"
+ },
+ {
+  "chave": "ace5df689db3",
+  "personagem": "caio_moreno",
+  "texto_falado": "Os paredões estão ficando retos, Tenente... é obra de pedreiro. É Caldária, a capital de Ignar! Os Ígneos são escravos nas forjas de lá: quebre as gaiolas, eles sabem lutar!",
+  "arquivo": "audio/vozes/caio_moreno/ace5df689db3.ogg",
+  "genero": "mulher",
+  "titulo": "{ALA} — ALA DA TEG",
+  "origem": "fase_vulcao.gd:698"
  },
  {
   "chave": "85a5ba8d3ab1",
@@ -807,7 +843,7 @@
   "arquivo": "audio/vozes/ayla_moreno/85a5ba8d3ab1.ogg",
   "genero": "homem",
   "titulo": "{ALA} — ALA DA TEG",
-  "origem": "fase_vulcao.gd:488"
+  "origem": "fase_vulcao.gd:700"
  },
  {
   "chave": "85a5ba8d3ab1",
@@ -816,7 +852,43 @@
   "arquivo": "audio/vozes/caio_moreno/85a5ba8d3ab1.ogg",
   "genero": "mulher",
   "titulo": "{ALA} — ALA DA TEG",
-  "origem": "fase_vulcao.gd:488"
+  "origem": "fase_vulcao.gd:700"
+ },
+ {
+  "chave": "19f11025414d",
+  "personagem": "ayla_moreno",
+  "texto_falado": "Estátuas de Ignar por toda parte... ele se acha um deus. Derrube as torretas e siga o canal, Tenente!",
+  "arquivo": "audio/vozes/ayla_moreno/19f11025414d.ogg",
+  "genero": "homem",
+  "titulo": "{ALA} — ALA DA TEG",
+  "origem": "fase_vulcao.gd:717"
+ },
+ {
+  "chave": "19f11025414d",
+  "personagem": "caio_moreno",
+  "texto_falado": "Estátuas de Ignar por toda parte... ele se acha um deus. Derrube as torretas e siga o canal, Tenente!",
+  "arquivo": "audio/vozes/caio_moreno/19f11025414d.ogg",
+  "genero": "mulher",
+  "titulo": "{ALA} — ALA DA TEG",
+  "origem": "fase_vulcao.gd:717"
+ },
+ {
+  "chave": "7d1f7abc2207",
+  "personagem": "ayla_moreno",
+  "texto_falado": "Tenente, o lago da fornalha... os sensores enlouqueceram. Tem algo GIGANTE se mexendo debaixo da lava!",
+  "arquivo": "audio/vozes/ayla_moreno/7d1f7abc2207.ogg",
+  "genero": "homem",
+  "titulo": "{ALA} — ALA DA TEG",
+  "origem": "fase_vulcao.gd:731"
+ },
+ {
+  "chave": "7d1f7abc2207",
+  "personagem": "caio_moreno",
+  "texto_falado": "Tenente, o lago da fornalha... os sensores enlouqueceram. Tem algo GIGANTE se mexendo debaixo da lava!",
+  "arquivo": "audio/vozes/caio_moreno/7d1f7abc2207.ogg",
+  "genero": "mulher",
+  "titulo": "{ALA} — ALA DA TEG",
+  "origem": "fase_vulcao.gd:731"
  },
  {
   "chave": "21b3a92cf34f",
@@ -825,7 +897,7 @@
   "arquivo": "audio/vozes/ayla_moreno/21b3a92cf34f.ogg",
   "genero": "homem",
   "titulo": "{ALA} — ALA DA TEG",
-  "origem": "fase_vulcao.gd:496"
+  "origem": "fase_vulcao.gd:747"
  },
  {
   "chave": "21b3a92cf34f",
@@ -834,7 +906,7 @@
   "arquivo": "audio/vozes/caio_moreno/21b3a92cf34f.ogg",
   "genero": "mulher",
   "titulo": "{ALA} — ALA DA TEG",
-  "origem": "fase_vulcao.gd:496"
+  "origem": "fase_vulcao.gd:747"
  },
  {
   "chave": "ff45815a4dbe",
@@ -843,7 +915,7 @@
   "arquivo": "audio/vozes/ayla_moreno/ff45815a4dbe.ogg",
   "genero": "homem",
   "titulo": "{ALA} — ALA DA TEG",
-  "origem": "fase_vulcao.gd:523"
+  "origem": "fase_vulcao.gd:774"
  },
  {
   "chave": "ff45815a4dbe",
@@ -852,7 +924,7 @@
   "arquivo": "audio/vozes/caio_moreno/ff45815a4dbe.ogg",
   "genero": "mulher",
   "titulo": "{ALA} — ALA DA TEG",
-  "origem": "fase_vulcao.gd:523"
+  "origem": "fase_vulcao.gd:774"
  },
  {
   "chave": "5c3933c90b91",

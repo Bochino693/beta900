@@ -32,6 +32,10 @@ const GLBS := [
 	"res://modelos3d/fauna_fogo_gelo.glb",
 	"res://modelos3d/fauna_areia_cristal.glb",
 	"res://modelos3d/fauna_ferrum.glb",
+	"res://modelos3d/capital_verdania.glb",
+	"res://modelos3d/capital_arenaria.glb",
+	"res://modelos3d/capital_ignea.glb",
+	"res://modelos3d/capital_glacialis.glb",
 ]
 const INIMIGOS := [
 	"peixe", "agua_viva", "mina", "tubarao", "torre_coral", "vespa", "libelula", "besouro",

@@ -21,6 +21,18 @@ extends FaseBase
 ##  colosso na beira do cânion. Recebem tiros, mas não ferem a nave nem contam
 ##  como inimigos. Sem o .glb da fauna a fase roda igual, só sem os bichos.
 ##  --sem_fauna desliga a fauna (para comparar desempenho).
+##
+##  CAPITAL — CERÁTRIA, a Colmeia Imperial (ModelosCapitalVerdania,
+##  modelos3d/capital_verdania.glb), só no modo história: os últimos ~1340 m
+##  antes da Rainha. A floresta perto do rio foi mastigada para virar papel;
+##  no lugar, torres-vespeiro, colmeias-bulbo e paredões de favo nas encostas,
+##  pontes de favo cruzando o cânion com larvários pendurados e celas de âmbar
+##  com a elite verdana. A chegada é o PORTÃO REAL (arco de favo com a máscara
+##  da Rainha, muralha de favos com torretas e duas torres) em D_PORTAO: a luz
+##  fica âmbar, a névoa engrossa e o céu doura. A arena da Rainha tem a
+##  Colmeia-Mãe ao fundo (acompanha o trilho durante a luta). A fauna selvagem
+##  fica na periferia. Incursão livre e arcade: só a periferia.
+##  --sem_capital desliga a capital (compara com a fase antiga).
 ## =============================================================================
 
 const NIVEL_RIO := -5.0
@@ -41,12 +53,44 @@ var _hd := false
 var fauna: FaunaSelva = null
 var _mat_relva: Material = null
 
+## --- CERÁTRIA (capital) ---
+const D_PORTAO := 3260.0      # o Portão Real (chegada à capital)
+const D_CAPITAL := 3220.0     # daqui em diante o cenário é o da capital
+const D_ARCOS := [3560.0, 3830.0, 4100.0, 4370.0]   # pontes de favo sobre o cânion
+const D_MAE := 4900.0         # a Colmeia-Mãe, ao fundo da arena
+const ESC_PORTAO := 5.0
+const Y_BASE_PORTAO := -12.0
+const ESC_ARCO := 4.5
+const Y_BASE_ARCO := -10.0
+const ESC_MAE := 2.8
+const ESC_MURO := 2.4         # painéis de favo da muralha do portão
+var _capital := false
+var _ceu_mat: ShaderMaterial = null
+var _amb_base := {}
+var _amb_k := -1.0
+var _mae: Node3D = null
+var _mae_segue := false
+## [nó, distância]: marcos fixos da capital (portão, pontes), soltos depois de passar
+var _capital_nos: Array = []
+
 
 func _tipos_para_aquecer() -> Array:
 	var t := ["vespa", "libelula", "besouro", "planta", "esporo", "robo", "sentinela"]
 	if ModelosSelva.tem_glb():
 		t.append_array(["selva_aquecer"])
+	if _capital:
+		t.append("torreta")    # as torretas da muralha de Cerátria
 	return t
+
+
+## Além dos tipos, compila os materiais da capital (papel, cera, mel, âmbar).
+func _aquecer_shaders() -> void:
+	if _capital:
+		var n := ModelosCapitalVerdania.aquecer()
+		add_child(n)
+		n.position = trilho.position + Vector3(6, -2, -32)
+		get_tree().create_timer(0.3, false).timeout.connect(n.queue_free)
+	super()
 
 
 func _configurar_ambiente() -> void:
@@ -55,10 +99,11 @@ func _configurar_ambiente() -> void:
 	# --selva_antiga: cenário antigo de primitivas (só para comparar desempenho)
 	_hd = ModelosSelva.tem_glb() and not Game.args.has("selva_antiga")
 	var ceu := Sky.new()
-	ceu.sky_material = Shaders.material("ceu_dia", {
+	_ceu_mat = Shaders.material("ceu_dia", {
 		"cor_zenite": Color(0.13, 0.47, 0.92), "cor_horizonte": Color(0.66, 0.88, 0.96),
 		"cor_chao": Color(0.14, 0.24, 0.1), "cor_nuvem": Color(1.0, 0.98, 0.93), "cobertura": 0.42,
 	})
+	ceu.sky_material = _ceu_mat
 	ceu.radiance_size = Sky.RADIANCE_SIZE_128
 	ambiente.background_mode = Environment.BG_SKY
 	ambiente.sky = ceu
@@ -123,6 +168,11 @@ func _configurar_ambiente() -> void:
 	# reserva (sem o .glb esculpido): rochas antigas
 	_mat_rocha_velha = Shaders.material("rocha", {"cor_a": Color(0.42, 0.38, 0.32), "cor_b": Color(0.18, 0.16, 0.13), "musgo": 0.9, "cor_musgo": Color(0.16, 0.34, 0.07), "escala": 0.35})
 	_mat_metal = Modelos.mat(Color(0.5, 0.48, 0.42), 0.9, 0.35)
+	# a capital: só no modo história (a incursão livre e o arcade ficam na periferia)
+	_capital = _hd and ModelosCapitalVerdania.tem_glb() and not exploracao and not Game.modo_arcade \
+			and not Game.args.has("sem_capital")
+	if _capital:
+		_montar_capital()
 
 
 # -----------------------------------------------------------------------------
@@ -172,6 +222,9 @@ func _criar_eventos() -> void:
 	_onda(3080.0, "besouro", "kamikaze", 5)
 	_capsula_ev(3130.0, -6.0, 0.0)
 	_onda(3180.0, "planta", "torres", 6)
+	if _capital:
+		_eventos_capital()
+		return
 	_texto(3260.0, "O zumbido fica mais alto...", UI.COR_PERIGO)
 	_onda(3320.0, "vespa", "circulo", 10)
 	_onda(3440.0, "sentinela", "escolta", 5, {"duracao": 12.0})
@@ -191,7 +244,57 @@ func _criar_eventos() -> void:
 func _criar_chefe() -> Chefe:
 	var c := Chefe.new()
 	c.tipo = "vespa"
+	# depuração: --matar_chefe=SEGUNDOS derrota o chefe sozinho (como em Arenária)
+	if Game.args.has("matar_chefe"):
+		get_tree().create_timer(float(Game.args["matar_chefe"]), false).timeout.connect(_matar_chefe_depuracao)
 	return c
+
+
+func _matar_chefe_depuracao() -> void:
+	if chefe == null or not is_instance_valid(chefe):
+		return
+	for p in chefe.partes:
+		var parte := p as ParteChefe
+		if not parte.destruida:
+			parte.receber_dano(9999.0, parte.global_position)
+	await get_tree().create_timer(1.0, false).timeout
+	if chefe != null and is_instance_valid(chefe) and not chefe.nucleo.destruida:
+		chefe.nucleo.receber_dano(9999.0, chefe.nucleo.global_position)
+
+
+## A revelação da história (aos 74% do caminho) cai perto do portão da
+## capital: espera o cartão "CAPITAL — ..." sair da tela antes de entrar.
+func _revelar() -> void:
+	if _capital and distancia < D_PORTAO + 170.0:
+		var espera := (D_PORTAO + 210.0 - distancia) / maxf(velocidade_atual, 10.0)
+		await get_tree().create_timer(maxf(espera, 0.5), false).timeout
+		if not is_inside_tree() or estado != "jogando":
+			return
+	super()
+
+
+## Testes (--auto): registra no console a vitória sobre o chefe.
+func _ao_derrotar_chefe() -> void:
+	if Game.args.has("auto"):
+		print("CHEFE DERROTADO: %s aos %.0f m (%.0f s)" % [id_fase, distancia, _tempo])
+	super()
+
+
+## A Colmeia-Mãe passa a acompanhar o trilho: fica sempre ao fundo da arena.
+func _iniciar_chefe() -> void:
+	super()
+	if _mae != null and is_instance_valid(_mae):
+		seguir_trilho(_mae, _mae.position.z - trilho.position.z)
+		_mae_segue = true
+	# testes: --relatorio_chefe escreve a vida do chefe a cada 15 s
+	if Game.args.has("relatorio_chefe"):
+		var rel := Timer.new()
+		rel.wait_time = 15.0
+		rel.autostart = true
+		add_child(rel)
+		rel.timeout.connect(func() -> void:
+			if chefe != null and is_instance_valid(chefe):
+				print("CHEFE vida=%.0f aos %.0f s" % [chefe.hp_atual(), _tempo]))
 
 
 ## A bomba também assusta (e fere) os bichos por perto.
@@ -256,7 +359,9 @@ func _floresta(raiz: Node3D, v: int, transforms: Array, limites: Array) -> void:
 #  Cenário procedural
 # -----------------------------------------------------------------------------
 func _gerar_trecho(raiz: Node3D, z0: float, z1: float, indice: int) -> void:
-	if fauna != null:
+	# a fauna selvagem fica na periferia: na capital só as vespas da Rainha
+	var na_capital := _capital and -z0 >= D_CAPITAL - 120.0
+	if fauna != null and not na_capital:
 		fauna.gerar_trecho(indice, z0, z1)
 	if not _hd:
 		_gerar_trecho_antigo(raiz, z0, z1, indice)
@@ -285,6 +390,8 @@ func _gerar_trecho(raiz: Node3D, z0: float, z1: float, indice: int) -> void:
 		var tf := Transform3D(b, Vector3(x, chao - 0.6 * s, z))
 		if fauna != null and fauna.sem_arvore(x, z):
 			continue     # caminho do colosso (os sorteios já foram feitos: o resto não muda)
+		if na_capital and absf(x - terreno.centro_canion(z)) < 92.0:
+			continue     # perto da colmeia a floresta foi mastigada para virar papel
 		if absf(x - terreno.centro_canion(z)) < BANDA_PERTO:
 			(perto[v] as Array).append(tf)
 		else:
@@ -301,11 +408,15 @@ func _gerar_trecho(raiz: Node3D, z0: float, z1: float, indice: int) -> void:
 	# --- pedras partidas à beira do rio e afloramentos nas encostas
 	_pedras(raiz, r, z0, z1, dens, indice)
 	# --- bando de aves voando no alto (fauna de fundo)
-	if indice % 5 == 2 and dens >= 0.7:
+	if indice % 5 == 2 and dens >= 0.7 and not na_capital:
 		_bando_aves(raiz, r, zm)
 	# --- base robótica (marco da história) entre 2050 m e 2500 m
 	if d > 2050.0 and d < 2500.0 and indice % 2 == 0:
 		_estrutura_robotica(raiz, r, (-1.0 if indice % 4 == 0 else 1.0) * r.randf_range(22.0, 30.0), zm, false)
+	# --- Cerátria: favos, torres, pontes e os obstáculos da capital
+	if na_capital:
+		_capital_trecho(raiz, z0, z1, indice)
+		return
 	# --- obstáculos
 	if not trecho_livre_para_obstaculos(z0):
 		return
@@ -595,3 +706,292 @@ func _torre_antiga(vis: Node3D, alt: float) -> void:
 			Modelos.parte_dir(vis, Modelos.cubo(), _mat_metal, Vector3(lado * 1.6, alt * 0.5, frente * 1.6), Vector3(-lado * 0.08, 1.0, -frente * 0.08), Vector3(0.45, alt, 0.45))
 	Modelos.parte(vis, Modelos.cubo(), _mat_metal, Vector3(0, alt + 1.2, 0), Vector3.ZERO, Vector3(5.0, 2.4, 5.0))
 	Modelos.desligar_sombras(vis)
+
+
+# =============================================================================
+#  CERÁTRIA — a Colmeia Imperial (capital; só no modo história)
+# =============================================================================
+## Linha do tempo da capital (substitui a reta final da periferia).
+func _eventos_capital() -> void:
+	_texto(3110.0, "O zumbido fica mais alto... a Colmeia está à frente", UI.COR_PERIGO)
+	_ev(D_PORTAO - 400.0, _guarda_portao)
+	_ev(D_PORTAO, _chegar_capital)
+	_onda(3300.0, "vespa", "circulo", 12)
+	_texto(3440.0, "Celas de âmbar sob as pontes: liberte a elite verdana!", UI.COR_SUCESSO)
+	_onda(3400.0, "libelula", "escolta", 5, {"duracao": 12.0})
+	_onda(3470.0, "torreta", "torres", 4)
+	_onda(3500.0, "besouro", "kamikaze", 5)
+	_ev(D_ARCOS[0] - 170.0, _cela_elite.bind(-6.0, 3.0, D_ARCOS[0]))
+	_onda(3610.0, "sentinela", "escolta", 5, {"duracao": 12.0})
+	_onda(3690.0, "vespa", "v", 11, {"y": 2.0})
+	_item_ev(3750.0, "escudo", 0.0, 2.0)
+	_onda(3790.0, "robo", "andadores", 6)
+	_onda(D_ARCOS[1] - 150.0, "torreta", "torres", 3)
+	_onda(3880.0, "esporo", "minas", 16)
+	_onda(3950.0, "libelula", "escolta", 6, {"duracao": 12.0})
+	_onda(4020.0, "vespa", "cruzar", 8, {"lado": 1.0})
+	_ev(D_ARCOS[2] - 170.0, _cela_elite.bind(5.0, 2.0, D_ARCOS[2]))
+	_onda(4140.0, "besouro", "kamikaze", 6)
+	_onda(4200.0, "sentinela", "escolta", 6, {"duracao": 13.0})
+	_onda(4250.0, "vespa", "circulo", 12, {"y": 2.0})
+	_item_ev(4300.0, "laser", 0.0, 0.0)
+	_onda(D_ARCOS[3] - 150.0, "torreta", "torres", 3)
+	_onda(4400.0, "libelula", "escolta", 5)
+	_texto(4420.0, "A Colmeia-Mãe! O trono da Rainha está logo ali", UI.COR_PERIGO)
+	_item_ev(4450.0, "escudo", 0.0, 0.0)
+	_item_ev(4480.0, "bomba", 3.0, 2.0)
+
+
+## Marcos fixos (existem desde o início, aparecem pela névoa): o Portão Real,
+## as quatro pontes de favo e a Colmeia-Mãe. Luz e céu da capital guardados.
+func _montar_capital() -> void:
+	var M := ModelosCapitalVerdania
+	_amb_base = {
+		"fog": ambiente.fog_light_color, "dens": ambiente.fog_density,
+		"vol": ambiente.volumetric_fog_density, "vol_cor": ambiente.volumetric_fog_albedo,
+		"sol": sol.light_color, "sol_e": sol.light_energy, "amb_e": ambiente.ambient_light_energy,
+		"sat": ambiente.adjustment_saturation,
+		"zen": _ceu_mat.get_shader_parameter("cor_zenite"), "hor": _ceu_mat.get_shader_parameter("cor_horizonte"),
+		"nuv": _ceu_mat.get_shader_parameter("cor_nuvem"), "cob": _ceu_mat.get_shader_parameter("cobertura"),
+	}
+	# --- o Portão Real
+	var portao := Node3D.new()
+	portao.name = "PortaoReal"
+	portao.position = Vector3(0, 0, -D_PORTAO)
+	add_child(portao)
+	var arco := M.montar("arco_real", true, 1700.0)
+	arco.transform = Transform3D(Basis(Vector3.UP, PI).scaled(Vector3.ONE * ESC_PORTAO), Vector3(0, Y_BASE_PORTAO, 0))
+	portao.add_child(arco)
+	# muralha de favos dos dois lados do vão (duas fiadas, a de cima recuada)
+	var muro: Array = []
+	var b := Basis(Vector3.UP, PI).scaled(Vector3.ONE * ESC_MURO)
+	var y1 := Y_BASE_PORTAO + 4.6 * ESC_MURO
+	var y2 := y1 + 4.4 * ESC_MURO + 4.6 * ESC_MURO - 1.0
+	for lado in [-1.0, 1.0]:
+		for x in [36.0, 59.0, 82.0, 105.0]:
+			muro.append(Transform3D(b, Vector3(lado * x, y1, 0.0)))
+		for x in [41.0, 64.0, 87.0]:
+			muro.append(Transform3D(b, Vector3(lado * x, y2, -6.0)))
+	M.multimesh(portao, "favo", muro, true, 1500.0)
+	# duas torres-vespeiro de guarda, à frente da muralha
+	for lado in [-1.0, 1.0]:
+		var t := M.montar("torre0", true, 1500.0)
+		var zt := -D_PORTAO + 24.0
+		var xt: float = lado * 46.0
+		t.transform = Transform3D(Basis(Vector3.UP, PI + lado * 0.5).scaled(Vector3.ONE * 1.55),
+				Vector3(xt, terreno.altura(xt, zt) - 3.0, 24.0))
+		portao.add_child(t)
+	# a máscara da Rainha acesa por dentro (a única luz dinâmica do portão)
+	var luz := OmniLight3D.new()
+	luz.light_color = Color(1.0, 0.62, 0.22)
+	luz.light_energy = 3.0
+	luz.omni_range = 90.0
+	luz.shadow_enabled = false
+	luz.position = Vector3(0, Y_BASE_PORTAO + 14.0 * ESC_PORTAO, 12.0)
+	luz.distance_fade_enabled = true
+	luz.distance_fade_begin = 500.0
+	luz.distance_fade_length = 100.0
+	portao.add_child(luz)
+	_capital_nos.append([portao, D_PORTAO])
+	# --- pontes de favo atravessando o cânion (centradas no trilho: o vão fica livre)
+	for i in D_ARCOS.size():
+		var da: float = D_ARCOS[i]
+		var ponte := Node3D.new()
+		ponte.name = "Ponte%d" % i
+		ponte.position = Vector3(0, 0, -da)
+		add_child(ponte)
+		var a := M.montar("arco", true, 1300.0)
+		a.transform = Transform3D(Basis(Vector3.UP, PI * float(i % 2)).scaled(Vector3.ONE * ESC_ARCO), Vector3(0, Y_BASE_ARCO, 0))
+		ponte.add_child(a)
+		# larvários pendurados nas pernas do arco (enfeite, fora do caminho)
+		for lado in [-1.0, 1.0]:
+			for xl in [26.0, 35.0]:
+				var x: float = lado * (xl + float(i % 2) * 2.0)
+				var lv := M.larvario()
+				lv.position = Vector3(x, _topo_vao(x) + 0.5, 0.0)
+				lv.rotation.y = float(i) * 1.3 + x
+				lv.scale = Vector3.ONE * 1.6
+				ponte.add_child(lv)
+		_capital_nos.append([ponte, da])
+	# --- a Colmeia-Mãe, ao fundo (o portal da Rainha virado para a nave)
+	_mae = M.montar("mae", false, 1500.0)
+	_mae.name = "ColmeiaMae"
+	_mae.transform = Transform3D(Basis(Vector3.UP, PI).scaled(Vector3.ONE * ESC_MAE),
+			Vector3(terreno.centro_canion(-D_MAE), -14.0, -D_MAE))
+	add_child(_mae)
+	_atualizar_atmosfera(true)
+
+
+## Altura (mundo) da borda de baixo de uma ponte de favo em x (onde se pendura algo).
+func _topo_vao(x: float) -> float:
+	var M := ModelosCapitalVerdania
+	return Y_BASE_ARCO + ESC_ARCO * (M.vao_arco(M.ARCO, x / ESC_ARCO) + 1.3)
+
+
+## A Colmeia-Mãe acompanha as curvas do cânion (no passo de física, como o trilho).
+func _physics_process(delta: float) -> void:
+	super(delta)
+	if _mae_segue and is_instance_valid(_mae):
+		_mae.position.x = terreno.centro_canion(_mae.position.z)
+
+
+func _process(_delta: float) -> void:
+	if not _capital:
+		return
+	_atualizar_atmosfera()
+	# marcos que já ficaram para trás
+	for i in range(_capital_nos.size() - 1, -1, -1):
+		var par: Array = _capital_nos[i]
+		if distancia > float(par[1]) + 90.0:
+			if is_instance_valid(par[0]):
+				(par[0] as Node).queue_free()
+			_capital_nos.remove_at(i)
+
+
+## Luz, névoa e céu: a manhã azul da selva vira o ar dourado e enfumaçado da
+## colmeia ao cruzar o Portão Real.
+func _atualizar_atmosfera(forcar: bool = false) -> void:
+	var k := smoothstep(D_PORTAO - 160.0, D_PORTAO + 240.0, distancia)
+	if not forcar and absf(k - _amb_k) < 0.01:
+		return
+	_amb_k = k
+	var B := _amb_base
+	ambiente.fog_light_color = (B["fog"] as Color).lerp(Color(0.86, 0.6, 0.3), k)
+	ambiente.fog_density = lerpf(float(B["dens"]), 0.0017, k)
+	ambiente.volumetric_fog_density = lerpf(float(B["vol"]), 0.0036, k)
+	ambiente.volumetric_fog_albedo = (B["vol_cor"] as Color).lerp(Color(1.0, 0.74, 0.4), k)
+	ambiente.ambient_light_energy = lerpf(float(B["amb_e"]), 0.8, k)
+	ambiente.adjustment_saturation = lerpf(float(B["sat"]), 1.12, k)
+	sol.light_color = (B["sol"] as Color).lerp(Color(1.0, 0.68, 0.38), k)
+	sol.light_energy = lerpf(float(B["sol_e"]), 1.55, k)
+	_ceu_mat.set_shader_parameter("cor_zenite", (B["zen"] as Color).lerp(Color(0.36, 0.3, 0.26), k))
+	_ceu_mat.set_shader_parameter("cor_horizonte", (B["hor"] as Color).lerp(Color(1.0, 0.7, 0.36), k))
+	_ceu_mat.set_shader_parameter("cor_nuvem", (B["nuv"] as Color).lerp(Color(1.0, 0.78, 0.52), k))
+	_ceu_mat.set_shader_parameter("cobertura", lerpf(float(B["cob"]), 0.62, k))
+
+
+## Cruzou o Portão Real.
+func _chegar_capital() -> void:
+	hud.mostrar_titulo("CAPITAL — CERÁTRIA", "A Colmeia Imperial da Vespa-Rainha", 3.6)
+	Game.sfx.tocar("braam", -5.0, 0.0)
+	tremer(0.3)
+
+
+## Torretas no parapeito da muralha do portão, de frente para a nave.
+func _guarda_portao() -> void:
+	var y := Y_BASE_PORTAO + 4.6 * ESC_MURO + 4.4 * ESC_MURO
+	for x in [-27.0, 27.0]:
+		criar_inimigo("torreta", Vector3(x, y, -D_PORTAO + 2.5), "torre", {})
+
+
+## Cela de âmbar com a elite verdana pendurada na ponte de favo "da".
+func _cela_elite(x: float, y: float, da: float) -> void:
+	var pos := Vector3(x, altura_trilho + y, -da)
+	var corda := maxf(1.0, _topo_vao(x) - (pos.y + 6.0) + 1.5)
+	var vis := ModelosCapitalVerdania.cela_prisao(corda)
+	var o := criar_obstaculo(pos, vis, [Obstaculo.esfera(3.1, Vector3(0, 0.4, 0))], null, 8.0, 8.0)
+	o.pontos = 500
+	o.explodir = false
+	o.ao_destruir = _libertar_elite
+	capsulas_criadas += 1
+
+
+func _libertar_elite(pos: Vector3) -> void:
+	_libertar(pos)
+	resgatados += 6      # a elite vale mais: guardas e artesãos da corte verdana
+	hud.aviso("ELITE VERDANA LIBERTADA  +6", UI.COR_SUCESSO, 1.8)
+	Efeitos.onda_choque(self, pos, 10.0, Color(1.0, 0.7, 0.25))
+
+
+## Cenário de um trecho da capital (floresta e chão já foram feitos).
+func _capital_trecho(raiz: Node3D, z0: float, z1: float, indice: int) -> void:
+	var M := ModelosCapitalVerdania
+	var r := rng_trecho(indice + 90000)
+	var dens := Game.densidade()
+	var d := -z0
+	var arena := d >= comprimento - 60.0
+	var dentro := d >= D_PORTAO - 30.0
+	# por onde a Colmeia-Mãe passa (ela acompanha o trilho na luta): nada perto
+	# do meio do cânion, senão ela "atravessaria" os favos e as torres
+	var sob_mae := d >= D_MAE - 21.5 * ESC_MAE - 12.0
+	# --- paredões de favo nas encostas, virados para o rio (e um pouco para a nave)
+	if dentro:
+		var paineis: Array = []
+		for i in int((12.0 if arena else 7.0) * dens) + 2:
+			var z := r.randf_range(z1, z0)
+			var c := terreno.centro_canion(z)
+			var lado := -1.0 if r.randf() < 0.5 else 1.0
+			var x := c + lado * r.randf_range(68.0 if sob_mae else (46.0 if arena else 38.0), 88.0)
+			var s := r.randf_range(2.2, 3.8)
+			var inclina := r.randf_range(-0.2, 0.04)
+			if absf(x) < 36.0:
+				continue
+			var dir := Vector3(-lado, 0.0, 0.55).normalized()
+			var b := (Basis.looking_at(dir, Vector3.UP) * Basis(Vector3.RIGHT, inclina)).scaled(Vector3.ONE * s)
+			var chao := terreno.altura(x, z)
+			paineis.append(Transform3D(b, Vector3(x, chao + 4.6 * s - 1.5, z)))
+			if arena or r.randf() < 0.35:
+				# segunda fiada, mais alta e recuada para a encosta
+				var x2 := x + lado * 5.0 * s
+				paineis.append(Transform3D(b, Vector3(x2, maxf(chao, terreno.altura(x2, z)) + 4.6 * s * 2.0 - 2.5, z - 2.0)))
+		M.multimesh(raiz, "favo", paineis, false, 560.0)
+	# --- torres-vespeiro e colmeias-bulbo (já aparecem antes do portão)
+	var torres := [[], []]
+	for i in ((3 if arena else 2) if dens >= 0.7 else 1):
+		var z := r.randf_range(z1, z0)
+		var c := terreno.centro_canion(z)
+		var lado := -1.0 if r.randf() < 0.5 else 1.0
+		var x := c + lado * r.randf_range(72.0 if sob_mae else (62.0 if arena else 50.0), 100.0)
+		var s := r.randf_range(1.1, 1.9)
+		var v := r.randi() % 2
+		var giro := r.randf() * TAU
+		if absf(x) < 44.0 or (not dentro and r.randf() < 0.5):
+			continue
+		(torres[v] as Array).append(Transform3D(Basis(Vector3.UP, giro).scaled(Vector3.ONE * s),
+				Vector3(x, terreno.altura(x, z) - 1.5 * s, z)))
+	M.multimesh(raiz, "torre0", torres[0], false, 1150.0)
+	M.multimesh(raiz, "torre1", torres[1], false, 1150.0)
+	# --- obstáculos da capital (sempre com passagem livre)
+	if not dentro or arena or not trecho_livre_para_obstaculos(z0):
+		return
+	var zm := (z0 + z1) * 0.5
+	for i in D_ARCOS.size():
+		var da: float = D_ARCOS[i]
+		if da >= d and da < d + TAM_TRECHO:
+			if i % 2 == 1:
+				# larvários pendurados no vão (a cela de âmbar fica nas outras pontes)
+				var meio := r.randf() < 0.5
+				for x in ([0.0] if meio else [-9.5, 9.5]):
+					_larvario_no_caminho(raiz, x, -da)
+			return
+	if absf(d - D_PORTAO) < 60.0:
+		return
+	# (sem árvores no caminho: perto da colmeia a floresta já virou papel)
+	if r.randf() < 0.4:
+		_colmeia_no_caminho(raiz, r, zm)
+
+
+## Cacho de casulos pendurado na ponte de favo, dentro do vão: atire ou desvie.
+func _larvario_no_caminho(raiz: Node3D, x: float, z: float) -> void:
+	var s := 1.7
+	var vis := ModelosCapitalVerdania.larvario()
+	vis.scale = Vector3.ONE * s
+	var pos := Vector3(x, _topo_vao(x) + 0.8, z)
+	var o := criar_obstaculo(pos, vis, [Obstaculo.esfera(2.3 * s, Vector3(0, -4.4 * s, 0))], raiz, 3.0, 16.0)
+	o.pontos = 80
+
+
+## Colmeia-bulbo plantada no rio, cobrindo meio caminho (desvie pelo outro lado).
+func _colmeia_no_caminho(raiz: Node3D, r: RandomNumberGenerator, z: float) -> void:
+	var lado := -1.0 if r.randf() < 0.5 else 1.0
+	var x := lado * r.randf_range(8.5, 11.5)
+	var chao := terreno.altura(x, z)
+	var s := (altura_trilho + 10.0 - chao) / 22.3
+	var vis := ModelosCapitalVerdania.montar("torre1", true, 700.0)
+	vis.transform = Transform3D(Basis(Vector3.UP, r.randf() * TAU).scaled(Vector3.ONE * s), Vector3.ZERO)
+	var pivo := Node3D.new()
+	pivo.add_child(vis)
+	criar_obstaculo(Vector3(x, chao, z), pivo, [
+		Obstaculo.cilindro(5.4 * s, 13.0 * s, Vector3(0, 16.0 * s, 0)),
+		Obstaculo.cilindro(1.6 * s, 10.0 * s, Vector3(0, 5.0 * s, 0)),
+	], raiz)

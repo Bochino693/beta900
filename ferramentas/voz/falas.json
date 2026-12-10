@@ -1,9 +1,9 @@
 [
  {
-  "chave": "dfe63222041d",
+  "chave": "373fbf232edb",
   "personagem": "vega",
-  "texto_falado": "Módulo abissal ativo: o gerador de escudo envolveu a X-1 num campo de pressão e os motores viraram hidrojatos. Lá embaixo a pressão esmaga aço — não encoste o campo nas rochas.",
-  "arquivo": "audio/vozes/dfe63222041d.ogg",
+  "texto_falado": "Módulo abissal ativo: o gerador de escudo envolveu a nave num campo de pressão e os motores viraram hidrojatos. Lá embaixo a pressão esmaga aço — não encoste o campo nas rochas.",
+  "arquivo": "audio/vozes/373fbf232edb.ogg",
   "genero": "ambos",
   "titulo": "TRANSMISSÃO — ALMIRANTE VEGA",
   "origem": "fase_base.gd:174"
@@ -18,10 +18,10 @@
   "origem": "fase_base.gd:183"
  },
  {
-  "chave": "bd8b118c7c03",
+  "chave": "7ff1be58d88b",
   "personagem": "vega",
-  "texto_falado": "Módulo abissal ativo: o gerador de escudo envolveu a X-1 num campo de pressão e os motores viraram hidrojatos. Lá embaixo a pressão esmaga aço — não encoste o campo nas rochas.\n\nPrimeira missão da TEG: Talassor, um titã que se coroou Rei dos Mares, tomou Nerídia com seu tridente e aprisionou o povo-coral, os Nerídios, em bolhas-prisão espalhadas pelo cânion. Estoure as bolhas para libertá-los e enfrente o tirano no fundo do abismo!",
-  "arquivo": "audio/vozes/bd8b118c7c03.ogg",
+  "texto_falado": "Módulo abissal ativo: o gerador de escudo envolveu a nave num campo de pressão e os motores viraram hidrojatos. Lá embaixo a pressão esmaga aço — não encoste o campo nas rochas.\n\nPrimeira missão da TEG: Talassor, um titã que se coroou Rei dos Mares, tomou Nerídia com seu tridente e aprisionou o povo-coral, os Nerídios, em bolhas-prisão espalhadas pelo cânion. Estoure as bolhas para libertá-los e enfrente o tirano no fundo do abismo!",
+  "arquivo": "audio/vozes/7ff1be58d88b.ogg",
   "genero": "ambos",
   "titulo": "TRANSMISSÃO — ALMIRANTE VEGA",
   "origem": "fase_base.gd:183"
@@ -393,7 +393,7 @@
   "arquivo": "audio/vozes/ayla_moreno/1874f5ec514e.ogg",
   "genero": "homem",
   "titulo": "SINAL INTERCEPTADO — ORIGEM: ALÉM DO PORTAL",
-  "origem": "fase_cristal.gd:281"
+  "origem": "fase_cristal.gd:282"
  },
  {
   "chave": "2fa862d66ad3",
@@ -402,7 +402,7 @@
   "arquivo": "audio/vozes/caio_moreno/2fa862d66ad3.ogg",
   "genero": "mulher",
   "titulo": "SINAL INTERCEPTADO — ORIGEM: ALÉM DO PORTAL",
-  "origem": "fase_cristal.gd:281"
+  "origem": "fase_cristal.gd:282"
  },
  {
   "chave": "b4c2ba441442",
@@ -411,7 +411,7 @@
   "arquivo": "audio/vozes/b4c2ba441442.ogg",
   "genero": "homem",
   "titulo": "DRA. LIRA SOREN — CIÊNCIA DA TEG",
-  "origem": "fase_cristal.gd:342"
+  "origem": "fase_cristal.gd:343"
  },
  {
   "chave": "322827e5b671",
@@ -420,7 +420,7 @@
   "arquivo": "audio/vozes/322827e5b671.ogg",
   "genero": "mulher",
   "titulo": "DRA. LIRA SOREN — CIÊNCIA DA TEG",
-  "origem": "fase_cristal.gd:342"
+  "origem": "fase_cristal.gd:343"
  },
  {
   "chave": "246d717efbfd",
@@ -915,7 +915,7 @@
   "arquivo": "audio/vozes/603dc9332227.ogg",
   "genero": "ambos",
   "titulo": "ALMIRANTE VEGA — COMANDO DA TEG",
-  "origem": "fase_zenite.gd:365"
+  "origem": "fase_zenite.gd:366"
  },
  {
   "chave": "b249ecc8dbdd",
@@ -924,7 +924,7 @@
   "arquivo": "audio/vozes/b249ecc8dbdd.ogg",
   "genero": "homem",
   "titulo": "DRA. LIRA SOREN — CIÊNCIA DA TEG",
-  "origem": "fase_zenite.gd:413"
+  "origem": "fase_zenite.gd:414"
  },
  {
   "chave": "4c8497e41fd5",
@@ -933,7 +933,7 @@
   "arquivo": "audio/vozes/4c8497e41fd5.ogg",
   "genero": "mulher",
   "titulo": "DRA. LIRA SOREN — CIÊNCIA DA TEG",
-  "origem": "fase_zenite.gd:413"
+  "origem": "fase_zenite.gd:414"
  },
  {
   "chave": "1ae67a4e0e69",
@@ -942,7 +942,7 @@
   "arquivo": "audio/vozes/ayla_moreno/1ae67a4e0e69.ogg",
   "genero": "homem",
   "titulo": "{ALA} — ALA DA TEG",
-  "origem": "fase_zenite.gd:461"
+  "origem": "fase_zenite.gd:462"
  },
  {
   "chave": "983ee7af7f5c",
@@ -951,7 +951,7 @@
   "arquivo": "audio/vozes/caio_moreno/983ee7af7f5c.ogg",
   "genero": "mulher",
   "titulo": "{ALA} — ALA DA TEG",
-  "origem": "fase_zenite.gd:461"
+  "origem": "fase_zenite.gd:462"
  },
  {
   "chave": "ddb1cf444b43",
@@ -960,7 +960,7 @@
   "arquivo": "audio/vozes/ayla_moreno/ddb1cf444b43.ogg",
   "genero": "homem",
   "titulo": "{ALA} — ALA DA TEG",
-  "origem": "fase_zenite.gd:463"
+  "origem": "fase_zenite.gd:464"
  },
  {
   "chave": "ddb1cf444b43",
@@ -969,7 +969,7 @@
   "arquivo": "audio/vozes/caio_moreno/ddb1cf444b43.ogg",
   "genero": "mulher",
   "titulo": "{ALA} — ALA DA TEG",
-  "origem": "fase_zenite.gd:463"
+  "origem": "fase_zenite.gd:464"
  },
  {
   "chave": "f516a42cd3c7",
@@ -978,7 +978,7 @@
   "arquivo": "audio/vozes/ayla_moreno/f516a42cd3c7.ogg",
   "genero": "homem",
   "titulo": "{ALA} — ALA DA TEG",
-  "origem": "fase_zenite.gd:465"
+  "origem": "fase_zenite.gd:466"
  },
  {
   "chave": "f516a42cd3c7",
@@ -987,7 +987,7 @@
   "arquivo": "audio/vozes/caio_moreno/f516a42cd3c7.ogg",
   "genero": "mulher",
   "titulo": "{ALA} — ALA DA TEG",
-  "origem": "fase_zenite.gd:465"
+  "origem": "fase_zenite.gd:466"
  },
  {
   "chave": "49aa275d647c",
@@ -996,7 +996,7 @@
   "arquivo": "audio/vozes/ayla_moreno/49aa275d647c.ogg",
   "genero": "homem",
   "titulo": "{ALA} — ALA DA TEG",
-  "origem": "fase_zenite.gd:492"
+  "origem": "fase_zenite.gd:493"
  },
  {
   "chave": "49aa275d647c",
@@ -1005,7 +1005,7 @@
   "arquivo": "audio/vozes/caio_moreno/49aa275d647c.ogg",
   "genero": "mulher",
   "titulo": "{ALA} — ALA DA TEG",
-  "origem": "fase_zenite.gd:492"
+  "origem": "fase_zenite.gd:493"
  },
  {
   "chave": "cf561324371e",
@@ -1014,7 +1014,7 @@
   "arquivo": "audio/vozes/cf561324371e.ogg",
   "genero": "ambos",
   "titulo": "ALMIRANTE VEGA — COMANDO DA TEG",
-  "origem": "fase_zenite.gd:492"
+  "origem": "fase_zenite.gd:493"
  },
  {
   "chave": "6685a0b9a632",
@@ -1023,7 +1023,7 @@
   "arquivo": "audio/vozes/ayla_moreno/6685a0b9a632.ogg",
   "genero": "homem",
   "titulo": "{ALA} — ALA DA TEG",
-  "origem": "fase_zenite.gd:507"
+  "origem": "fase_zenite.gd:508"
  },
  {
   "chave": "6685a0b9a632",
@@ -1032,7 +1032,7 @@
   "arquivo": "audio/vozes/caio_moreno/6685a0b9a632.ogg",
   "genero": "mulher",
   "titulo": "{ALA} — ALA DA TEG",
-  "origem": "fase_zenite.gd:507"
+  "origem": "fase_zenite.gd:508"
  },
  {
   "chave": "473cc7471353",
@@ -1041,7 +1041,7 @@
   "arquivo": "audio/vozes/ayla_moreno/473cc7471353.ogg",
   "genero": "homem",
   "titulo": "{ALA} — ALA DA TEG",
-  "origem": "fase_zenite.gd:507"
+  "origem": "fase_zenite.gd:508"
  },
  {
   "chave": "473cc7471353",
@@ -1050,7 +1050,7 @@
   "arquivo": "audio/vozes/caio_moreno/473cc7471353.ogg",
   "genero": "mulher",
   "titulo": "{ALA} — ALA DA TEG",
-  "origem": "fase_zenite.gd:507"
+  "origem": "fase_zenite.gd:508"
  },
  {
   "chave": "44dd1a6428e6",
@@ -1059,7 +1059,7 @@
   "arquivo": "audio/vozes/ayla_moreno/44dd1a6428e6.ogg",
   "genero": "homem",
   "titulo": "{ALA} — ALA DA TEG",
-  "origem": "fase_zenite.gd:507"
+  "origem": "fase_zenite.gd:508"
  },
  {
   "chave": "44dd1a6428e6",
@@ -1068,7 +1068,7 @@
   "arquivo": "audio/vozes/caio_moreno/44dd1a6428e6.ogg",
   "genero": "mulher",
   "titulo": "{ALA} — ALA DA TEG",
-  "origem": "fase_zenite.gd:507"
+  "origem": "fase_zenite.gd:508"
  },
  {
   "chave": "5e9750baee95",
@@ -1077,7 +1077,7 @@
   "arquivo": "audio/vozes/ayla_moreno/5e9750baee95.ogg",
   "genero": "homem",
   "titulo": "{ALA} — ALA DA TEG",
-  "origem": "fase_zenite.gd:507"
+  "origem": "fase_zenite.gd:508"
  },
  {
   "chave": "5e9750baee95",
@@ -1086,7 +1086,7 @@
   "arquivo": "audio/vozes/caio_moreno/5e9750baee95.ogg",
   "genero": "mulher",
   "titulo": "{ALA} — ALA DA TEG",
-  "origem": "fase_zenite.gd:507"
+  "origem": "fase_zenite.gd:508"
  },
  {
   "chave": "603b8218a120",
@@ -1095,7 +1095,7 @@
   "arquivo": "audio/vozes/ayla_moreno/603b8218a120.ogg",
   "genero": "homem",
   "titulo": "{ALA} — ALA DA TEG",
-  "origem": "fase_zenite.gd:507"
+  "origem": "fase_zenite.gd:508"
  },
  {
   "chave": "603b8218a120",
@@ -1104,7 +1104,7 @@
   "arquivo": "audio/vozes/caio_moreno/603b8218a120.ogg",
   "genero": "mulher",
   "titulo": "{ALA} — ALA DA TEG",
-  "origem": "fase_zenite.gd:507"
+  "origem": "fase_zenite.gd:508"
  },
  {
   "chave": "c7d01f99bff8",
@@ -1113,7 +1113,7 @@
   "arquivo": "audio/vozes/ayla_moreno/c7d01f99bff8.ogg",
   "genero": "homem",
   "titulo": "{ALA} — ALA DA TEG",
-  "origem": "fase_zenite.gd:507"
+  "origem": "fase_zenite.gd:508"
  },
  {
   "chave": "c7d01f99bff8",
@@ -1122,7 +1122,7 @@
   "arquivo": "audio/vozes/caio_moreno/c7d01f99bff8.ogg",
   "genero": "mulher",
   "titulo": "{ALA} — ALA DA TEG",
-  "origem": "fase_zenite.gd:507"
+  "origem": "fase_zenite.gd:508"
  },
  {
   "chave": "15f26694a8ab",
@@ -1131,7 +1131,7 @@
   "arquivo": "audio/vozes/ayla_moreno/15f26694a8ab.ogg",
   "genero": "homem",
   "titulo": "{ALA} — ALA DA TEG",
-  "origem": "fase_zenite.gd:507"
+  "origem": "fase_zenite.gd:508"
  },
  {
   "chave": "15f26694a8ab",
@@ -1140,7 +1140,7 @@
   "arquivo": "audio/vozes/caio_moreno/15f26694a8ab.ogg",
   "genero": "mulher",
   "titulo": "{ALA} — ALA DA TEG",
-  "origem": "fase_zenite.gd:507"
+  "origem": "fase_zenite.gd:508"
  },
  {
   "chave": "70c59704da9e",
@@ -1149,7 +1149,7 @@
   "arquivo": "audio/vozes/ayla_moreno/70c59704da9e.ogg",
   "genero": "homem",
   "titulo": "{ALA} — ALA DA TEG",
-  "origem": "fase_zenite.gd:507"
+  "origem": "fase_zenite.gd:508"
  },
  {
   "chave": "70c59704da9e",
@@ -1158,7 +1158,7 @@
   "arquivo": "audio/vozes/caio_moreno/70c59704da9e.ogg",
   "genero": "mulher",
   "titulo": "{ALA} — ALA DA TEG",
-  "origem": "fase_zenite.gd:507"
+  "origem": "fase_zenite.gd:508"
  },
  {
   "chave": "05485b53a067",
@@ -1167,7 +1167,7 @@
   "arquivo": "audio/vozes/05485b53a067.ogg",
   "genero": "ambos",
   "titulo": "ALMIRANTE VEGA — COMANDO DA TEG",
-  "origem": "fase_zenite.gd:507"
+  "origem": "fase_zenite.gd:508"
  },
  {
   "chave": "9d286cb93779",
@@ -1176,7 +1176,7 @@
   "arquivo": "audio/vozes/9d286cb93779.ogg",
   "genero": "ambos",
   "titulo": "ALMIRANTE VEGA — COMANDO DA TEG",
-  "origem": "fase_zenite.gd:507"
+  "origem": "fase_zenite.gd:508"
  },
  {
   "chave": "ea175b28db56",
@@ -1185,7 +1185,7 @@
   "arquivo": "audio/vozes/ea175b28db56.ogg",
   "genero": "ambos",
   "titulo": "ALMIRANTE VEGA — COMANDO DA TEG",
-  "origem": "fase_zenite.gd:507"
+  "origem": "fase_zenite.gd:508"
  },
  {
   "chave": "4350d7f6d6be",
@@ -1194,7 +1194,7 @@
   "arquivo": "audio/vozes/ayla_moreno/4350d7f6d6be.ogg",
   "genero": "homem",
   "titulo": "{ALA} — ALA DA TEG",
-  "origem": "fase_zenite.gd:512"
+  "origem": "fase_zenite.gd:513"
  },
  {
   "chave": "4350d7f6d6be",
@@ -1203,7 +1203,7 @@
   "arquivo": "audio/vozes/caio_moreno/4350d7f6d6be.ogg",
   "genero": "mulher",
   "titulo": "{ALA} — ALA DA TEG",
-  "origem": "fase_zenite.gd:512"
+  "origem": "fase_zenite.gd:513"
  },
  {
   "chave": "e5f19a405f0d",
@@ -1212,7 +1212,7 @@
   "arquivo": "audio/vozes/e5f19a405f0d.ogg",
   "genero": "ambos",
   "titulo": "ALMIRANTE VEGA — COMANDO DA TEG",
-  "origem": "fase_zenite.gd:512"
+  "origem": "fase_zenite.gd:513"
  },
  {
   "chave": "7e5dcee8928a",
@@ -1221,7 +1221,7 @@
   "arquivo": "audio/vozes/ayla_moreno/7e5dcee8928a.ogg",
   "genero": "homem",
   "titulo": "{ALA} — ALA DA TEG",
-  "origem": "fase_zenite.gd:517"
+  "origem": "fase_zenite.gd:518"
  },
  {
   "chave": "7e5dcee8928a",
@@ -1230,7 +1230,7 @@
   "arquivo": "audio/vozes/caio_moreno/7e5dcee8928a.ogg",
   "genero": "mulher",
   "titulo": "{ALA} — ALA DA TEG",
-  "origem": "fase_zenite.gd:517"
+  "origem": "fase_zenite.gd:518"
  },
  {
   "chave": "06b56acc84fe",
@@ -1239,7 +1239,7 @@
   "arquivo": "audio/vozes/06b56acc84fe.ogg",
   "genero": "ambos",
   "titulo": "ALMIRANTE VEGA — COMANDO DA TEG",
-  "origem": "fase_zenite.gd:517"
+  "origem": "fase_zenite.gd:518"
  },
  {
   "chave": "3e17c36424a9",
@@ -1287,10 +1287,10 @@
   "origem": "navegacao.gd:93"
  },
  {
-  "chave": "cb402cbd63b0",
+  "chave": "89ec11bf45fd",
   "personagem": "computador",
-  "texto_falado": "A nave cruzou o horizonte de eventos! O sistema de salto de emergência tirou você de lá por um triz e levou a X-1 de volta ao último planeta.",
-  "arquivo": "audio/vozes/cb402cbd63b0.ogg",
+  "texto_falado": "A nave cruzou o horizonte de eventos! O sistema de salto de emergência tirou você de lá por um triz e levou a nave de volta ao último planeta.",
+  "arquivo": "audio/vozes/89ec11bf45fd.ogg",
   "genero": "ambos",
   "titulo": "RESGATE DE EMERGÊNCIA",
   "origem": "navegacao.gd:1231"

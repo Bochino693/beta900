@@ -253,7 +253,7 @@ func _menu_principal() -> void:
 		var r := Game.resumo_slot(str(ids[0]))
 		_botao("CONTINUAR — %s" % _curto(str(r["nome"]).to_upper(), 16), _com_credito.bind(Game.continuar_ultimo), _texto_slot(r, "ÚLTIMO JOGO"))
 		_botao("Jogos salvos (%d)" % ids.size(), _menu_jogos_salvos, "JOGOS SALVOS\n\nVeja os últimos jogos do Modo História — o nome de cada piloto, a fase onde parou e o progresso — e continue qualquer um deles.")
-		_botao("Hangar — %s" % _curto(str(r["nome"]).to_upper(), 16), _abrir_hangar.bind(str(ids[0])), "HANGAR DA X-1\n\nPinte a nave, troque a cor do propulsor e fabrique armas, escudos, motores, cascos e módulos com os estelares ✦ e os fragmentos recolhidos nas fases da campanha. A pintura que você escolhe aqui também voa no Arcade. O Modo Aventura tem o próprio hangar, com tudo liberado.\n\nJogo: %s" % str(r["nome"]))
+		_botao("Hangar — %s" % _curto(str(r["nome"]).to_upper(), 16), _abrir_hangar.bind(str(ids[0])), "HANGAR DA TEG\n\nEscolha a nave (a X-2 Harpia chega pela história), pinte-a, troque a cor do propulsor e fabrique armas, escudos, motores, cascos e módulos com os estelares ✦ e os fragmentos recolhidos nas fases da campanha. A pintura que você escolhe aqui também voa no Arcade. O Modo Aventura tem o próprio hangar, com tudo liberado.\n\nJogo: %s" % str(r["nome"]))
 		_botao("MODO HISTÓRIA — Novo jogo", _iniciar_historia, desc_hist + "\n\nUm jogo novo não apaga os outros: ele aparece na lista de jogos salvos.")
 	else:
 		_botao("MODO HISTÓRIA", _iniciar_historia, desc_hist)

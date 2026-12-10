@@ -1228,7 +1228,7 @@ func _detectar_interacao() -> void:
 func _resgatar() -> void:
 	_resgatando = true
 	Game.sfx.tocar("explosao_grande", -4.0, 0.0)
-	_mostrar_transmissao("RESGATE DE EMERGÊNCIA", "A nave cruzou o horizonte de eventos! O sistema de salto de emergência tirou você de lá por um triz e levou a X-1 de volta ao último planeta.")
+	_mostrar_transmissao("RESGATE DE EMERGÊNCIA", "A nave cruzou o horizonte de eventos! O sistema de salto de emergência tirou você de lá por um triz e levou a nave de volta ao último planeta.")
 	var flash := ColorRect.new()
 	flash.color = Color(1, 1, 1, 0)
 	UI.tela_cheia(flash)

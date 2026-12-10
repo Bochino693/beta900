@@ -558,16 +558,18 @@ def construir(quem, P, saida_dir, rapido=False):
     alvos_c = {"cabelo": 48000, "rabo": 36000, "elastico": 1500}
     hc = H.malhar(hm, (-1.1 * e, -3.4 * e, -1.15 * e), (1.1 * e, 1.6 * e, 2.0 * e), 0.0078 * e * F,
                   {c: alvos_c[c] for c in hm.campos}, ao_escala=0.1, extras={c: PC.extra_cabelo(hm.fios) for c in hm.campos if c != "elastico"})
+    hc = {c: PC.aparar_pescoco(mm, e, est) for c, mm in hc.items()}
     print("cabelo %.0fs" % (time.time() - t0))
     # 4) busto do traje (grade fina)
-    alvos_b = {"traje": 30000, "colete": 18000, "placa": 14000, "faixa": 4000, "luva": 1000, "bota": 1000, "metal": 4000, "emblema": 5000}
+    # o busto só mostra ombros e o começo do peito: traje leve (o orçamento vai para o rosto)
+    alvos_b = {"traje": 12000, "colete": 7000, "placa": 5000, "faixa": 1800, "luva": 500, "bota": 500, "metal": 1600, "emblema": 2000}
     tb = H.malhar(mt, (-3.4, -4.7, -2.2), (3.4, -1.05, 2.0), 0.011 * F, alvos_b, ao_escala=0.5,
                   angulo_duro={c: 32 for c in CAMPOS_TRAJE if c != "traje"})
     print("busto %.0fs" % (time.time() - t0))
     # 5) capacete
     mc = capacete(e)
     cc = H.malhar(mc, (-1.2 * e, -1.3 * e, -1.4 * e), (1.2 * e, 1.6 * e, 1.4 * e), 0.007 * e * F,
-                  {"casco": 26000, "viseira": 6000, "faixa": 3000, "borracha": 6000, "metal": 4000}, ao_escala=0.2,
+                  {"casco": 12000, "viseira": 3500, "faixa": 1800, "borracha": 3000, "metal": 2200}, ao_escala=0.2,
                   angulo_duro={c: 32 for c in CAMPOS_CAPACETE})
     print("capacete %.0fs" % (time.time() - t0))
     # 6) corpo inteiro (grade média)
@@ -603,16 +605,17 @@ def construir(quem, P, saida_dir, rapido=False):
                   "cabelo": 9000, "rabo": 6000, "elastico": 300}
     off = np.array([0, y0, 0])
     # o busto dos pilotos só aparece no retrato (~220 px): cabeça mais leve
-    alvo_busto = {"pele": 48000, "palp": 6000, "sobr": 9000, "dentes": 2500, "gengiva": 1000, "dentes_inf": 2500, "gengiva_inf": 1000,
-                  "lingua": 800, "cabelo": 30000, "rabo": 18000}
+    alvo_busto = {"pele": 54000, "palp": 5000, "sobr": 9000, "dentes": 2200, "gengiva": 800, "dentes_inf": 2200, "gengiva_inf": 800,
+                  "lingua": 800, "cabelo": 24000, "rabo": 13000}
     for peca, mat, mm in pecas:
         pv = piv.get(peca, piv["cabeca"] if peca != "torso" else np.zeros(3))
         nome_b = "busto_%s__%s" % (peca, mat)
-        mb = reduzir(mm, alvo_busto[mat]) if mat in alvo_busto and peca not in ("torso", "capacete") else mm
+        chave = "palp" if peca == "palpebras" and mat == "pele" else mat
+        mb = reduzir(mm, alvo_busto[chave]) if chave in alvo_busto and peca not in ("torso", "capacete") else mm
         itens_b.append((nome_b,) + _copia(mb, pv))
         if peca in ("torso", "capacete"):
             continue
-        mr = reduzir(mm, alvo_corpo.get(mat, 2000))
+        mr = reduzir(mm, alvo_corpo.get(chave, 2000))
         itens_c.append(("corpo_%s__%s" % (peca, mat),) + _copia(mr, pv, off=off))
     for sx, lado in ((-1, "olhoE"), (1, "olhoD")):
         for k, mm in om.items():

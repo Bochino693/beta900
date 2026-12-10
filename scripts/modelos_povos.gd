@@ -32,16 +32,16 @@ const COR_ALA := Color(0.95, 0.45, 0.1)
 ## Aparência de cada personagem (cores lineares aproximadas).
 const ASPECTO := {
 	"piloto_homem": {"pele": Color(0.8, 0.62, 0.5), "iris": Color(0.36, 0.48, 0.58), "iris2": Color(0.55, 0.6, 0.62),
-		"cabelo_raiz": Color(0.4, 0.31, 0.19), "cabelo_ponta": Color(0.84, 0.73, 0.52), "cabelo_luz": Color(0.93, 0.86, 0.68),
+		"cabelo_raiz": Color(0.22, 0.16, 0.09), "cabelo_ponta": Color(0.58, 0.46, 0.28), "cabelo_luz": Color(0.74, 0.62, 0.4),
 		"sobr": Color(0.46, 0.36, 0.23), "sardas": 0.0, "labio": Color(0.72, 0.42, 0.38)},
 	"piloto_mulher": {"pele": Color(0.62, 0.43, 0.31), "iris": Color(0.42, 0.26, 0.1), "iris2": Color(0.62, 0.45, 0.18),
-		"cabelo_raiz": Color(0.08, 0.055, 0.04), "cabelo_ponta": Color(0.2, 0.13, 0.08), "cabelo_luz": Color(0.8, 0.62, 0.38),
+		"cabelo_raiz": Color(0.06, 0.04, 0.03), "cabelo_ponta": Color(0.15, 0.095, 0.06), "cabelo_luz": Color(0.3, 0.19, 0.1),
 		"sobr": Color(0.08, 0.055, 0.04), "sardas": 0.0, "labio": Color(0.58, 0.3, 0.27)},
 	"vega": {"pele": Color(0.78, 0.6, 0.5), "iris": Color(0.3, 0.42, 0.55), "iris2": Color(0.5, 0.58, 0.62),
-		"cabelo_raiz": Color(0.5, 0.5, 0.52), "cabelo_ponta": Color(0.78, 0.78, 0.8), "cabelo_luz": Color(0.85, 0.85, 0.87),
+		"cabelo_raiz": Color(0.3, 0.3, 0.31), "cabelo_ponta": Color(0.56, 0.56, 0.57), "cabelo_luz": Color(0.7, 0.7, 0.71),
 		"sobr": Color(0.45, 0.44, 0.44), "sardas": 0.0, "labio": Color(0.66, 0.42, 0.4)},
 	"imperador_1": {"pele": Color(0.86, 0.78, 0.6), "iris": Color(0.75, 0.55, 0.12), "iris2": Color(0.95, 0.8, 0.3),
-		"cabelo_raiz": Color(0.75, 0.74, 0.72), "cabelo_ponta": Color(0.93, 0.92, 0.9), "cabelo_luz": Color(0.97, 0.96, 0.94),
+		"cabelo_raiz": Color(0.5, 0.49, 0.47), "cabelo_ponta": Color(0.72, 0.71, 0.69), "cabelo_luz": Color(0.82, 0.81, 0.79),
 		"sobr": Color(0.8, 0.8, 0.78), "sardas": 0.0, "labio": Color(0.62, 0.45, 0.4)},
 	"imperador_2": {"pele": Color(0.6, 0.57, 0.68), "iris": Color(0.7, 0.15, 0.1), "iris2": Color(0.95, 0.4, 0.15),
 		"cabelo_raiz": Color(0.1, 0.1, 0.12), "cabelo_ponta": Color(0.15, 0.15, 0.18), "cabelo_luz": Color(0.2, 0.2, 0.24),
@@ -50,7 +50,7 @@ const ASPECTO := {
 		"cabelo_raiz": Color(0.12, 0.1, 0.12), "cabelo_ponta": Color(0.22, 0.18, 0.22), "cabelo_luz": Color(0.4, 0.3, 0.42),
 		"sobr": Color(0.1, 0.08, 0.1), "sardas": 0.0, "labio": Color(0.45, 0.2, 0.25)},
 	"lira": {"pele": Color(0.7, 0.52, 0.42), "iris": Color(0.25, 0.4, 0.22), "iris2": Color(0.45, 0.5, 0.25),
-		"cabelo_raiz": Color(0.2, 0.07, 0.04), "cabelo_ponta": Color(0.42, 0.14, 0.07), "cabelo_luz": Color(0.6, 0.25, 0.12),
+		"cabelo_raiz": Color(0.12, 0.045, 0.03), "cabelo_ponta": Color(0.3, 0.1, 0.055), "cabelo_luz": Color(0.42, 0.16, 0.08),
 		"sobr": Color(0.18, 0.07, 0.04), "sardas": 0.6, "labio": Color(0.62, 0.36, 0.33)},
 }
 
@@ -58,12 +58,12 @@ const ASPECTO := {
 ## bochechas/nariz e cor da esclera de cada personagem.
 const ROSTO := {
 	"piloto_homem": {"barba": 0.35, "idade": 0.1, "rubor": 1.0},
-	"piloto_mulher": {"barba": 0.0, "idade": 0.05, "rubor": 0.9},
-	"vega": {"barba": 0.0, "idade": 0.65, "rubor": 0.8},
-	"lira": {"barba": 0.0, "idade": 0.3, "rubor": 1.1},
+	"piloto_mulher": {"barba": 0.0, "idade": 0.05, "rubor": 0.9, "cilios": 1.0},
+	"vega": {"barba": 0.0, "idade": 0.65, "rubor": 0.8, "cilios": 0.6},
+	"lira": {"barba": 0.0, "idade": 0.3, "rubor": 1.1, "cilios": 0.9},
 	"imperador_1": {"barba": 0.25, "idade": 0.75, "rubor": 0.5, "esclera": Color(0.78, 0.72, 0.6)},
 	"imperador_2": {"barba": 0.45, "idade": 0.4, "rubor": 0.3, "esclera": Color(0.75, 0.62, 0.6)},
-	"imperador_3": {"barba": 0.0, "idade": 0.5, "rubor": 0.6, "esclera": Color(0.76, 0.74, 0.74)},
+	"imperador_3": {"barba": 0.0, "idade": 0.5, "rubor": 0.6, "esclera": Color(0.76, 0.74, 0.74), "cilios": 0.8},
 }
 
 static var _pecas_cache := {}
@@ -225,7 +225,7 @@ static func _montar(quem: String, pecas: Array, grupo: String, papel: String, ca
 		if peca == "capacete" and mat == "faixa":
 			m = mats["faixa"]
 		mi.material_override = m
-		if mat in ["cilios", "cornea", "emblema", "metal", "dentes", "gengiva", "lingua", "elastico"]:
+		if mat in ["cilios", "sobr", "cornea", "emblema", "metal", "dentes", "gengiva", "lingua", "elastico"]:
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		var xf: Transform3D = p["xf"]
 		var inv_xf := xf.affine_inverse()
@@ -241,7 +241,7 @@ static func _montar(quem: String, pecas: Array, grupo: String, papel: String, ca
 			corpo_mis.append(mi)
 		# os shaders do rosto trabalham no espaço da malha (VERTEX): recebem ali
 		# a origem da cabeça (entre os ouvidos), o centro do olho e a dobradiça
-		if mat == "pele" or mat == "dentes":
+		if mat in ["pele", "dentes", "gengiva", "lingua"]:
 			mi.set_instance_shader_parameter("origem", inv_xf * o_glb)
 			if mat == "pele" and pivos.has("mandibula"):
 				mi.set_instance_shader_parameter("dobradica", inv_xf * (pivos["mandibula"] as Transform3D).origin)
@@ -249,23 +249,6 @@ static func _montar(quem: String, pecas: Array, grupo: String, papel: String, ca
 			mi.set_instance_shader_parameter("centro", inv_xf * (pivos[peca] as Transform3D).origin)
 		if mat == "pele" and peca == "cabeca":
 			pele.append(mi)
-	# fundo da boca: anteparo escuro atrás dos dentes, dentro da cabeça; onde a
-	# boca aberta deixar ver além da cavidade esculpida, aparece escuro (e não
-	# o fundo da cena através da cabeça)
-	if pivos.has("mandibula") and not pele.is_empty():
-		var pm: MeshInstance3D = pele[0]
-		var fundo := MeshInstance3D.new()
-		fundo.name = "fundo_boca"
-		var q := QuadMesh.new()
-		q.size = Vector2(0.062, 0.04)
-		fundo.mesh = q
-		var mf := _padrao(Color(0.05, 0.014, 0.014), 1.0, 0.0)
-		mf.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		mf.cull_mode = BaseMaterial3D.CULL_DISABLED
-		fundo.material_override = mf
-		fundo.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		fundo.position = (pm.get_instance_shader_parameter("origem") as Vector3) + Vector3(0.0, -0.046, -0.066)
-		pm.add_child(fundo)
 	r.cabeca = no_cabeca
 	r.mandibula = nos.get("mandibula")
 	r.palpebras = nos.get("palpebras")
@@ -539,13 +522,13 @@ static func _materiais(quem: String, papel: String) -> Dictionary:
 	d["palp"] = d["pele"]
 	d["cabelo"] = _sm("cabelo", SH_CABELO, {"raiz": a["cabelo_raiz"], "ponta": a["cabelo_ponta"], "luz": a["cabelo_luz"]})
 	d["rabo"] = d["cabelo"]
-	d["sobr"] = _sm("cabelo", SH_CABELO, {"raiz": a["sobr"], "ponta": a["sobr"] * 1.3, "luz": a["sobr"], "usa_g": false})
-	d["cilios"] = _sm("cilios", SH_CILIOS, {"cor": Color(0.03, 0.025, 0.02)})
+	d["sobr"] = _sm("fios", SH_FIOS, {"cor": a["sobr"], "cor2": (a["sobr"] as Color).lerp(a["cabelo_ponta"], 0.45)})
+	d["cilios"] = _sm("cilios", SH_CILIOS, {"cor": Color(0.03, 0.025, 0.02), "denso": float(rosto.get("cilios", 0.0))})
 	d["globo"] = _sm("olho", SH_OLHO, {"iris": a["iris"], "iris2": a["iris2"], "esclera": rosto.get("esclera", Color(0.8, 0.72, 0.68))})
 	d["cornea"] = _sm("cornea", SH_CORNEA, {})
 	d["dentes"] = _sm("dentes", SH_DENTES, {})
-	d["gengiva"] = _padrao(Color(0.5, 0.16, 0.16), 0.4, 0.0)
-	d["lingua"] = _padrao(Color(0.48, 0.17, 0.18), 0.45, 0.0)
+	d["gengiva"] = _sm("boca", SH_BOCA, {"cor": Color(0.55, 0.2, 0.2)})
+	d["lingua"] = _sm("boca", SH_BOCA, {"cor": Color(0.52, 0.2, 0.21)})
 	d["elastico"] = _padrao(Color(0.03, 0.03, 0.035), 0.5, 0.0)
 	var faixa := COR_ALA if papel == "ala" else COR_PROTAGONISTA
 	d["traje"] = _sm("duro", SH_DURO, {"albedo": Color(0.12, 0.13, 0.15), "rugosidade": 0.82, "metal": 0.0, "trama": 1.0, "desgaste": 0.15})
@@ -585,13 +568,12 @@ static func _padrao(cor: Color, rug: float, metal: float) -> StandardMaterial3D:
 # =============================================================================
 #  SHADERS
 # =============================================================================
-## Dentes: esmalte claro, separação entre os dentes ao longo da arcada,
-## escurecendo para o fundo da boca e nas dobras (oclusão do vértice): com a
-## boca aberta não aparecem como uma placa da cor da pele.
+## Dentes: esmalte claro e liso (cada dente é uma peça esculpida),
+## escurecendo para o fundo da boca e nas dobras (oclusão do vértice).
 const SH_DENTES := """
 shader_type spatial;
 render_mode cull_back;
-uniform vec4 cor : source_color = vec4(0.88, 0.86, 0.8, 1.0);
+uniform vec4 cor : source_color = vec4(0.9, 0.86, 0.77, 1.0);
 instance uniform vec3 origem = vec3(0.0);
 varying vec3 p;
 varying float ao;
@@ -601,26 +583,37 @@ void vertex() {
 }
 void fragment() {
 	vec3 c = cor.rgb;
-	// arcada: ângulo em torno de um centro atrás dos dentes; um vão a cada dente
-	float k = atan(p.x, -(p.z + 5.6)) * 6.2;
-	float d = abs(fract(k) - 0.5);
-	c *= 1.0 - smoothstep(0.36, 0.5, d) * 0.6;
-	// para o fundo da boca, escuro
-	c *= mix(1.0, 0.18, smoothstep(-9.35, -7.7, p.z));
-	c *= mix(1.0, ao, 0.75);
+	// para o fundo da boca, na sombra das bochechas
+	c *= mix(1.0, 0.22, smoothstep(-8.9, -7.0, p.z));
+	// entre os dentes só um leve escurecido (forte demais parecia aparelho)
+	c *= mix(1.0, ao, 0.35);
 	ALBEDO = c;
-	ROUGHNESS = 0.28;
-	SPECULAR = 0.55;
+	AO = mix(1.0, ao, 0.5) * mix(0.85, 0.45, smoothstep(-8.9, -7.0, p.z));
+	ROUGHNESS = 0.42;
+	SPECULAR = 0.22;
+	SSS_STRENGTH = 0.15;
 }
 """
 
 
-## Pele: difusa com espalhamento subsuperficial (SSS de pele do Godot), tom
-## irregular em várias escalas, zonas do rosto (bochechas, nariz e orelhas
-## mais vermelhos, testa mais amarelada, olheiras, sombra de barba), poros na
-## rugosidade/normal, zona T mais oleosa, lábios pela máscara (COLOR.b),
-## oclusão (COLOR.r) e deformação da mandíbula (peso em COLOR.a). As zonas
-## usam a posição em relação à origem da cabeça (instance uniform "origem").
+## Pele (rosto, pescoço e pálpebras), feita para o retrato de perto:
+##  * cor em camadas: tom irregular em várias escalas, zonas do rosto (maçãs,
+##    nariz, orelhas e queixo mais vermelhos, testa mais amarelada, olheiras
+##    violáceas, pálpebras levemente rosadas), sardas, manchas de idade e sombra
+##    de barba fio a fio;
+##  * lábios pela máscara do vermelhão (COLOR.b), com as linhas verticais;
+##  * boca por dentro pelo canal COLOR.g (0 pele, ~0,2 mucosa úmida da face
+##    interna dos lábios, da linha d'água e da carúncula, 1 fundo da boca):
+##    degradê do rosado úmido ao fundo escuro, sem bordas duras;
+##  * microrrelevo procedural (poros, casca de laranja, linhas finas) somado à
+##    normal e apagado conforme o tamanho do pixel (sem cintilar);
+##  * rugosidade/especular variáveis (zona T oleosa, lábios e mucosa úmidos);
+##  * luz própria: difusa com "wrap" avermelhado e penumbra das sombras puxada
+##    para o vermelho (espalhamento subsuperficial barato e estável, somado ao
+##    SSS de tela), translucidez nas orelhas e asas do nariz contra a contraluz
+##    e especular de pele com dois lóbulos (GGX);
+##  * mandíbula: os vértices giram em volta da dobradiça pelo peso em COLOR.a.
+##    As zonas usam a posição de repouso em relação à origem da cabeça.
 const SH_PELE := """
 shader_type spatial;
 render_mode cull_back, sss_mode_skin;
@@ -633,10 +626,10 @@ uniform float rubor = 1.0;
 instance uniform float abre_boca = 0.0;
 instance uniform vec3 dobradica = vec3(0.0, -0.006, -0.006);
 instance uniform vec3 origem = vec3(0.0);
-varying vec3 p_obj;
 varying vec3 p_rep;
-varying vec3 n_rep;
 varying vec4 cor;
+varying float v_sss;
+varying float v_umido;
 
 float h3(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
 float ruido(vec3 x) {
@@ -646,129 +639,158 @@ float ruido(vec3 x) {
 }
 float mancha(vec2 d, float r) { return exp(-dot(d, d) / (r * r)); }
 
+// microrrelevo em cm: kf = peso do detalhe fino (poros, linhas), km = médio
+float relevo(vec3 p, float kf, float km, float zp, float lab) {
+	float po = ruido(p * 13.0);
+	float poros = -smoothstep(0.6, 0.92, po) * 0.01 * zp;
+	float l1 = ruido(vec3(p.x * 2.0, p.y * 15.0, p.z * 2.0) + 7.0);
+	float l2 = ruido(vec3((p.x + p.y) * 10.0, (p.x - p.y) * 1.6, p.z * 1.6) + 1.7);
+	float linhas = -(smoothstep(0.55, 0.85, l1) + 0.6 * smoothstep(0.6, 0.88, l2)) * 0.005;
+	float casca = (ruido(p * 4.5 + 3.1) - 0.5) * 0.012;
+	// lábios: sulcos verticais finos
+	float ll = -smoothstep(0.45, 0.85, ruido(vec3(p.x * 20.0, p.y * 1.6, p.z * 3.0))) * 0.012 * lab;
+	return (poros + linhas * (1.0 - lab)) * kf + (casca * (1.0 - lab) + ll) * km;
+}
+
 void vertex() {
 	cor = COLOR;
-	// posição e normal de repouso (boca fechada): a cavidade da boca não muda de lugar
 	p_rep = (VERTEX - origem) * 100.0;
-	n_rep = NORMAL;
 	float a = -abre_boca * COLOR.a;
-	if (abs(a) > 0.0001) {
-		// a boca abre em elipse: inteira no meio, quase nada nas comissuras.
-		// Sem isso o lábio de baixo desce reto até o canto e os triângulos
-		// que ligam os cantos esticam em faixas de pele.
-		float esc = clamp((origem.y - dobradica.y) / 0.006, 0.7, 1.4);
-		vec3 pc = p_rep / esc;
-		float lx = clamp(abs(pc.x) / 2.75, 0.0, 1.0);
-		float lente = 0.1 + 0.9 * sqrt(1.0 - lx * lx);
-		float banda = smoothstep(-8.6, -6.2, pc.y) * smoothstep(-6.5, -8.8, pc.z);
-		a *= mix(1.0, lente, banda);
+	if (abs(a) > 0.00001) {
 		vec3 q = VERTEX - dobradica;
 		float c = cos(a), s = sin(a);
 		VERTEX = dobradica + vec3(q.x, q.y * c - q.z * s, q.y * s + q.z * c);
 		vec3 n = NORMAL;
 		NORMAL = vec3(n.x, n.y * c - n.z * s, n.y * s + n.z * c);
 	}
-	p_obj = VERTEX - origem;
 }
 
 void fragment() {
-	// boca aberta: no modelo os lábios se tocam, e os triângulos que ligam o de
-	// cima ao de baixo esticam até virar uma placa de pele na abertura. Mede-se
-	// o quanto cada triângulo esticou (posição atual / de repouso): na frente
-	// da boca os esticados somem (aparecem a cavidade, os dentes e a língua);
-	// nos cantos, mais para dentro, viram parede escura da cavidade.
-	float esticado = 0.0;
-	if (abre_boca > 0.002) {
-		float ex = length(dFdx(p_obj)) * 100.0 / max(length(dFdx(p_rep)), 1e-5);
-		float ey = length(dFdy(p_obj)) * 100.0 / max(length(dFdy(p_rep)), 1e-5);
-		float zona = (1.0 - smoothstep(2.4, 2.95, abs(p_rep.x))) * smoothstep(-6.2, -5.4, p_rep.y) * smoothstep(-3.1, -3.6, p_rep.y);
-		esticado = smoothstep(1.6, 2.4, max(ex, ey)) * zona;
-		if (esticado > 0.5 && p_rep.z < -9.75) {
-			discard;
-		}
-	}
-	vec3 p = p_obj * 100.0;  // centímetros; origem entre os ouvidos, rosto para -Z
+	vec3 p = p_rep;  // cm; origem entre os ouvidos, rosto para -Z
+	float pix = length(fwidth(p));
+	float kf = 1.0 - smoothstep(0.02, 0.06, pix);
+	float km = 1.0 - smoothstep(0.07, 0.2, pix);
+	float g = cor.g;
+	float lb = smoothstep(0.12, 0.62, cor.b);
+	float muc = smoothstep(0.05, 0.16, g);
+	float fundo = smoothstep(0.24, 0.92, g);
+	float frente = smoothstep(-3.0, -7.0, p.z);
 	float v1 = ruido(p * 0.35);
 	float v2 = ruido(p * 1.3 + 7.0);
 	float v3 = ruido(p * 0.11 + 3.0);
-	float v4 = ruido(p * 3.1 + 11.0);
+	float ax = abs(p.x);
 	vec3 c = albedo.rgb;
-	float frente = smoothstep(-3.0, -7.0, p.z);
-	// tom irregular: manchas largas (amarelo/rosado) e variação fina
-	c *= mix(vec3(1.0), vec3(1.05, 0.93, 0.88), smoothstep(0.3, 0.8, v3) * 0.7);
+	// tom irregular: manchas largas (amarelo/rosado) e variação média
+	c *= mix(vec3(1.0), vec3(1.05, 0.93, 0.88), smoothstep(0.3, 0.8, v3) * 0.6);
 	c *= 0.95 + 0.1 * v1;
-	c *= 0.985 + 0.03 * v4;
+	c *= mix(1.0, 0.965 + 0.07 * v2, km);
 	// zonas avermelhadas: maçãs do rosto, nariz, orelhas, queixo
-	float verm = mancha(vec2(abs(p.x) - 3.9, p.y + 1.4), 2.4) * frente;
-	verm += mancha(vec2(p.x, p.y + 1.6), 1.5) * smoothstep(-8.5, -11.0, p.z) * 1.1;
-	verm += smoothstep(6.6, 7.6, abs(p.x)) * 0.8;
-	verm += mancha(vec2(p.x * 0.8, p.y + 8.2), 2.0) * frente * 0.45;
-	c *= mix(vec3(1.0), vec3(1.08, 0.82, 0.8), clamp(verm * rubor, 0.0, 1.3) * 0.55);
-	// testa e têmporas: um pouco mais amareladas
+	float macas = mancha(vec2(ax - 3.9, p.y + 1.4), 2.3) * frente;
+	float nariz = mancha(vec2(p.x * 1.2, p.y + 1.5), 1.4) * smoothstep(-8.5, -11.0, p.z);
+	float orelha = smoothstep(6.4, 7.4, ax) * smoothstep(-5.0, -2.5, p.y) * smoothstep(4.5, 2.0, p.y);
+	float verm = macas + nariz * 1.1 + orelha * 0.9 + mancha(vec2(p.x * 0.8, p.y + 8.2), 2.0) * frente * 0.4;
+	c *= mix(vec3(1.0), vec3(1.07, 0.82, 0.8), clamp(verm * rubor, 0.0, 1.3) * 0.5);
+	// testa e têmporas: um pouco mais amareladas; pescoço um pouco mais claro e frio
 	c *= mix(vec3(1.0), vec3(1.03, 1.0, 0.9), smoothstep(3.5, 7.5, p.y) * 0.6);
-	// olheiras: violáceas e mais escuras sob os olhos (crescem com a idade)
-	float olh = mancha(vec2(abs(p.x) - 3.0, (p.y - 0.5) * 1.7), 1.3) * frente;
-	c *= mix(vec3(1.0), vec3(0.84, 0.76, 0.82), olh * (0.35 + 0.5 * idade));
+	c *= mix(vec3(1.0), vec3(1.02, 1.0, 1.01), smoothstep(-9.0, -12.0, p.y) * 0.6);
+	// olheiras violáceas (crescem com a idade) e pálpebras de cima levemente rosadas
+	float olh = mancha(vec2(ax - 3.0, (p.y - 0.45) * 1.7), 1.25) * frente;
+	c *= mix(vec3(1.0), vec3(0.85, 0.76, 0.82), olh * (0.35 + 0.5 * idade));
+	float palp = mancha(vec2(ax - 3.0, (p.y - 2.3) * 1.6), 1.0) * frente;
+	c *= mix(vec3(1.0), vec3(1.0, 0.86, 0.86), palp * 0.35);
 	// sardas no nariz e maçãs do rosto
 	if (sardas > 0.0) {
-		float zona = smoothstep(7.0, 2.0, length(vec2(abs(p.x) * 0.7, p.y + 0.6)));
-		float pinta = smoothstep(0.78, 0.86, ruido(p * 2.6 + 3.0));
-		c *= 1.0 - zona * pinta * sardas * 0.35 * vec3(0.7, 0.9, 1.0);
+		float zona = smoothstep(7.0, 2.0, length(vec2(ax * 0.7, p.y + 0.6))) * frente;
+		float pinta = smoothstep(0.76, 0.86, ruido(p * 2.6 + 3.0)) * (0.6 + 0.4 * ruido(p * 0.8));
+		c *= 1.0 - zona * pinta * sardas * 0.38 * vec3(0.6, 0.85, 1.0);
 	}
 	// manchas de idade, discretas
 	c *= 1.0 - idade * 0.12 * smoothstep(0.72, 0.82, ruido(p * 0.9 + 21.0)) * vec3(0.5, 0.7, 0.9);
-	// lábios (máscara em COLOR.b)
-	float lb = smoothstep(0.2, 0.7, cor.b);
-	// sombra de barba: buço, queixo e mandíbula (não nos lábios)
+	// sombra de barba: buço, queixo e mandíbula (fio a fio de perto, tom de longe)
 	float zb = smoothstep(-2.6, -3.4, p.y) * smoothstep(-13.0, -11.0, p.y) * smoothstep(-1.0, -5.5, p.z);
-	zb *= 1.0 - smoothstep(3.6, 5.5, abs(p.x) - max(0.0, -p.y - 6.0) * 0.6);
-	zb *= 1.0 - mancha(vec2(abs(p.x) - 3.6, p.y + 2.2), 1.6);
-	float fio = smoothstep(0.35, 0.8, ruido(p * 7.0 + 5.0));
-	c = mix(c, c * vec3(0.66, 0.68, 0.7), clamp(zb * barba * (0.55 + 0.45 * fio), 0.0, 1.0) * (1.0 - lb));
-	c = mix(c, labio.rgb * (0.92 + 0.1 * v2), lb);
-	// dentro da boca: escuro (as paredes da cavidade só aparecem com a boca aberta)
-	float boca = (1.0 - smoothstep(2.0, 2.9, abs(p.x))) * smoothstep(-6.4, -5.6, p.y) * smoothstep(-3.0, -3.8, p.y);
-	boca *= smoothstep(-10.2, -9.3, p.z) * smoothstep(0.5, 0.2, cor.r);
-	c *= 1.0 - boca * 0.8;
-	// cavidade da boca (céu, assoalho e laterais, atrás dos lábios): escura e
-	// avermelhada — com a boca aberta não aparece "pele" lá dentro
-	float cav = (1.0 - smoothstep(2.1, 2.9, abs(p_rep.x))) * smoothstep(-5.95, -5.45, p_rep.y) * smoothstep(-3.45, -3.95, p_rep.y);
-	// perto dos lábios só as faces internas (normal para cima/baixo/dentro);
-	// no fundo (garganta, de frente para a câmera) tudo é cavidade
-	cav *= smoothstep(-10.05, -9.4, p_rep.z) * max(smoothstep(-0.65, -0.3, n_rep.z), smoothstep(-9.0, -8.2, p_rep.z));
-	// a face interna dos lábios fica vermelha e úmida; mais para dentro, escuro
-	float fundo = smoothstep(-9.5, -8.3, p_rep.z);
-	vec3 interior = mix(labio.rgb * vec3(0.62, 0.42, 0.42), vec3(0.09, 0.025, 0.025), fundo);
-	// o que ainda estica nos cantos é a dobra da comissura, na sombra: escura,
-	// não uma faixa de lábio rosado
-	interior = mix(interior, mix(labio.rgb * vec3(0.3, 0.16, 0.16), vec3(0.05, 0.015, 0.015), 0.55), esticado);
-	cav = max(cav, esticado);
-	c = mix(c, interior, cav);
+	zb *= 1.0 - smoothstep(3.6, 5.5, ax - max(0.0, -p.y - 6.0) * 0.6);
+	zb *= 1.0 - mancha(vec2(ax - 3.6, p.y + 2.2), 1.6);
+	float fio = mix(0.5, smoothstep(0.45, 0.75, ruido(p * 9.0 + 5.0)), kf);
+	c = mix(c, c * vec3(0.62, 0.64, 0.68), clamp(zb * barba * (0.55 + 0.45 * fio), 0.0, 1.0) * (1.0 - lb));
+	// lábios: cor própria, mais escura nos sulcos e na comissura
+	float sulco_lab = smoothstep(0.45, 0.85, ruido(vec3(p.x * 20.0, p.y * 1.6, p.z * 3.0))) * km;
+	vec3 cl = labio.rgb * (0.92 + 0.12 * v2) * (1.0 - 0.1 * sulco_lab);
+	c = mix(c, cl, lb);
+	// boca por dentro: mucosa rosada e úmida que escurece até o fundo
+	vec3 c_muc = labio.rgb * vec3(0.92, 0.55, 0.55) + vec3(0.03, 0.0, 0.0);
+	c = mix(c, c_muc, muc * (1.0 - fundo));
+	c = mix(c, vec3(0.045, 0.01, 0.01), fundo);
 	ALBEDO = c;
-	AO = mix(1.0, cor.r, 0.7) * (1.0 - cav * 0.7);
-	AO_LIGHT_AFFECT = 0.25;
-	float poro = ruido(p * 9.0);
+	AO = mix(1.0, cor.r, 0.72) * (1.0 - 0.85 * fundo);
+	AO_LIGHT_AFFECT = 0.35 + 0.5 * fundo;
 	// zona T (testa, nariz, queixo) mais oleosa; bochechas mais secas
-	float zona_t = max(smoothstep(1.8, 0.0, abs(p.x)) * smoothstep(-9.0, 7.0, p.y), smoothstep(3.0, 7.0, p.y) * smoothstep(5.0, 2.0, abs(p.x)));
-	float rug = 0.52 - 0.12 * zona_t * frente + 0.16 * (v2 - 0.5) + 0.12 * (poro - 0.5) + 0.08 * idade;
-	ROUGHNESS = clamp(mix(rug, 0.32, lb), 0.28, 0.85);
-	SPECULAR = 0.42;
-	// microrrelevo dos poros na normal (mais fortes no nariz e bochechas)
-	float e = 0.35;
-	float px = ruido((p + vec3(e, 0, 0)) * 9.0) - poro;
-	float py = ruido((p + vec3(0, e, 0)) * 9.0) - poro;
-	float forca = 0.45 + 0.35 * verm;
-	NORMAL_MAP = normalize(vec3(-px * forca, -py * forca, 1.0)) * 0.5 + 0.5;
-	NORMAL_MAP_DEPTH = 0.35;
-	SSS_STRENGTH = 0.55 * (1.0 - cav * 0.8);
-	// pelinhos finos: um brilho rasante suave na silhueta
-	RIM = 0.18;
-	RIM_TINT = 0.6;
+	float zona_t = max(smoothstep(1.8, 0.0, ax) * smoothstep(-9.0, 7.0, p.y), smoothstep(3.0, 7.0, p.y) * smoothstep(5.0, 2.0, ax));
+	float rug = 0.6 - 0.12 * zona_t * frente + 0.1 * (v2 - 0.5) + 0.05 * idade + 0.05 * macas;
+	rug = mix(rug, 0.3 + 0.12 * sulco_lab, lb);
+	rug = mix(rug, 0.16, muc * (1.0 - fundo));
+	ROUGHNESS = clamp(rug, 0.14, 0.85);
+	SPECULAR = mix(0.2, 0.45, muc) * (1.0 - fundo);
+	v_umido = muc * (1.0 - fundo) + lb * 0.4;
+	// microrrelevo: gradiente por diferenças finitas, levado ao espaço da vista
+	float zp = 0.5 + 0.9 * clamp(nariz + macas * 0.8, 0.0, 1.0);
+	float lab = lb * (1.0 - muc);
+	if (km > 0.001) {
+		float e = 0.012;
+		float h0 = relevo(p, kf, km, zp, lab);
+		vec3 gr = vec3(relevo(p + vec3(e, 0.0, 0.0), kf, km, zp, lab) - h0,
+			relevo(p + vec3(0.0, e, 0.0), kf, km, zp, lab) - h0,
+			relevo(p + vec3(0.0, 0.0, e), kf, km, zp, lab) - h0) / e;
+		vec3 gv = mat3(VIEW_MATRIX) * (mat3(MODEL_MATRIX) * gr);
+		vec3 n = NORMAL;
+		NORMAL = normalize(n - (gv - dot(gv, n) * n) * (1.0 - muc));
+	}
+	v_sss = (1.0 - fundo) * (1.0 - 0.5 * muc);
+	SSS_STRENGTH = 0.35 * v_sss;
+	// translucidez: orelhas e asas do nariz contra a contraluz
+	BACKLIGHT = vec3(0.75, 0.16, 0.07) * (orelha * 0.9 + nariz * 0.25) * (1.0 - fundo);
+}
+
+void light() {
+	float ndl = dot(NORMAL, LIGHT);
+	// difusa com "wrap" por canal (o vermelho atravessa mais a pele)
+	vec3 w = vec3(0.26, 0.1, 0.06) * v_sss;
+	vec3 dif = clamp((vec3(ndl) + w) / (1.0 + w), 0.0, 1.0);
+	// penumbra da sombra avermelhada
+	float at = ATTENUATION;
+	vec3 att = mix(vec3(at), vec3(pow(at, 0.5), pow(at, 1.05), pow(at, 1.25)), v_sss);
+	DIFFUSE_LIGHT += dif * att * LIGHT_COLOR / PI;
+	// translucidez (contraluz atravessando orelha e asa do nariz)
+	float tr = pow(clamp(dot(VIEW, -LIGHT) * 0.5 + 0.5, 0.0, 1.0), 2.0) * clamp(0.4 - ndl * 0.8, 0.0, 1.0);
+	DIFFUSE_LIGHT += BACKLIGHT * tr * ATTENUATION * LIGHT_COLOR / PI;
+	// especular: dois lóbulos GGX (largo e fino), Fresnel de Schlick
+	float nl = clamp(ndl, 0.0, 1.0);
+	if (nl > 0.0) {
+		vec3 H = normalize(LIGHT + VIEW);
+		float nh = clamp(dot(NORMAL, H), 0.0, 1.0);
+		float nv = clamp(dot(NORMAL, VIEW), 0.001, 1.0);
+		float f0 = 0.028 + 0.01 * v_umido;
+		float F = f0 + (1.0 - f0) * pow(1.0 - clamp(dot(VIEW, H), 0.0, 1.0), 5.0);
+		float spec = 0.0;
+		for (int i = 0; i < 2; i++) {
+			float r = i == 0 ? ROUGHNESS : ROUGHNESS * 0.5;
+			float a2 = max(r * r * r * r, 0.0004);
+			float d = nh * nh * (a2 - 1.0) + 1.0;
+			float D = a2 / (PI * d * d);
+			float vis = min(0.5 / (nl * sqrt(nv * nv * (1.0 - a2) + a2) + nv * sqrt(nl * nl * (1.0 - a2) + a2)), 1.2);
+			spec += (i == 0 ? 0.88 : 0.1 + 0.3 * v_umido) * D * vis;
+		}
+		SPECULAR_LIGHT += spec * F * nl * smoothstep(0.0, 0.35, nv) * ATTENUATION * LIGHT_COLOR / PI;
+	}
 }
 """
 
-## Cabelo: Kajiya-Kay com tangente gravada (COLOR.b = ângulo do fio),
-## raiz -> ponta (COLOR.g) e mechas claras/luzes (COLOR.a).
+## Cabelo: Kajiya-Kay com a tangente gravada na malha (COLOR.b = ângulo do
+## fio), raiz -> ponta (COLOR.g) e mechas claras (COLOR.a). Por cima, fios e
+## mechas procedurais: ruído 3D "borrado" ao longo da tangente (vários
+## pontos em fila no sentido do fio), o que desenha estrias que seguem o
+## penteado em qualquer lugar da malha. Os fios finos somem quando não cabem
+## no pixel (sem cintilar). Cada fio desloca o brilho (dois lóbulos: branco
+## e colorido), então a luz quebra em mechas em vez de uma faixa de plástico.
 const SH_CABELO := """
 shader_type spatial;
 render_mode cull_back;
@@ -777,8 +799,26 @@ uniform vec4 ponta : source_color = vec4(0.8, 0.6, 0.35, 1.0);
 uniform vec4 luz : source_color = vec4(0.9, 0.75, 0.5, 1.0);
 uniform bool usa_g = true;
 varying vec3 tang;
+varying vec3 t_obj;
 varying vec4 cor;
 varying vec3 p_obj;
+varying float v_fibra;
+varying float v_desvio;
+
+float h3(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+float ruido(vec3 x) {
+	vec3 i = floor(x); vec3 f = fract(x); f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(mix(h3(i), h3(i + vec3(1,0,0)), f.x), mix(h3(i + vec3(0,1,0)), h3(i + vec3(1,1,0)), f.x), f.y),
+		mix(mix(h3(i + vec3(0,0,1)), h3(i + vec3(1,0,1)), f.x), mix(h3(i + vec3(0,1,1)), h3(i + vec3(1,1,1)), f.x), f.y), f.z);
+}
+// ruído esticado ao longo de t (média de amostras em fila)
+float fibras(vec3 q, vec3 t, float freq, float passo) {
+	float s = 0.0;
+	for (int i = -2; i <= 2; i++) {
+		s += ruido((q + t * float(i) * passo) * freq);
+	}
+	return clamp((s * 0.2 - 0.5) * 2.2 + 0.5, 0.0, 1.0);
+}
 
 void vertex() {
 	cor = COLOR;
@@ -790,61 +830,130 @@ void vertex() {
 	vec3 b2 = cross(n, b1);
 	float a = COLOR.b * PI;
 	vec3 t = cos(a) * b1 + sin(a) * b2;
+	t_obj = t;
 	tang = normalize((MODELVIEW_MATRIX * vec4(t, 0.0)).xyz);
 }
 
-float h(float x) { return fract(sin(x * 91.7) * 43758.5); }
-
 void fragment() {
+	vec3 q = p_obj * 1000.0;   // mm
+	vec3 t = normalize(t_obj);
+	float pix = length(fwidth(q));
+	float kf = 1.0 - smoothstep(0.12, 0.4, pix);
+	float mecha = fibras(q, t, 0.42, 2.4);
+	float fio = fibras(q + 17.0, t, 2.3, 0.45);
+	float fibra = mix(0.5, fio, kf) * 0.5 + mecha * 0.5;
 	float g = usa_g ? cor.g : 0.5;
 	vec3 c = mix(raiz.rgb, ponta.rgb, smoothstep(0.0, 0.85, g));
 	// mechas claras: mais fortes em direção às pontas (balayage)
 	float hl = step(0.9, cor.a) * smoothstep(0.1, 0.8, g);
 	c = mix(c, luz.rgb, hl);
-	// variação suave por tufo (sem pontilhado)
 	c *= 0.9 + 0.16 * cor.a;
+	c *= 0.8 + 0.34 * fibra;
 	ALBEDO = c;
-	AO = mix(1.0, cor.r, 0.55);
-	AO_LIGHT_AFFECT = 0.3;
-	ROUGHNESS = 0.6;
-	SPECULAR = 0.3;
+	v_fibra = fibra;
+	v_desvio = (mecha - 0.5) * 0.25 + (fio - 0.5) * 0.1 * kf;
+	AO = mix(1.0, cor.r, 0.45) * (0.82 + 0.18 * mecha);
+	AO_LIGHT_AFFECT = 0.35;
+	ROUGHNESS = 0.72;
+	SPECULAR = 0.06;
 }
 
 void light() {
 	vec3 T = normalize(tang);
 	vec3 H = normalize(LIGHT + VIEW);
 	float nl = dot(NORMAL, LIGHT);
-	float dif = clamp(nl * 0.6 + 0.4, 0.0, 1.0);
-	DIFFUSE_LIGHT += ALBEDO * dif * ATTENUATION * LIGHT_COLOR / PI;
-	// dois lóbulos deslocados (branco e colorido)
-	float th1 = dot(normalize(T + NORMAL * 0.12), H);
-	float th2 = dot(normalize(T - NORMAL * 0.18), H);
-	float s1 = pow(sqrt(max(1.0 - th1 * th1, 0.0)), 80.0) * 0.22;
-	float s2 = pow(sqrt(max(1.0 - th2 * th2, 0.0)), 20.0) * 0.18;
+	// difusa com "wrap" (o cabelo deixa a luz atravessar), mas sem acender
+	// o lado oposto inteiro com as contraluzes coloridas
+	float dif = clamp((nl + 0.35) / 1.35, 0.0, 1.0);
+	DIFFUSE_LIGHT += dif * ATTENUATION * LIGHT_COLOR / PI;
+	// o brilho anisotrópico vem das luzes do lado da câmera; as de trás
+	// ficam só no contorno (senão salpicam o topo da cabeça com a cor do recorte)
+	float frente_luz = smoothstep(-0.35, 0.25, dot(LIGHT, VIEW));
+	float contorno = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 3.0);
+	float k_luz = max(frente_luz, contorno);
+	// dois lóbulos deslocados (branco, mais fino; colorido, mais largo),
+	// com o desvio de cada fio/mecha
+	float th1 = dot(normalize(T + NORMAL * (0.1 + v_desvio)), H);
+	float th2 = dot(normalize(T - NORMAL * (0.16 - v_desvio * 0.6)), H);
+	float s1 = pow(sqrt(max(1.0 - th1 * th1, 0.0)), 110.0) * 0.13;
+	float s2 = pow(sqrt(max(1.0 - th2 * th2, 0.0)), 24.0) * 0.2;
 	float vis = smoothstep(-0.1, 0.3, nl);
-	SPECULAR_LIGHT += (vec3(s1) + ALBEDO * s2 * 2.0) * vis * ATTENUATION * LIGHT_COLOR / PI;
+	float quebra = smoothstep(0.25, 0.75, v_fibra);
+	SPECULAR_LIGHT += (vec3(s1) * (0.7 + 0.3 * quebra) + ALBEDO * s2 * 2.2 * (0.75 + 0.35 * quebra)) * vis * k_luz * ATTENUATION * LIGHT_COLOR / PI;
 }
 """
 
-## Cílios: cartões com fios desenhados (COLOR.r = u ao longo da margem,
-## COLOR.g = v da raiz à ponta), recorte alfa.
-const SH_CILIOS := """
+## Fios soltos (sobrancelhas): fitas estreitas com o fio recortado no alfa
+## (COLOR.r = posição atravessada, COLOR.g = raiz -> ponta, COLOR.b = acaso).
+## Afinam na ponta; a cor varia de fio para fio.
+const SH_FIOS := """
 shader_type spatial;
-render_mode cull_disabled;
-uniform vec4 cor : source_color = vec4(0.03, 0.025, 0.02, 1.0);
+render_mode cull_disabled, depth_draw_never;
+uniform vec4 cor : source_color = vec4(0.1, 0.07, 0.05, 1.0);
+uniform vec4 cor2 : source_color = vec4(0.2, 0.15, 0.1, 1.0);
 varying vec4 vc;
 void vertex() { vc = COLOR; }
 void fragment() {
-	float u = vc.r * 70.0;
+	float atr = abs(vc.r - 0.5) * 2.0;
+	float v = vc.g;
+	float larg = mix(0.75, 0.2, v);
+	float a = 1.0 - smoothstep(larg * 0.35, larg, atr);
+	a *= 1.0 - smoothstep(0.7, 1.0, v);
+	a *= smoothstep(0.0, 0.12, v) * 0.35 + 0.65;
+	ALBEDO = mix(cor.rgb, cor2.rgb, vc.b * 0.8) * mix(0.8, 1.1, v);
+	ALPHA = a * 0.92;
+	ROUGHNESS = 0.5;
+	SPECULAR = 0.35;
+}
+"""
+
+## Gengiva e língua: mucosa úmida que escurece para o fundo da boca.
+const SH_BOCA := """
+shader_type spatial;
+render_mode cull_back;
+uniform vec4 cor : source_color = vec4(0.5, 0.16, 0.16, 1.0);
+instance uniform vec3 origem = vec3(0.0);
+varying vec3 p;
+varying float ao;
+float h3(vec3 q) { q = fract(q * 0.3183099 + 0.1); q *= 17.0; return fract(q.x * q.y * q.z * (q.x + q.y + q.z)); }
+void vertex() {
+	p = (VERTEX - origem) * 100.0;
+	ao = COLOR.r;
+}
+void fragment() {
+	vec3 c = cor.rgb * (0.92 + 0.12 * h3(floor(p * 12.0)));
+	float fundo = smoothstep(-8.8, -6.4, p.z);
+	c *= mix(0.75, 0.1, fundo);
+	ALBEDO = c * mix(1.0, ao, 0.6);
+	AO = mix(1.0, ao, 0.8) * (0.6 - 0.45 * fundo);
+	ROUGHNESS = 0.38;
+	SPECULAR = 0.14 * (1.0 - fundo);
+	SSS_STRENGTH = 0.3;
+}
+"""
+
+## Cílios (de cima e de baixo): cartões com fios desenhados (COLOR.r = u ao
+## longo da margem, COLOR.g = v da raiz à ponta). Alfa suave (mistura), sem
+## recorte duro: fios finos não viram pontilhado no retrato reduzido.
+const SH_CILIOS := """
+shader_type spatial;
+render_mode cull_disabled, depth_draw_never;
+uniform vec4 cor : source_color = vec4(0.03, 0.025, 0.02, 1.0);
+uniform float denso = 0.0;  // 0 ralo .. 1 cheio (mais fios, linha da raiz mais marcada)
+varying vec4 vc;
+void vertex() { vc = COLOR; }
+void fragment() {
+	float u = vc.r * mix(70.0, 92.0, denso);
 	float v = vc.g;
 	float dobra = u + v * v * 1.6 * sin(floor(u) * 1.7);
 	float fio = abs(fract(dobra) - 0.5);
-	float larg = mix(0.3, 0.05, v);
-	float a = smoothstep(larg, larg * 0.4, fio) * smoothstep(1.0, 0.75, v + 0.15 * fract(sin(floor(u) * 12.9) * 4375.0));
+	float larg = mix(0.34 + 0.06 * denso, 0.07, v);
+	float a = smoothstep(larg, larg * 0.35, fio) * smoothstep(1.0, 0.72, v + 0.15 * fract(sin(floor(u) * 12.9) * 4375.0));
+	// perto da raiz os fios se juntam numa linha escura contínua
+	a = max(a, smoothstep(0.22 + 0.12 * denso, 0.0, v) * (0.85 + 0.12 * denso));
 	ALBEDO = cor.rgb;
-	ROUGHNESS = 0.6;
+	ROUGHNESS = 0.55;
 	ALPHA = a;
-	ALPHA_SCISSOR_THRESHOLD = 0.4;
 }
 """
 
@@ -899,8 +1008,8 @@ void fragment() {
 	float pup = (1.0 - smoothstep(rp - 0.12, rp + 0.08, r)) * frente;
 	c = mix(c, vec3(0.004, 0.004, 0.005), pup);
 	// --- sombra da pálpebra superior (e dos cílios) e oclusão dos cantos
-	float palp = smoothstep(1.2, 5.2, p.y);
-	float ocl = (1.0 - 0.6 * palp) * (1.0 - 0.45 * smoothstep(6.5, 11.0, abs(p.x))) * (1.0 - 0.25 * smoothstep(-2.5, -6.0, p.y));
+	float palp = smoothstep(0.5, 4.6, p.y);
+	float ocl = (1.0 - 0.68 * palp * palp) * (1.0 - 0.5 * smoothstep(6.0, 11.0, abs(p.x))) * (1.0 - 0.3 * smoothstep(-3.0, -6.0, p.y));
 	ALBEDO = c * ocl;
 	AO = ocl;
 	AO_LIGHT_AFFECT = 0.6;

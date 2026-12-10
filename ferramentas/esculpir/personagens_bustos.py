@@ -354,28 +354,32 @@ def construir(quem, P, saida_dir, rapido=False):
         hm = PC.mechas(M.modelo_pele, p, est, P.tabela_cabeca, semente=p["semente"], colisor=col)
         hc = H.malhar(hm, (-1.4 * e, -4.0 * e, -1.15 * e), (1.4 * e, 1.6 * e, 2.0 * e), 0.0078 * e * F,
                       {c: 52000 for c in hm.campos}, ao_escala=0.1, extras={c: PC.extra_cabelo(hm.fios) for c in hm.campos})
+        hc = {c: PC.aparar_pescoco(mm, e, est) for c, mm in hc.items()}
         print("cabelo %.0fs" % (time.time() - t0))
-    alvos = {c: 26000 for c in campos}
-    alvos[campos[0]] = 42000
+    # Imperadores: armadura/coroa mais leves para o busto caber em ~150 mil tri.
+    imp = quem.startswith("imperador")
+    alvos = {c: (5000 if imp else 7000) for c in campos}
+    alvos[campos[0]] = 11000 if imp else 15000
     tb = H.malhar(mt, (-3.6, -4.7, -2.4), (3.6, 0.6, 2.4), 0.012 * F, alvos, ao_escala=0.5,
                   angulo_duro={c: 32 for c in campos if c not in ("manto", "camisa")})
     print("busto %.0fs" % (time.time() - t0))
     extra = {}
     if quem == "lira":
         fm = fone_lira(e)
-        extra = H.malhar(fm, (-1.0 * e, -0.7 * e, -1.2 * e), (1.0 * e, 1.5 * e, 0.6 * e), 0.006 * e * F, {"acessorio": 14000, "metal": 2000},
+        extra = H.malhar(fm, (-1.0 * e, -0.7 * e, -1.2 * e), (1.0 * e, 1.5 * e, 0.6 * e), 0.006 * e * F, {"acessorio": 8000, "metal": 1500},
                          ao_escala=0.2, angulo_duro={"acessorio": 32, "metal": 32})
     elif quem.startswith("imperador"):
         cm = coroa(e, int(quem[-1]))
-        extra = H.malhar(cm, (-1.0 * e, 0.4 * e, -1.1 * e), (1.0 * e, 1.8 * e, 1.0 * e), 0.006 * e * F, {"ouro": 16000, "joia": 2000},
+        extra = H.malhar(cm, (-1.0 * e, 0.4 * e, -1.1 * e), (1.0 * e, 1.8 * e, 1.0 * e), 0.006 * e * F, {"ouro": 8000, "joia": 1500},
                          ao_escala=0.2, angulo_duro={"ouro": 32, "joia": 60})
     piv = {"cabeca": M.pivo_cabeca, "palpebras": np.array([0, M.olho[1], M.olho[2]]), "mandibula": M.dobradica,
            "olhoE": M.olho * np.array([-1, 1, 1]), "olhoD": M.olho.copy()}
     itens = []
     # Vega e Lira só aparecem no retrato (~220 px): cabeça e farda mais leves.
     # Os imperadores ficam em alta (hologramas grandes no prólogo).
-    leve = not quem.startswith("imperador")
-    alvo_leve = {"pele": 48000, "palp": 6000, "sobr": 9000, "dentes": 2500, "gengiva": 1000, "dentes_inf": 2500, "gengiva_inf": 1000,
+    # Orçamento do busto: ~150 mil triângulos no total, a maior parte no rosto.
+    leve = True
+    alvo_leve = {"pele": 54000, "palp": 5000, "sobr": 9000, "dentes": 2200, "gengiva": 800, "dentes_inf": 2200, "gengiva_inf": 800,
                  "lingua": 800, "cabelo": 30000}
 
     def _lv(mm, mat):
@@ -383,8 +387,8 @@ def construir(quem, P, saida_dir, rapido=False):
 
     for nome, mm in malhas.items():
         g, mat = nome.split("__")
-        mm = _lv(mm, mat)
         peca = g[len(quem) + 1:]
+        mm = _lv(mm, "palp" if peca == "palpebras" and mat == "pele" else mat)
         if peca == "cabeca" and mat == "sobrancelha":
             peca, mat = "sobrancelha", "sobr"
         if peca == "cabeca" and mat in ("dentes", "gengiva"):

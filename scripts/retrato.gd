@@ -88,6 +88,7 @@ var _preench: DirectionalLight3D
 var _contraluz: DirectionalLight3D
 var _contraluz2: DirectionalLight3D
 var _mat_fundo: ShaderMaterial
+var _mat_ceu: ShaderMaterial
 var _falando := false
 var _t := 0.0
 var _liga := 1.0
@@ -135,6 +136,18 @@ func _construir() -> void:
 	env.ssao_radius = 0.05
 	env.ssao_intensity = 1.4
 	env.ssao_power = 1.3
+	# reflexos: um "céu" de estúdio só para o especular do ambiente (o fundo
+	# continua de cor). A caixa de luz principal e as contraluzes aparecem como
+	# brilhos largos na pele, nos lábios e nos olhos úmidos.
+	var ceu := Sky.new()
+	var shc := Shader.new()
+	shc.code = SHADER_CEU
+	_mat_ceu = ShaderMaterial.new()
+	_mat_ceu.shader = shc
+	ceu.sky_material = _mat_ceu
+	ceu.radiance_size = Sky.RADIANCE_SIZE_128
+	env.sky = ceu
+	env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 	var we := WorldEnvironment.new()
 	we.environment = env
 	_mundo.add_child(we)
@@ -147,11 +160,11 @@ func _construir() -> void:
 	_chave.shadow_blur = 1.5
 	_chave.directional_shadow_max_distance = 3.0
 	_mundo.add_child(_chave)
-	_chave.look_at_from_position(Vector3(-0.9, 0.75, -1.3), Vector3.ZERO)
+	_chave.look_at_from_position(Vector3(-1.15, 0.8, -1.05), Vector3.ZERO)
 	# preenchimento: do outro lado, baixo e fraco (abre as sombras sem achatar)
 	_preench = DirectionalLight3D.new()
 	_preench.light_color = Color(0.82, 0.88, 1.0)
-	_preench.light_energy = 0.55
+	_preench.light_energy = 0.38
 	_mundo.add_child(_preench)
 	_preench.look_at_from_position(Vector3(1.2, 0.05, -1.0), Vector3.ZERO)
 	# contraluz na cor do personagem: recorta cabelo, orelha e ombro
@@ -252,6 +265,7 @@ func _pintar(cor: Color) -> void:
 	_contraluz.light_color = cor.lerp(Color.WHITE, 0.25)
 	_contraluz2.light_color = cor.lerp(Color.WHITE, 0.45)
 	_mat_fundo.set_shader_parameter("cor", cor)
+	_mat_ceu.set_shader_parameter("cor", cor)
 	_mat.set_shader_parameter("tinta", cor)
 
 
@@ -332,6 +346,24 @@ void fragment() {
 	vec2 g = abs(fract(UV * vec2(30.0, 30.0)) - 0.5);
 	c += cor * 0.02 * step(0.46, max(g.x, g.y)) * (1.0 - smoothstep(0.2, 0.6, r));
 	ALBEDO = c;
+}
+"""
+
+## Céu do estúdio (só reflexos): escuro, com a caixa de luz principal (alta,
+## à esquerda de quem vê, do lado da câmera) e duas faixas de contraluz na cor
+## do personagem atrás.
+const SHADER_CEU := """
+shader_type sky;
+uniform vec3 cor : source_color = vec3(0.45, 0.85, 1.0);
+void sky() {
+	vec3 d = EYEDIR;
+	vec3 c = mix(vec3(0.012, 0.014, 0.018), vec3(0.07, 0.075, 0.085), smoothstep(-0.4, 0.9, d.y));
+	float k = dot(d, normalize(vec3(-1.15, 0.8, -1.05)));
+	c += vec3(1.0, 0.94, 0.86) * 0.7 * smoothstep(0.9, 0.96, k);
+	c += vec3(0.8, 0.86, 1.0) * 0.25 * smoothstep(0.85, 0.95, dot(d, normalize(vec3(1.2, 0.05, -1.0))));
+	c += cor * 0.7 * smoothstep(0.88, 0.96, dot(d, normalize(vec3(1.0, 0.7, 1.3))));
+	c += mix(cor, vec3(1.0), 0.45) * 0.35 * smoothstep(0.88, 0.96, dot(d, normalize(vec3(-1.3, 0.35, 1.0))));
+	COLOR = c;
 }
 """
 

@@ -30,6 +30,7 @@ import humano_sdf as H  # noqa: E402
 from sdf import (Modelo, rot_euler, base_y, SUBTRAIR, UNIR, INTERSECTAR, TEMP_INICIO,  # noqa: E402
                  TEMP_INTERSECTAR, TEMP_SUBTRAIR, TEMP_UNIR)
 from humano_sdf import nz, catmull, subtrair_grupo, intersectar_grupo  # noqa: E402
+import personagens_rosto as R  # noqa: E402
 
 RAPIDO = "--rapido" in sys.argv
 FATOR = 1.7 if RAPIDO else 1.0
@@ -108,9 +109,11 @@ def perfil(**k):
 PERFIS = {
     "vega": perfil(idade=55, olho_x=0.31, fenda_alt=0.9, inclina=0.004, palp_cobre=0.022, dobra=0.08, arcada=0.25,
                    zigoma=0.6, bochecha=0.8, nariz_comp=1.04, nariz_larg=0.96, nariz_proj=1.03, nariz_dorso=0.35,
-                   nariz_ponta=-0.2, labio_sup=0.82, labio_inf=0.9, queixo=0.25, mandibula=0.3, magro=0.35, semente=3),
+                   nariz_ponta=-0.2, labio_sup=0.82, labio_inf=0.9, queixo=0.25, mandibula=0.3, magro=0.35, sobr_esp=0.85,
+                   cilios=0.08, semente=3),
     "lira": perfil(idade=35, olho_x=0.315, fenda_alt=1.05, inclina=0.014, zigoma=0.35, bochecha=1.0, nariz_comp=0.96,
-                   nariz_larg=0.95, nariz_proj=0.96, nariz_ponta=0.25, labio_sup=1.08, labio_inf=1.08, queixo=0.0, semente=5),
+                   nariz_larg=0.95, nariz_proj=0.96, nariz_ponta=0.25, labio_sup=1.08, labio_inf=1.08, queixo=0.0, sobr_esp=0.82,
+                   cilios=0.085, semente=5),
     # imperadores supremos: humanos "quase", crânio alongado, orelhas em ponta
     "imperador_1": perfil(sexo=1.0, idade=62, cranio_alt=1.0, orelha_ponta=0.6, magro=0.55, arcada=0.9, zigoma=0.9,
                           fenda_alt=0.85, palp_cobre=0.03, inclina=0.01, nariz_comp=1.1, nariz_proj=1.08, nariz_dorso=0.6,
@@ -120,12 +123,12 @@ PERFIS = {
                           labio_inf=0.88, queixo=0.75, mandibula=0.85, pescoco=1.25, semente=23),
     "imperador_3": perfil(sexo=0.0, idade=50, cranio_alt=0.8, orelha_ponta=0.7, zigoma=0.95, magro=0.3, inclina=0.024,
                           fenda_alt=0.9, palp_cobre=0.028, nariz_comp=1.0, nariz_larg=0.92, labio_sup=0.95, labio_inf=1.0,
-                          sobr_arco=0.03, semente=27),
+                          sobr_arco=0.03, sobr_esp=0.85, cilios=0.085, semente=27),
     # piloto mulher: 23 anos, morena, rosto jovem, lábios cheios, sobrancelhas arqueadas
-    "piloto_mulher": perfil(idade=23, olho_x=0.316, fenda_alt=0.97, inclina=0.014, palp_cobre=0.024, dobra=0.088, zigoma=0.5,
+    "piloto_mulher": perfil(idade=23, olho_x=0.316, fenda_alt=1.0, cilios=0.088, inclina=0.014, palp_cobre=0.024, dobra=0.088, zigoma=0.5,
                             bochecha=1.0, nariz_comp=0.96, nariz_larg=0.97, nariz_proj=0.97, nariz_dorso=0.0, nariz_ponta=0.2,
                             labio_sup=1.12, labio_inf=1.16, queixo=0.1, mandibula=0.15, pescoco=1.12, sorriso=0.25, sobr_arco=0.025, palp_inf=0.057,
-                            sobr_esp=1.0, sobr_dens=1.1, semente=7),
+                            sobr_esp=0.8, sobr_dens=1.1, semente=7),
     # piloto homem: 24 anos, loiro, rosto limpo, mandíbula marcada, meio sorriso
     "piloto_homem": perfil(sexo=1.0, idade=24, olho_x=0.318, fenda_alt=0.94, inclina=0.006, palp_cobre=0.024, dobra=0.08,
                            arcada=0.45, zigoma=0.45, bochecha=0.9, nariz_comp=1.02, nariz_larg=1.0, nariz_proj=1.02,
@@ -149,7 +152,7 @@ def marcos(p):
     M.olho = np.array([p["olho_x"] * e, p["olho_y"] * e, p["olho_z"] * e])
     # articulação da mandíbula (eixo X)
     M.dobradica = np.array([0.0, -0.06 * e, -0.06 * e])
-    M.boca_y = (-0.432 - 0.01 * s) * e
+    M.boca_y = (-0.468 - 0.008 * s) * e
     M.boca_z = -0.995 * e
     M.pivo_cabeca = np.array([0.0, -1.45 * e, 0.12 * e])
     return M
@@ -184,8 +187,8 @@ ANEIS = [
 ]
 
 
-def tabela_cabeca(p):
-    """Tabela radial (NY x NA) da cabeça + pescoço, ajustada pelo perfil."""
+def tabela_cabeca_v1(p):
+    """(versão 1, sem uso) Tabela radial da cabeça + pescoço."""
     from scipy.interpolate import PchipInterpolator
     e = p["esc"]
     s = p["sexo"]
@@ -584,6 +587,9 @@ def orelha(m, P, sx, p, M):
     m.sair()
 
 
+tabela_cabeca = R.tabela_cabeca
+
+
 # =============================================================================
 #  PESO DA MANDÍBULA (canal alfa da pele) e máscaras
 # =============================================================================
@@ -685,21 +691,21 @@ def olho_malhas():
     pf = []
     # de trás (polo) até o limbo
     a_lim = math.atan2(rl, -zl)
-    for t in np.linspace(math.pi, a_lim, 48):
+    for t in np.linspace(math.pi, a_lim, 18):
         pf.append((r * math.sin(t), -r * math.cos(t)))
     # sulco do limbo e íris levemente côncava até a pupila
     pf.append((rl * 0.985, zl + 0.0015))
-    for u in np.linspace(0.96, 0.0, 26):
+    for u in np.linspace(0.96, 0.0, 16):
         rr = rl * u
         zz = zl + 0.004 * (1 - u) * u * 4 - 0.0015 * (1 - u)
         pf.append((max(rr, 1e-4), zz))
-    globo = torno(pf, 72)
+    globo = torno(pf, 48)
     pc = []
-    for u in np.linspace(1.0, 0.0, 30):
+    for u in np.linspace(1.0, 0.0, 16):
         rr = (rl + 0.002) * u
         zz = -D_CORNEA - math.sqrt(max(R_CORNEA ** 2 - rr * rr, 0))
         pc.append((max(rr, 1e-4), zz))
-    cornea = torno(pc, 72)
+    cornea = torno(pc, 48)
     cornea.fix_normals()
     for mm in (globo, cornea):
         c = np.full((len(mm.vertices), 4), 255, np.uint8)
@@ -804,8 +810,10 @@ def sobrancelhas(pele_m, p, M, cicatriz=None):
 def arcada(m, campo_d, campo_g, M, e, cima=True):
     by, bz = M.boca_y, M.boca_z
     sgn = 1 if cima else -1
-    y_borda = by + (0.012 if cima else -0.004) * e
-    z_frente = bz + (0.055 if cima else 0.068) * e
+    # bordas incisais: as de cima aparecem ~1 mm abaixo da linha dos lábios em
+    # repouso; as de baixo ficam atrás delas (trespasse vertical e horizontal)
+    y_borda = by + (-0.01 if cima else 0.004) * e
+    z_frente = bz + (0.05 if cima else 0.082) * e
     # dentes: largura (mm/10) de incisivo central a 2º molar
     larg = [0.086, 0.066, 0.078, 0.07, 0.066, 0.1] if cima else [0.054, 0.059, 0.068, 0.07, 0.072, 0.11]
     alt = [0.1, 0.088, 0.1, 0.08, 0.075, 0.07] if cima else [0.09, 0.09, 0.1, 0.08, 0.078, 0.07]
@@ -817,7 +825,7 @@ def arcada(m, campo_d, campo_g, M, e, cima=True):
             w *= e
             h *= e
             s_mid = s_acc + w * 0.5
-            s_acc += w + 0.002 * e
+            s_acc += w + 0.0004 * e
             th = s_mid / Rx
             if th > 1.45:
                 break
@@ -853,7 +861,8 @@ def cabeca(nome, p, cicatriz=None):
     M = marcos(p)
     e = p["esc"]
     m = Modelo(["pele"])
-    fendas = cabeca_pele(m, p, M)
+    fendas = R.cabeca_pele(m, p, M, fenda_olhos=fenda_olhos, cortar_fenda=_cortar_fenda, regiao_palpebra=_regiao_palpebra,
+                           orelha=orelha)
     if cicatriz is not None:
         cicatriz_pele(m, p, M, cicatriz)
     bmin = (-0.86 * e, -1.95 * e, -1.26 * e)
@@ -862,22 +871,23 @@ def cabeca(nome, p, cicatriz=None):
     out = {}
     M.modelo_pele = m
     malhas = H.malhar(m, bmin, bmax, passo, {"pele": tri(150000)}, suavizar={"pele": 1},
-                      extras={"pele": extra_pele(p, M)}, ao_escala=0.22)
+                      extras={"pele": R.extra_pele(p, M, fendas)}, ao_escala=0.22, margem=max(0.06, passo * 11.0))
     out["%s_cabeca__pele" % nome] = malhas["pele"]
     # pálpebras superiores + cílios
     cil = {}
     mp = palpebras(p, M, fendas, cil)
     ox, oy, oz = M.olho
     pm = H.malhar(mp, (-ox - 0.2 * e, oy - 0.1 * e, oz - 0.2 * e), (ox + 0.2 * e, oy + 0.2 * e, oz + 0.05 * e), 0.0028 * e * FATOR,
-                  {"palp": tri(16000)}, suavizar={"palp": 1}, ao_escala=0.12)
+                  {"palp": tri(16000)}, suavizar={"palp": 1}, ao_escala=0.12, extras={"palp": R.extra_palp(fendas, e)})
     out["%s_palpebras__pele" % nome] = pm["palp"]
-    out["%s_palpebras__cilios" % nome] = cilios_malha(fendas, cil, e, comp=p.get("cilios", 0.075))
-    # sobrancelhas
-    sm = sobrancelhas(m, p, M, cicatriz)
-    sb = H.malhar(sm, (-ox - 0.3 * e, oy + 0.05 * e, -1.08 * e), (ox + 0.3 * e, oy + 0.32 * e, -0.55 * e), 0.0024 * e * FATOR,
-                  {"sobr": tri(26000)}, suavizar={"sobr": 0}, ao_escala=0.08, extras={"sobr": extra_fios(sm.fios)})
-    if "sobr" in sb:
-        out["%s_cabeca__sobrancelha" % nome] = sb["sobr"]
+    import trimesh as _tm
+    cs = cilios_malha(fendas, cil, e, comp=p.get("cilios", 0.075))
+    ci = R.cilios_baixo(fendas, e, comp=p.get("cilios", 0.075) * 0.5)
+    cm = _tm.util.concatenate([cs, ci])
+    cm.visual.vertex_colors = np.concatenate([np.asarray(cs.visual.vertex_colors), np.asarray(ci.visual.vertex_colors)])
+    out["%s_palpebras__cilios" % nome] = cm
+    # sobrancelhas: fios (cartões) deitados sobre a pele
+    out["%s_cabeca__sobrancelha" % nome] = R.sobrancelha_fios(m, p, M, cicatriz)
     # boca por dentro
     bi = boca_interna(p, M)
     by = M.boca_y

@@ -404,8 +404,8 @@ def _soltas(m, estilo, e, rng, fios, esc, luzes):
         tt = np.linspace(0, 1, len(base))
         base = esc.assentar(base, (0.02 + 0.05 * tt) * e)
         n_ = esc.normal(base)
-        larg = r * e * 3.6 * np.interp(tt, [0, 0.15, 0.6, 1], [0.5, 1.0, 0.8, 0.12])
-        _fita_mecha(m, "cabelo", base, larg, 0.03 * e, n_, k=0.006 * e)
+        larg = r * e * 2.7 * np.interp(tt, [0, 0.15, 0.6, 1], [0.5, 1.0, 0.75, 0.1])
+        _fita_mecha(m, "cabelo", base, larg, 0.026 * e, n_, k=0.006 * e)
         luz = luz_fixa if luz_fixa is not None else (1.0 if rng.uniform() < luzes * 1.5 else 0.3)
         for i, (a_, b_) in enumerate(zip(base[:-1], base[1:])):
             fios.append((a_, b_, 0.45 + 0.55 * (i + 0.5) / (len(base) - 1), luz))
@@ -428,6 +428,44 @@ def angulo_tangente(n, d):
     return np.mod(ang, math.pi)
 
 
+def normais_suaves(malha, it=8):
+    """Média das normais dos vizinhos, 'it' vezes (grafo das arestas)."""
+    import scipy.sparse as sp
+    n = np.asarray(malha.vertex_normals, float).copy()
+    ar = np.asarray(malha.edges_unique)
+    nv = len(n)
+    W = sp.coo_matrix((np.ones(len(ar) * 2), (np.concatenate([ar[:, 0], ar[:, 1]]), np.concatenate([ar[:, 1], ar[:, 0]]))),
+                      shape=(nv, nv)).tocsr()
+    for _ in range(it):
+        n = n + W.dot(n) * 0.5
+        n /= np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-12)
+    return n
+
+
+def aparar_pescoco(malha, e, estilo):
+    """Tira os tufos que descem atrás do lóbulo da orelha até a altura da
+    mandíbula (de frente viravam uma mancha escura ao lado do rosto).
+    Cabelos longos ficam como estão. Mantém normais e cores dos vértices."""
+    import trimesh
+    if estilo.get("tipo") == "longo" or len(malha.faces) == 0:
+        return malha
+    v = np.asarray(malha.vertices)
+    f = np.asarray(malha.faces)
+    c = v[f].mean(1)
+    tira = (c[:, 1] < -0.36 * e) & (c[:, 2] < 0.32 * e) & (np.abs(c[:, 0]) > 0.3 * e)
+    if not tira.any():
+        return malha
+    f2 = f[~tira]
+    usados = np.unique(f2)
+    novo = -np.ones(len(v), int)
+    novo[usados] = np.arange(len(usados))
+    r = trimesh.Trimesh(v[usados], novo[f2], process=False)
+    r.vertex_normals = np.asarray(malha.vertex_normals)[usados]
+    if malha.visual.kind == "vertex":
+        r.visual.vertex_colors = np.asarray(malha.visual.vertex_colors)[usados]
+    return r
+
+
 def extra_cabelo(fios):
     """G = posição na mecha, B = ângulo do fio, A = sorteio/luzes."""
     a = np.array([f[0] for f in fios])
@@ -441,7 +479,24 @@ def extra_cabelo(fios):
     def f(malha, aval):
         from scipy.spatial import cKDTree
         v = np.asarray(malha.vertices)
-        n = np.asarray(malha.vertex_normals)
+        # normais suavizadas na própria malha: o volume do cabelo lê como uma
+        # massa penteada (as estrias e o brilho por fio vêm do shader), sem o
+        # amassado de papel das quinas entre as mechas
+        # normal de "volume": elipsoide do crânio em cima, cilindro vertical
+        # abaixo (rabo, mechas longas); misturada com a normal da mecha
+        # levemente suavizada (a média longa cruzava as duas faces das fitas)
+        c = np.zeros_like(v)
+        c[:, 1] = np.minimum(v[:, 1], 0.3)
+        nv_ = (v - c) / np.array([0.75, 1.0, 0.92]) ** 2
+        nv_ /= np.maximum(np.linalg.norm(nv_, axis=1, keepdims=True), 1e-9)
+        ng = normais_suaves(malha, 2)
+        d_ = (ng * nv_).sum(1)
+        ng = np.where((d_ < 0)[:, None], -ng, ng)
+        # peso contínuo: onde a fita fica de lado (normal ~ perpendicular ao
+        # volume) vale só a normal de volume, sem salto na troca de face
+        n = 0.5 * ng * np.abs(d_)[:, None] + 0.55 * nv_
+        n /= np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-9)
+        malha.vertex_normals = n
         dist, idx = cKDTree(meio).query(v)
         ang = angulo_tangente(n, dirs[idx])
         return np.clip(tt[idx], 0, 1), ang / math.pi, lz[idx]
@@ -451,40 +506,42 @@ def extra_cabelo(fios):
 # estilos (unidades da cabeça)
 ESTILOS = {
     # Vega: curto, grisalho, penteado para trás com risca lateral
-    "vega": {"tipo": "para_tras", "risca": 0.22, "entradas": 0.4, "touca": 0.0, "camadas": [
+    "vega": {"tipo": "para_tras", "risca": 0.22, "entradas": 0.4, "touca": 0.02, "camadas": [
         {"n": 420, "comp": 0.5, "raio": 0.055, "altura": -0.01, "comp_borda": 0.3, "caos": 0.04, "k": 0.004, "linha": True, "tufos": 0.14, "converge": 0.15},
         {"n": 300, "comp": 0.62, "raio": 0.045, "altura": 0.04, "volume": 0.04, "y_min": 0.6, "caos": 0.05, "k": 0.0035, "tufos": 0.1, "converge": 0.25}]},
     # piloto homem: loiro, curto-médio, texturizado, jogado para o lado, volume no topo
-    "piloto_homem": {"tipo": "lateral", "risca": -0.3, "entradas": 0.15, "baixa": 0.06, "touca": 0.028, "luzes": 0.0, "fita": 3.0, "camadas": [
-        {"n": 250, "comp": 0.38, "raio": 0.064, "altura": -0.004, "comp_borda": 0.5, "comp_lado": 0.3, "caos": 0.012, "ruido": 0.006, "k": 0.01,
+    # (mechas em tubo fundidas com k largo: massa penteada com sulcos, sem as
+    #  fitas lascadas de antes)
+    "piloto_homem": {"tipo": "lateral", "risca": -0.3, "entradas": 0.15, "baixa": 0.06, "touca": 0.028, "luzes": 0.0, "fita": False, "camadas": [
+        {"n": 250, "comp": 0.38, "raio": 0.064, "altura": -0.004, "comp_borda": 0.5, "comp_lado": 0.3, "caos": 0.008, "ruido": 0.003, "k": 0.032,
          "linha": True, "passo_linha": 3.0, "tufos": 0.1, "converge": 0.3},
-        {"n": 140, "comp": 0.74, "raio": 0.074, "altura": 0.04, "volume": 0.06, "y_min": 0.72, "caos": 0.015, "ruido": 0.006, "k": 0.01,
+        {"n": 140, "comp": 0.74, "raio": 0.074, "altura": 0.04, "volume": 0.06, "y_min": 0.72, "caos": 0.008, "ruido": 0.003, "k": 0.032,
          "passos": 10, "tufos": 0.08, "converge": 0.4},
-        {"n": 60, "comp": 0.64, "raio": 0.06, "altura": 0.085, "volume": 0.05, "y_min": 0.92, "caos": 0.018, "ruido": 0.006, "k": 0.008,
+        {"n": 60, "comp": 0.64, "raio": 0.06, "altura": 0.085, "volume": 0.05, "y_min": 0.92, "caos": 0.008, "ruido": 0.003, "k": 0.032,
          "passos": 9, "tufos": 0.12, "converge": 0.42}]},
     # piloto mulher: castanho escuro com mechas loiras, rabo de cavalo alto
-    "piloto_mulher": {"tipo": "rabo", "baixa": 0.05, "alvo": (0.0, 1.1, 0.46), "eixo_rabo": (0, 0.75, 1.0), "touca": 0.026, "luzes": 0.3, "fita": 2.6,
+    "piloto_mulher": {"tipo": "rabo", "baixa": 0.05, "alvo": (0.0, 1.1, 0.46), "eixo_rabo": (0, 0.75, 1.0), "touca": 0.026, "luzes": 0.3, "fita": False,
                       "n_rabo": 110, "setores_luz": (1, 3, 5),
                       "linha_rabo": [(0, 1.12, 0.5), (0, 1.34, 0.78), (0, 1.24, 1.16), (0, 0.72, 1.42), (0, -0.2, 1.46),
                                      (0, -1.1, 1.4), (0, -2.0, 1.44), (0, -2.8, 1.5)],
                       # mechas da frente (loiras) que escapam do rabo e emolduram o rosto até a mandíbula
-                      "soltas": [([(-0.3, 0.9, -0.8), (-0.48, 0.65, -0.8), (-0.57, 0.3, -0.76), (-0.58, 0.0, -0.72), (-0.54, -0.25, -0.72)], 0.026, 1.0),
-                                 ([(0.28, 0.91, -0.8), (0.46, 0.67, -0.8), (0.55, 0.33, -0.76), (0.56, 0.04, -0.72), (0.52, -0.18, -0.72)], 0.024, 1.0)],
+                      "soltas": [([(-0.32, 0.9, -0.78), (-0.52, 0.65, -0.66), (-0.64, 0.3, -0.5), (-0.68, 0.0, -0.42), (-0.64, -0.25, -0.4)], 0.026, 1.0),
+                                 ([(0.3, 0.91, -0.78), (0.5, 0.67, -0.66), (0.62, 0.33, -0.5), (0.66, 0.04, -0.42), (0.62, -0.18, -0.4)], 0.024, 1.0)],
                       "camadas": [
-                          {"n": 380, "comp": 1.1, "raio": 0.058, "altura": -0.004, "caos": 0.02, "k": 0.008, "passos": 11, "linha": True,
+                          {"n": 380, "comp": 1.1, "raio": 0.058, "altura": -0.004, "caos": 0.01, "k": 0.026, "passos": 11, "linha": True,
                            "passo_linha": 2.6, "tufos": 0.1, "converge": 0.1},
-                          {"n": 200, "comp": 1.1, "raio": 0.045, "altura": 0.03, "caos": 0.025, "k": 0.006, "passos": 11, "tufos": 0.1,
+                          {"n": 200, "comp": 1.1, "raio": 0.045, "altura": 0.03, "caos": 0.01, "k": 0.026, "passos": 11, "tufos": 0.1,
                            "converge": 0.12}]},
     # Lira: coque alto
     "lira": {"tipo": "coque", "alvo": (0.0, 0.7, 0.78), "raio_coque": 0.24, "eixo_coque": (0, 0.5, 1.0), "touca": 0.0, "baixa": 0.03,
-             "soltas": [([(-0.44, 0.82, -0.74), (-0.58, 0.5, -0.72), (-0.64, 0.15, -0.66), (-0.62, -0.2, -0.64)], 0.022)],
+             "soltas": [([(-0.5, 0.82, -0.62), (-0.64, 0.5, -0.5), (-0.7, 0.15, -0.42), (-0.68, -0.2, -0.4)], 0.022)],
              "camadas": [
         {"n": 420, "comp": 0.95, "raio": 0.05, "altura": -0.01, "caos": 0.03, "k": 0.004, "passos": 11, "linha": True, "tufos": 0.12, "converge": 0.08},
         {"n": 280, "comp": 1.0, "raio": 0.034, "altura": 0.03, "caos": 0.04, "k": 0.003, "passos": 11, "tufos": 0.1, "converge": 0.1}]},
     "imperador_3": {"tipo": "coque", "alvo": (0.0, 1.05, 0.55), "raio_coque": 0.2, "eixo_coque": (0, 1.0, 0.6), "touca": 0.0, "camadas": [
         {"n": 420, "comp": 1.0, "raio": 0.045, "altura": -0.01, "caos": 0.02, "k": 0.004, "passos": 11, "linha": True, "tufos": 0.12, "converge": 0.05}]},
     # imperador: cabelo longo, liso, caindo atrás dos ombros
-    "imperador_1": {"tipo": "longo", "risca": 0.0, "touca": 0.0, "camadas": [
+    "imperador_1": {"tipo": "longo", "risca": 0.0, "touca": 0.02, "camadas": [
         {"n": 380, "comp": 2.6, "raio": 0.06, "altura": -0.01, "caos": 0.03, "k": 0.005, "passos": 16, "linha": True, "tufos": 0.1, "converge": 0.12},
         {"n": 260, "comp": 2.7, "raio": 0.042, "altura": 0.04, "caos": 0.04, "k": 0.004, "passos": 16, "tufos": 0.1, "converge": 0.15}]},
 }

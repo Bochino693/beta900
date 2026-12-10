@@ -46,6 +46,9 @@ const FILEIRAS := [
 ]
 
 var _caixas: Dictionary = {}   # variante de prédio -> AABB do modelo
+## Vida mecânica solta na cidade (FaunaFerrum). null com --sem_fauna e
+## --sem_ambiente_vivo juntos.
+var fauna: FaunaFerrum = null
 
 
 func _tipos_para_aquecer() -> Array:
@@ -131,6 +134,14 @@ func _configurar_ambiente() -> void:
 	for v in ModelosFerrum.PREDIOS:
 		var m := ModelosFerrum.malha("predio_%d" % v)
 		_caixas[v] = m.get_aabb() if m != null else AABB(Vector3(-8, 0, -10), Vector3(16, 30, 20))
+	# fauna mecânica e cenário vivo (os bichos só com modelos3d/fauna_ferrum.glb)
+	fauna = FaunaFerrum.instalar(self)
+
+
+func explodir_bomba(pos: Vector3) -> void:
+	super(pos)
+	if fauna != null:
+		fauna.explosao(pos)
 
 
 ## Torres e robôs pisam no viaduto; fora dele, no chão da cidade.
@@ -217,14 +228,19 @@ func _gerar_trecho(raiz: Node3D, z0: float, z1: float, indice: int) -> void:
 	var d := -z0
 	var forja := d > 4250.0
 	var zc := (z0 + z1) * 0.5
+	# passagem do guindarrão (colosso da fauna): sem telão, arco, guindaste de
+	# doca nem obstáculos, que cruzariam as vigas e as pernas dele
+	var zona := fauna != null and fauna.zona_colosso(z0, z1)
 	# faixas de z já ocupadas em cada fileira (telão, tanques, chaminé, forja)
 	var reservas: Array = [[], [], [], [], []]
 	_viaduto(raiz, z0, z1, indice)
-	if indice % 4 == 1:
+	if indice % 4 == 1 and not zona:
 		_telao(raiz, zc, indice)
 		reservas[0].append(Vector2(zc - 16.0, zc + 16.0))
 	if forja:
-		if indice % 2 == 1:
+		if zona:
+			pass
+		elif indice % 2 == 1:
 			_alto_forno(raiz, zc)
 			reservas[0].append(Vector2(z1 - 10.0, z0 + 10.0))
 			reservas[1].append(Vector2(z1 - 10.0, z0 + 10.0))
@@ -236,8 +252,10 @@ func _gerar_trecho(raiz: Node3D, z0: float, z1: float, indice: int) -> void:
 		_chamine(raiz, r, z0, z1, reservas[1], dens)
 	_cidade(raiz, r, z0, z1, indice, dens, reservas)
 	_margem_lago(raiz, r, z0, z1, indice, dens)
+	if fauna != null:
+		fauna.gerar_trecho(indice, z0, z1)
 	# --- obstáculos
-	if not trecho_livre_para_obstaculos(z0):
+	if not trecho_livre_para_obstaculos(z0) or zona:
 		return
 	var sorteio := r.randf()
 	if sorteio < 0.18:
@@ -303,6 +321,8 @@ func _cidade(raiz: Node3D, r: RandomNumberGenerator, z0: float, z1: float, indic
 			(dest[chave] as Array).append(par[1])
 			if f == 0:
 				frente_predios.append(par)
+	if fauna != null:
+		fauna.anotar_predios(frente_predios, _caixas)
 	# arranha-céu distante (silhueta na fuligem)
 	var v_alto: int = 1 if indice % 2 == 0 else 4
 	var s_alto := r.randf_range(2.6, 3.6)
@@ -431,7 +451,8 @@ func _margem_lago(raiz: Node3D, r: RandomNumberGenerator, z0: float, z1: float, 
 				vapor.lifetime = 7.0
 				raiz.add_child(vapor)
 		2:
-			_guindaste_fixo(raiz, r, r.randf_range(48.0, 80.0), r.randf_range(z1, z0))
+			if fauna == null or not fauna.zona_colosso(z0, z1):
+				_guindaste_fixo(raiz, r, r.randf_range(48.0, 80.0), r.randf_range(z1, z0))
 		_:
 			_cacamba(raiz, r, r.randf_range(55.0, 110.0), r.randf_range(z1 + 8.0, z0 - 8.0))
 	# fábricas na margem oposta (galpão de dente de serra e chaminés)

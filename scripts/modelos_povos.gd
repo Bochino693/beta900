@@ -653,6 +653,15 @@ void vertex() {
 	n_rep = NORMAL;
 	float a = -abre_boca * COLOR.a;
 	if (abs(a) > 0.0001) {
+		// a boca abre em elipse: inteira no meio, quase nada nas comissuras.
+		// Sem isso o lábio de baixo desce reto até o canto e os triângulos
+		// que ligam os cantos esticam em faixas de pele.
+		float esc = clamp((origem.y - dobradica.y) / 0.006, 0.7, 1.4);
+		vec3 pc = p_rep / esc;
+		float lx = clamp(abs(pc.x) / 2.75, 0.0, 1.0);
+		float lente = 0.1 + 0.9 * sqrt(1.0 - lx * lx);
+		float banda = smoothstep(-8.6, -6.2, pc.y) * smoothstep(-6.5, -8.8, pc.z);
+		a *= mix(1.0, lente, banda);
 		vec3 q = VERTEX - dobradica;
 		float c = cos(a), s = sin(a);
 		VERTEX = dobradica + vec3(q.x, q.y * c - q.z * s, q.y * s + q.z * c);
@@ -672,7 +681,7 @@ void fragment() {
 	if (abre_boca > 0.002) {
 		float ex = length(dFdx(p_obj)) * 100.0 / max(length(dFdx(p_rep)), 1e-5);
 		float ey = length(dFdy(p_obj)) * 100.0 / max(length(dFdy(p_rep)), 1e-5);
-		float zona = (1.0 - smoothstep(2.7, 3.4, abs(p_rep.x))) * smoothstep(-6.2, -5.4, p_rep.y) * smoothstep(-3.1, -3.6, p_rep.y);
+		float zona = (1.0 - smoothstep(2.4, 2.95, abs(p_rep.x))) * smoothstep(-6.2, -5.4, p_rep.y) * smoothstep(-3.1, -3.6, p_rep.y);
 		esticado = smoothstep(1.6, 2.4, max(ex, ey)) * zona;
 		if (esticado > 0.5 && p_rep.z < -9.75) {
 			discard;
@@ -730,6 +739,9 @@ void fragment() {
 	// a face interna dos lábios fica vermelha e úmida; mais para dentro, escuro
 	float fundo = smoothstep(-9.5, -8.3, p_rep.z);
 	vec3 interior = mix(labio.rgb * vec3(0.62, 0.42, 0.42), vec3(0.09, 0.025, 0.025), fundo);
+	// o que ainda estica nos cantos é a dobra da comissura, na sombra: escura,
+	// não uma faixa de lábio rosado
+	interior = mix(interior, mix(labio.rgb * vec3(0.3, 0.16, 0.16), vec3(0.05, 0.015, 0.015), 0.55), esticado);
 	cav = max(cav, esticado);
 	c = mix(c, interior, cav);
 	ALBEDO = c;

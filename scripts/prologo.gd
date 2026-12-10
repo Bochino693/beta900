@@ -1442,10 +1442,11 @@ func _montar_entrega(r: Node3D) -> Callable:
 	var pos_sol := Vector3(-5200, 1400, -3600)
 	_sol(r, pos_sol, Color(1.0, 0.86, 0.72), 0.55)
 	_estrela(r, pos_sol, 70.0, 4.0)
-	_planeta(r, "ferrum", 1500.0, Vector3(2600, -1500, -4300), pos_sol, 128, 0.003)
-	_piso_espelhado(r, 300.0)
+	# Ferrum e a frota que sobrou aparecem pela boca do hangar (+Z)
+	_planeta(r, "ferrum", 1500.0, Vector3(1700, 350, 4950), pos_sol, 128, 0.003)
+	_hangar_esperanca(r)
 	# a frota que sobrou, reagrupada ao longe
-	for par in [[Vector3(-170.0, 46.0, -260.0), 0.0], [Vector3(230.0, 70.0, -420.0), 0.5]]:
+	for par in [[Vector3(-90.0, 40.0, 300.0), 0.4], [Vector3(140.0, 62.0, 460.0), -0.3]]:
 		var f: Variant = Modelos.do_modulo("criar", "teg_fragata")
 		if f is Node3D:
 			var fr := f as Node3D
@@ -1495,6 +1496,8 @@ func _montar_entrega(r: Node3D) -> Callable:
 	# faixas de pouso do convés
 	for i in 22:
 		var z := -46.0 + i * 4.4
+		if z < -36.0 or z > 38.0:
+			continue
 		for lado: float in [-1.0, 1.0]:
 			Saque.caixa(st_luz if i % 2 == 0 else st_ambar, Vector3(0.9, 0.04, 0.22), 0.01, Transform3D(Basis.IDENTITY, Vector3(lado * 13.5, 0.02, z)))
 	var m_mesa := Modelos.shader_mat("casco", {"cor": Color(0.19, 0.2, 0.22), "cor_ventre": Color(0.16, 0.17, 0.19), "metal": 0.65, "rugos": 0.32,
@@ -1607,6 +1610,157 @@ func _montar_entrega(r: Node3D) -> Callable:
 			_camera.position = Vector3(lerpf(-6.5, -5.2, u3), lerpf(1.25, 1.6, u3), lerpf(-9.5, -8.2, u3))
 			_camera.look_at(Vector3(0.4, 2.0, -0.6), Vector3.UP)
 			_camera.fov = 44.0
+
+
+## Campo de força que segura a atmosfera na boca do hangar: quase invisível,
+## com faixas lentas subindo e a borda acesa junto aos emissores.
+const _SH_CAMPO_HANGAR := """
+shader_type spatial;
+render_mode unshaded, blend_add, depth_draw_never, cull_disabled, shadows_disabled, fog_disabled;
+uniform vec3 cor : source_color = vec3(0.3, 0.65, 1.0);
+void fragment() {
+	float d_borda = min(min(UV.x, 1.0 - UV.x), 1.0 - UV.y);
+	float borda = smoothstep(0.03, 0.0, d_borda);
+	float faixa = smoothstep(0.82, 1.0, sin(UV.y * 14.0 - TIME * 0.9) * 0.5 + 0.5);
+	float onda = 0.5 + 0.5 * sin(UV.x * 7.0 + UV.y * 3.0 + TIME * 0.5);
+	float rasante = 1.0 - abs(dot(normalize(NORMAL), VIEW));
+	ALBEDO = cor * (0.012 + faixa * onda * 0.035 + borda * 0.3 + rasante * 0.04);
+}
+"""
+
+## O convés de popa da Esperança em volta da mesa giratória: piso em placas,
+## paredes com nervuras, passarelas e portas de manutenção, vigas e calhas de
+## luz no teto, anteparo de fundo e a boca aberta para o espaço em +Z, fechada
+## por um campo de força. Nada aqui faz sombra (o sol entra pela popa).
+func _hangar_esperanca(r: Node3D) -> void:
+	const MX := 20.0      # meia largura (as paredes ficam em x = ±MX)
+	const Z0 := -38.0     # anteparo do fundo
+	const Z1 := 34.0      # boca do hangar
+	const H := 12.0       # pé-direito
+	var meio := (Z0 + Z1) * 0.5
+	var comp := Z1 - Z0
+	var I := Basis.IDENTITY
+	var st_piso := SurfaceTool.new()
+	var st_piso2 := SurfaceTool.new()
+	var st_par := SurfaceTool.new()
+	var st_det := SurfaceTool.new()
+	var st_luz := SurfaceTool.new()
+	var st_ambar := SurfaceTool.new()
+	for st: SurfaceTool in [st_piso, st_piso2, st_par, st_det, st_luz, st_ambar]:
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	# piso: placas de 5 x 6 m em xadrez de dois tons, com uma rampa de 6 m
+	# para fora da boca; olhais de amarração nos cantos
+	for i in 8:
+		for j in 13:
+			var c := Vector3(-MX + 2.5 + i * 5.0, -0.03, Z0 + 3.0 + j * 6.0)
+			Saque.caixa(st_piso if (i + j) % 2 == 0 else st_piso2, Vector3(4.94, 0.06, 5.94), 0.02, Transform3D(I, c))
+			if i > 0 and j > 0 and absf(c.x - 2.5) > 7.0:
+				Saque.caixa(st_det, Vector3(0.34, 0.05, 0.34), 0.015, Transform3D(I, Vector3(c.x - 2.5, 0.01, c.z - 3.0)))
+	# paredes
+	for lado: float in [-1.0, 1.0]:
+		var xp := lado * MX
+		Saque.caixa(st_par, Vector3(0.6, H + 0.6, comp), 0.05, Transform3D(I, Vector3(xp + lado * 0.3, H * 0.5, meio)))
+		# rodapé chanfrado e a linha-guia de luz rente ao piso
+		Saque.caixa(st_par, Vector3(1.2, 1.2, comp), 0.08, Transform3D(Basis(Vector3.BACK, lado * 0.55), Vector3(xp - lado * 0.25, 0.3, meio)))
+		Saque.caixa(st_luz, Vector3(0.08, 0.05, comp - 2.0), 0.01, Transform3D(I, Vector3(xp - lado * 1.0, 0.04, meio)))
+		# nervuras a cada 6 m, com mão-francesa até a viga do teto
+		for k in 13:
+			var z := Z0 + k * 6.0
+			Saque.caixa(st_det, Vector3(1.3, H, 1.0), 0.08, Transform3D(I, Vector3(xp - lado * 0.65, H * 0.5, z)))
+			Saque.caixa(st_det, Vector3(0.6, 2.6, 0.7), 0.06, Transform3D(Basis(Vector3.BACK, lado * 0.785), Vector3(xp - lado * 1.85, H - 1.55, z)))
+		# entre as nervuras: painel recuado com calha de luz; embaixo, porta de
+		# manutenção (luz âmbar em cima) ou armário de ferramentas, alternados
+		for k in 12:
+			var zc := Z0 + 3.0 + k * 6.0
+			Saque.caixa(st_det, Vector3(0.22, 3.4, 4.5), 0.05, Transform3D(I, Vector3(xp - lado * 0.11, 8.9, zc)))
+			Saque.caixa(st_luz, Vector3(0.06, 0.12, 4.3), 0.01, Transform3D(I, Vector3(xp - lado * 0.05, 10.85, zc)))
+			if k % 2 == 0:
+				Saque.caixa(st_det, Vector3(0.28, 3.4, 2.6), 0.05, Transform3D(I, Vector3(xp - lado * 0.14, 1.7, zc)))
+				Saque.caixa(st_par, Vector3(0.1, 3.2, 0.06), 0.01, Transform3D(I, Vector3(xp - lado * 0.3, 1.7, zc)))
+				Saque.caixa(st_ambar, Vector3(0.08, 0.1, 1.1), 0.01, Transform3D(I, Vector3(xp - lado * 0.3, 3.6, zc)))
+			else:
+				Saque.caixa(st_det, Vector3(1.1, 2.1, 3.6), 0.08, Transform3D(I, Vector3(xp - lado * 0.55, 1.05, zc)))
+				Saque.caixa(st_luz, Vector3(0.04, 0.5, 0.3), 0.01, Transform3D(I, Vector3(xp - lado * 1.11, 1.5, zc + 1.2)))
+		# passarela a 5,6 m: piso, guarda-corpo e a luz por baixo
+		var xc := xp - lado * 2.3
+		Saque.caixa(st_det, Vector3(2.0, 0.16, comp), 0.03, Transform3D(I, Vector3(xc, 5.6, meio)))
+		Saque.caixa(st_luz, Vector3(0.1, 0.04, comp - 1.0), 0.01, Transform3D(I, Vector3(xc, 5.5, meio)))
+		for y: float in [6.15, 6.65]:
+			Saque.caixa(st_det, Vector3(0.06, 0.06, comp), 0.01, Transform3D(I, Vector3(xp - lado * 3.25, y, meio)))
+		for k in 25:
+			Saque.caixa(st_det, Vector3(0.07, 1.0, 0.07), 0.01, Transform3D(I, Vector3(xp - lado * 3.25, 6.18, Z0 + 0.5 + k * 2.95)))
+	# teto: chapa contínua, vigas sobre as nervuras, longarinas e calhas de luz
+	Saque.caixa(st_par, Vector3(MX * 2.0 + 1.2, 0.5, comp), 0.05, Transform3D(I, Vector3(0, H + 0.25, meio)))
+	for k in 13:
+		Saque.caixa(st_det, Vector3(MX * 2.0, 0.9, 0.8), 0.06, Transform3D(I, Vector3(0, H - 0.45, Z0 + k * 6.0)))
+	for xl: float in [-12.0, -4.0, 4.0, 12.0]:
+		Saque.caixa(st_det, Vector3(0.7, 0.6, comp), 0.05, Transform3D(I, Vector3(xl, H - 0.3, meio)))
+	for k in 12:
+		for xl: float in [-8.0, 0.0, 8.0]:
+			Saque.caixa(st_luz, Vector3(3.2, 0.05, 0.45), 0.01, Transform3D(I, Vector3(xl, H - 0.03, Z0 + 3.0 + k * 6.0)))
+	# anteparo do fundo com a porta blindada
+	Saque.caixa(st_par, Vector3(MX * 2.0, H, 0.8), 0.06, Transform3D(I, Vector3(0, H * 0.5, Z0 - 0.4)))
+	for lado: float in [-1.0, 1.0]:
+		Saque.caixa(st_det, Vector3(6.9, 8.0, 0.4), 0.06, Transform3D(I, Vector3(lado * 3.5, 4.0, Z0 + 0.15)))
+	Saque.caixa(st_ambar, Vector3(14.0, 0.12, 0.1), 0.01, Transform3D(I, Vector3(0, 8.25, Z0 + 0.4)))
+	# boca do hangar: pilares e verga pesados, soleira, emissores do campo e
+	# a faixa âmbar de sinalização na verga
+	Saque.caixa(st_par, Vector3(MX * 2.0 + 5.0, 2.6, 3.2), 0.12, Transform3D(I, Vector3(0, H + 0.3, Z1)))
+	Saque.caixa(st_ambar, Vector3(MX * 2.0 - 1.0, 0.1, 0.16), 0.01, Transform3D(I, Vector3(0, H - 1.02, Z1 - 1.5)))
+	Saque.caixa(st_det, Vector3(MX * 2.0, 0.22, 2.4), 0.05, Transform3D(I, Vector3(0, 0.0, Z1)))
+	for lado: float in [-1.0, 1.0]:
+		Saque.caixa(st_par, Vector3(3.2, H + 1.6, 3.2), 0.12, Transform3D(I, Vector3(lado * (MX + 0.9), (H + 1.6) * 0.5, Z1)))
+		for y: float in [1.4, 4.2, 7.0, 9.8]:
+			Saque.caixa(st_det, Vector3(0.5, 0.9, 0.6), 0.04, Transform3D(I, Vector3(lado * (MX - 0.95), y, Z1 - 0.2)))
+			Saque.caixa(st_luz, Vector3(0.12, 0.6, 0.12), 0.01, Transform3D(I, Vector3(lado * (MX - 1.25), y, Z1 - 0.2)))
+	var m_piso := Modelos.shader_mat("casco", {"cor": Color(0.15, 0.16, 0.18), "cor_ventre": Color(0.15, 0.16, 0.18), "metal": 0.6, "rugos": 0.3,
+		"desgaste": 0.55, "sujeira": 0.5, "paineis": 0.0, "variacao": 0.04})
+	var m_piso2 := Modelos.shader_mat("casco", {"cor": Color(0.12, 0.13, 0.15), "cor_ventre": Color(0.12, 0.13, 0.15), "metal": 0.6, "rugos": 0.36,
+		"desgaste": 0.5, "sujeira": 0.55, "paineis": 0.0, "variacao": 0.04})
+	var m_par := Modelos.shader_mat("casco", {"cor": Color(0.2, 0.22, 0.25), "cor_ventre": Color(0.17, 0.18, 0.21), "metal": 0.5, "rugos": 0.42,
+		"desgaste": 0.35, "sujeira": 0.4, "paineis": 0.7, "escala_painel": 0.9, "variacao": 0.06})
+	var m_det := Modelos.shader_mat("casco", {"cor": Color(0.32, 0.34, 0.37), "cor_ventre": Color(0.28, 0.29, 0.32), "cor_metal": Color(0.75, 0.76, 0.78),
+		"metal": 0.7, "rugos": 0.32, "desgaste": 0.7, "sujeira": 0.35, "paineis": 0.0})
+	for par in [[st_piso, m_piso], [st_piso2, m_piso2], [st_par, m_par], [st_det, m_det],
+			[st_luz, Modelos.brilho(Color(0.55, 0.85, 1.0), 2.6)], [st_ambar, Modelos.brilho(Color(1.0, 0.55, 0.15), 2.6)]]:
+		var mi := MeshInstance3D.new()
+		mi.mesh = (par[0] as SurfaceTool).commit()
+		mi.material_override = par[1]
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		r.add_child(mi)
+	# o campo de força na boca
+	var campo := MeshInstance3D.new()
+	var qm := QuadMesh.new()
+	qm.size = Vector2(MX * 2.0 - 1.6, H - 1.0)
+	campo.mesh = qm
+	var mc := ShaderMaterial.new()
+	mc.shader = Shader.new()
+	mc.shader.code = _SH_CAMPO_HANGAR
+	campo.material_override = mc
+	campo.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	campo.position = Vector3(0, (H - 1.0) * 0.5, Z1 - 0.2)
+	r.add_child(campo)
+	# o nome do convés pintado na verga, de frente para quem está no hangar
+	var placa := Label3D.new()
+	placa.text = "ESPERANÇA · CONVÉS DE POPA 7"
+	placa.font = UI.fonte_titulo()
+	placa.font_size = 64
+	placa.pixel_size = 0.014
+	placa.modulate = Color(0.85, 0.88, 0.92, 0.85)
+	placa.outline_size = 0
+	placa.shaded = true
+	placa.position = Vector3(0, H + 0.35, Z1 - 1.62)
+	placa.rotation.y = PI
+	r.add_child(placa)
+	# luzes de preenchimento frias (o teto "acende" o convés)
+	for z: float in [-14.0, 16.0]:
+		var l := OmniLight3D.new()
+		l.light_color = Color(0.6, 0.78, 1.0)
+		l.omni_range = 26.0
+		l.omni_attenuation = 1.4
+		l.light_energy = 0.55
+		l.position = Vector3(0, H - 1.5, z)
+		r.add_child(l)
 
 
 # -----------------------------------------------------------------------------

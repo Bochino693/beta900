@@ -231,7 +231,7 @@
   "arquivo": "audio/vozes/11af24ac8ce1.ogg",
   "genero": "ambos",
   "titulo": "TALASSOR, O REI DOS MARES",
-  "origem": "fase_base.gd:748"
+  "origem": "fase_base.gd:750"
  },
  {
   "chave": "6c66da022b06",
@@ -240,7 +240,7 @@
   "arquivo": "audio/vozes/6c66da022b06.ogg",
   "genero": "ambos",
   "titulo": "VESPA-RAINHA COLOSSAL",
-  "origem": "fase_base.gd:748"
+  "origem": "fase_base.gd:750"
  },
  {
   "chave": "170e7fb9c866",
@@ -249,7 +249,7 @@
   "arquivo": "audio/vozes/170e7fb9c866.ogg",
   "genero": "ambos",
   "titulo": "FRAGATA CORSÁRIA",
-  "origem": "fase_base.gd:748"
+  "origem": "fase_base.gd:750"
  },
  {
   "chave": "edc917c16cce",
@@ -258,7 +258,7 @@
   "arquivo": "audio/vozes/edc917c16cce.ogg",
   "genero": "ambos",
   "titulo": "OLHO DA NEBULOSA",
-  "origem": "fase_base.gd:748"
+  "origem": "fase_base.gd:750"
  },
  {
   "chave": "957b6ecaa81a",
@@ -267,7 +267,7 @@
   "arquivo": "audio/vozes/957b6ecaa81a.ogg",
   "genero": "ambos",
   "titulo": "O GRANDE SOLDADOR",
-  "origem": "fase_base.gd:748"
+  "origem": "fase_base.gd:750"
  },
  {
   "chave": "9f862e1939d4",
@@ -276,7 +276,7 @@
   "arquivo": "audio/vozes/9f862e1939d4.ogg",
   "genero": "ambos",
   "titulo": "ENCOURAÇADO FORNALHA",
-  "origem": "fase_base.gd:748"
+  "origem": "fase_base.gd:750"
  },
  {
   "chave": "1bbc8f12b69d",
@@ -285,7 +285,7 @@
   "arquivo": "audio/vozes/1bbc8f12b69d.ogg",
   "genero": "ambos",
   "titulo": "IGNAR, O SENHOR DAS BRASAS",
-  "origem": "fase_base.gd:748"
+  "origem": "fase_base.gd:750"
  },
  {
   "chave": "154abc9c785f",
@@ -294,7 +294,7 @@
   "arquivo": "audio/vozes/154abc9c785f.ogg",
   "genero": "ambos",
   "titulo": "COMETA-FORTALEZA",
-  "origem": "fase_base.gd:748"
+  "origem": "fase_base.gd:750"
  },
  {
   "chave": "43ee180fb585",
@@ -303,7 +303,7 @@
   "arquivo": "audio/vozes/43ee180fb585.ogg",
   "genero": "ambos",
   "titulo": "BÓREA, A SERPENTE DO INVERNO",
-  "origem": "fase_base.gd:748"
+  "origem": "fase_base.gd:750"
  },
  {
   "chave": "15370a527c61",
@@ -312,7 +312,7 @@
   "arquivo": "audio/vozes/15370a527c61.ogg",
   "genero": "ambos",
   "titulo": "ARRAIA DE PLASMA",
-  "origem": "fase_base.gd:748"
+  "origem": "fase_base.gd:750"
  },
  {
   "chave": "1f0a804c13d5",
@@ -321,7 +321,7 @@
   "arquivo": "audio/vozes/1f0a804c13d5.ogg",
   "genero": "ambos",
   "titulo": "KHEPRAX, O ESCARAVELHO-REI",
-  "origem": "fase_base.gd:748"
+  "origem": "fase_base.gd:750"
  },
  {
   "chave": "b78998b1471f",
@@ -330,7 +330,7 @@
   "arquivo": "audio/vozes/b78998b1471f.ogg",
   "genero": "ambos",
   "titulo": "HIDRA DE CRISTAL",
-  "origem": "fase_base.gd:748"
+  "origem": "fase_base.gd:750"
  },
  {
   "chave": "fa1c39ef6647",
@@ -339,7 +339,7 @@
   "arquivo": "audio/vozes/fa1c39ef6647.ogg",
   "genero": "ambos",
   "titulo": "O ARQUITETO",
-  "origem": "fase_base.gd:748"
+  "origem": "fase_base.gd:750"
  },
  {
   "chave": "45027cd4639c",
@@ -348,7 +348,7 @@
   "arquivo": "audio/vozes/45027cd4639c.ogg",
   "genero": "ambos",
   "titulo": "O ARAUTO SUPREMO",
-  "origem": "fase_base.gd:748"
+  "origem": "fase_base.gd:750"
  },
  {
   "chave": "03660d300b9b",
@@ -357,7 +357,7 @@
   "arquivo": "audio/vozes/03660d300b9b.ogg",
   "genero": "ambos",
   "titulo": "OS IMPERADORES SUPREMOS",
-  "origem": "fase_base.gd:748"
+  "origem": "fase_base.gd:750"
  },
  {
   "chave": "df031d0dda9d",
@@ -366,7 +366,7 @@
   "arquivo": "audio/vozes/df031d0dda9d.ogg",
   "genero": "ambos",
   "titulo": "ALMIRANTE VEGA — NAVE-HOSPITAL ESPERANÇA",
-  "origem": "fase_cristal.gd:231"
+  "origem": "fase_cristal.gd:243"
  },
  {
   "chave": "183c0e7ad315",
@@ -375,7 +375,7 @@
   "arquivo": "audio/vozes/183c0e7ad315.ogg",
   "genero": "ambos",
   "titulo": "DRA. LIRA SOREN — CIÊNCIA DA TEG",
-  "origem": "fase_cristal.gd:245"
+  "origem": "fase_cristal.gd:257"
  },
  {
   "chave": "ab9f0fc6b348",
@@ -384,7 +384,7 @@
   "arquivo": "audio/vozes/ab9f0fc6b348.ogg",
   "genero": "ambos",
   "titulo": "ALMIRANTE VEGA — NAVE-HOSPITAL ESPERANÇA",
-  "origem": "fase_cristal.gd:258"
+  "origem": "fase_cristal.gd:270"
  },
  {
   "chave": "1874f5ec514e",
@@ -393,7 +393,7 @@
   "arquivo": "audio/vozes/ayla_moreno/1874f5ec514e.ogg",
   "genero": "homem",
   "titulo": "SINAL INTERCEPTADO — ORIGEM: ALÉM DO PORTAL",
-  "origem": "fase_cristal.gd:269"
+  "origem": "fase_cristal.gd:281"
  },
  {
   "chave": "2fa862d66ad3",
@@ -402,7 +402,7 @@
   "arquivo": "audio/vozes/caio_moreno/2fa862d66ad3.ogg",
   "genero": "mulher",
   "titulo": "SINAL INTERCEPTADO — ORIGEM: ALÉM DO PORTAL",
-  "origem": "fase_cristal.gd:269"
+  "origem": "fase_cristal.gd:281"
  },
  {
   "chave": "b4c2ba441442",
@@ -411,7 +411,7 @@
   "arquivo": "audio/vozes/b4c2ba441442.ogg",
   "genero": "homem",
   "titulo": "DRA. LIRA SOREN — CIÊNCIA DA TEG",
-  "origem": "fase_cristal.gd:330"
+  "origem": "fase_cristal.gd:342"
  },
  {
   "chave": "322827e5b671",
@@ -420,7 +420,7 @@
   "arquivo": "audio/vozes/322827e5b671.ogg",
   "genero": "mulher",
   "titulo": "DRA. LIRA SOREN — CIÊNCIA DA TEG",
-  "origem": "fase_cristal.gd:330"
+  "origem": "fase_cristal.gd:342"
  },
  {
   "chave": "246d717efbfd",
@@ -429,7 +429,7 @@
   "arquivo": "audio/vozes/ayla_moreno/246d717efbfd.ogg",
   "genero": "homem",
   "titulo": "ALA — {ALA}",
-  "origem": "fase_deserto.gd:159"
+  "origem": "fase_deserto.gd:171"
  },
  {
   "chave": "246d717efbfd",
@@ -438,7 +438,7 @@
   "arquivo": "audio/vozes/caio_moreno/246d717efbfd.ogg",
   "genero": "mulher",
   "titulo": "ALA — {ALA}",
-  "origem": "fase_deserto.gd:159"
+  "origem": "fase_deserto.gd:171"
  },
  {
   "chave": "a4f6dbd0e1af",
@@ -447,7 +447,7 @@
   "arquivo": "audio/vozes/a4f6dbd0e1af.ogg",
   "genero": "ambos",
   "titulo": "SINAL DA TEG",
-  "origem": "fase_deserto.gd:196"
+  "origem": "fase_deserto.gd:208"
  },
  {
   "chave": "bae3b9ef0f24",
@@ -456,7 +456,7 @@
   "arquivo": "audio/vozes/bae3b9ef0f24.ogg",
   "genero": "ambos",
   "titulo": "DRA. LIRA SOREN — CIÊNCIA DA TEG",
-  "origem": "fase_deserto.gd:268"
+  "origem": "fase_deserto.gd:280"
  },
  {
   "chave": "5f6fdab76e95",
@@ -465,7 +465,7 @@
   "arquivo": "audio/vozes/5f6fdab76e95.ogg",
   "genero": "ambos",
   "titulo": "CAPITÃ SALAZAR — 7ª ESQUADRA DA TEG",
-  "origem": "fase_gelo.gd:399"
+  "origem": "fase_gelo.gd:407"
  },
  {
   "chave": "eedd43558dff",
@@ -474,7 +474,7 @@
   "arquivo": "audio/vozes/eedd43558dff.ogg",
   "genero": "ambos",
   "titulo": "CAPITÃ SALAZAR — 7ª ESQUADRA DA TEG",
-  "origem": "fase_gelo.gd:416"
+  "origem": "fase_gelo.gd:424"
  },
  {
   "chave": "3fdf912d1634",
@@ -483,7 +483,7 @@
   "arquivo": "audio/vozes/ayla_moreno/3fdf912d1634.ogg",
   "genero": "homem",
   "titulo": "SINAL FRACO — FREQUÊNCIA DO ESQUADRÃO CORVO",
-  "origem": "fase_gelo.gd:430"
+  "origem": "fase_gelo.gd:438"
  },
  {
   "chave": "5aae40ec7aa0",
@@ -492,7 +492,7 @@
   "arquivo": "audio/vozes/caio_moreno/5aae40ec7aa0.ogg",
   "genero": "mulher",
   "titulo": "SINAL FRACO — FREQUÊNCIA DO ESQUADRÃO CORVO",
-  "origem": "fase_gelo.gd:430"
+  "origem": "fase_gelo.gd:438"
  },
  {
   "chave": "40c016b5cbe7",
@@ -501,7 +501,7 @@
   "arquivo": "audio/vozes/40c016b5cbe7.ogg",
   "genero": "ambos",
   "titulo": "CAPITÃ SALAZAR — 7ª ESQUADRA DA TEG",
-  "origem": "fase_gelo.gd:446"
+  "origem": "fase_gelo.gd:454"
  },
  {
   "chave": "74d317e893bd",
@@ -744,7 +744,7 @@
   "arquivo": "audio/vozes/ayla_moreno/89f74ba5b528.ogg",
   "genero": "homem",
   "titulo": "{ALA} — ALA DA TEG",
-  "origem": "fase_vulcao.gd:382"
+  "origem": "fase_vulcao.gd:390"
  },
  {
   "chave": "89f74ba5b528",
@@ -753,7 +753,7 @@
   "arquivo": "audio/vozes/caio_moreno/89f74ba5b528.ogg",
   "genero": "mulher",
   "titulo": "{ALA} — ALA DA TEG",
-  "origem": "fase_vulcao.gd:382"
+  "origem": "fase_vulcao.gd:390"
  },
  {
   "chave": "7d9502742858",
@@ -762,7 +762,7 @@
   "arquivo": "audio/vozes/ayla_moreno/7d9502742858.ogg",
   "genero": "homem",
   "titulo": "{ALA} — ALA DA TEG",
-  "origem": "fase_vulcao.gd:447"
+  "origem": "fase_vulcao.gd:455"
  },
  {
   "chave": "e12676f75fbb",
@@ -771,7 +771,7 @@
   "arquivo": "audio/vozes/caio_moreno/e12676f75fbb.ogg",
   "genero": "mulher",
   "titulo": "{ALA} — ALA DA TEG",
-  "origem": "fase_vulcao.gd:447"
+  "origem": "fase_vulcao.gd:455"
  },
  {
   "chave": "73c5996547f4",
@@ -780,7 +780,7 @@
   "arquivo": "audio/vozes/ayla_moreno/73c5996547f4.ogg",
   "genero": "homem",
   "titulo": "{ALA} — ALA DA TEG",
-  "origem": "fase_vulcao.gd:456"
+  "origem": "fase_vulcao.gd:464"
  },
  {
   "chave": "73c5996547f4",
@@ -789,7 +789,7 @@
   "arquivo": "audio/vozes/caio_moreno/73c5996547f4.ogg",
   "genero": "mulher",
   "titulo": "{ALA} — ALA DA TEG",
-  "origem": "fase_vulcao.gd:456"
+  "origem": "fase_vulcao.gd:464"
  },
  {
   "chave": "fb97bcc99168",
@@ -798,7 +798,7 @@
   "arquivo": "audio/vozes/fb97bcc99168.ogg",
   "genero": "ambos",
   "titulo": "ALMIRANTE VEGA — COMANDO DA TEG",
-  "origem": "fase_vulcao.gd:468"
+  "origem": "fase_vulcao.gd:476"
  },
  {
   "chave": "85a5ba8d3ab1",
@@ -807,7 +807,7 @@
   "arquivo": "audio/vozes/ayla_moreno/85a5ba8d3ab1.ogg",
   "genero": "homem",
   "titulo": "{ALA} — ALA DA TEG",
-  "origem": "fase_vulcao.gd:480"
+  "origem": "fase_vulcao.gd:488"
  },
  {
   "chave": "85a5ba8d3ab1",
@@ -816,7 +816,7 @@
   "arquivo": "audio/vozes/caio_moreno/85a5ba8d3ab1.ogg",
   "genero": "mulher",
   "titulo": "{ALA} — ALA DA TEG",
-  "origem": "fase_vulcao.gd:480"
+  "origem": "fase_vulcao.gd:488"
  },
  {
   "chave": "21b3a92cf34f",
@@ -825,7 +825,7 @@
   "arquivo": "audio/vozes/ayla_moreno/21b3a92cf34f.ogg",
   "genero": "homem",
   "titulo": "{ALA} — ALA DA TEG",
-  "origem": "fase_vulcao.gd:488"
+  "origem": "fase_vulcao.gd:496"
  },
  {
   "chave": "21b3a92cf34f",
@@ -834,7 +834,7 @@
   "arquivo": "audio/vozes/caio_moreno/21b3a92cf34f.ogg",
   "genero": "mulher",
   "titulo": "{ALA} — ALA DA TEG",
-  "origem": "fase_vulcao.gd:488"
+  "origem": "fase_vulcao.gd:496"
  },
  {
   "chave": "ff45815a4dbe",
@@ -843,7 +843,7 @@
   "arquivo": "audio/vozes/ayla_moreno/ff45815a4dbe.ogg",
   "genero": "homem",
   "titulo": "{ALA} — ALA DA TEG",
-  "origem": "fase_vulcao.gd:515"
+  "origem": "fase_vulcao.gd:523"
  },
  {
   "chave": "ff45815a4dbe",
@@ -852,7 +852,7 @@
   "arquivo": "audio/vozes/caio_moreno/ff45815a4dbe.ogg",
   "genero": "mulher",
   "titulo": "{ALA} — ALA DA TEG",
-  "origem": "fase_vulcao.gd:515"
+  "origem": "fase_vulcao.gd:523"
  },
  {
   "chave": "5c3933c90b91",
@@ -1248,7 +1248,7 @@
   "arquivo": "audio/vozes/3e17c36424a9.ogg",
   "genero": "ambos",
   "titulo": "SIMULADOR DA TEG — MODO AVENTURA",
-  "origem": "navegacao.gd:81"
+  "origem": "navegacao.gd:82"
  },
  {
   "chave": "765a98c7c6d2",
@@ -1257,7 +1257,7 @@
   "arquivo": "audio/vozes/765a98c7c6d2.ogg",
   "genero": "homem",
   "titulo": "TRANSMISSÃO — ALMIRANTE VEGA",
-  "origem": "navegacao.gd:90"
+  "origem": "navegacao.gd:91"
  },
  {
   "chave": "77fae2e7dce3",
@@ -1266,7 +1266,7 @@
   "arquivo": "audio/vozes/77fae2e7dce3.ogg",
   "genero": "mulher",
   "titulo": "TRANSMISSÃO — ALMIRANTE VEGA",
-  "origem": "navegacao.gd:90"
+  "origem": "navegacao.gd:91"
  },
  {
   "chave": "4238f1e61de4",
@@ -1275,7 +1275,7 @@
   "arquivo": "audio/vozes/4238f1e61de4.ogg",
   "genero": "homem",
   "titulo": "TRANSMISSÃO — ALMIRANTE VEGA",
-  "origem": "navegacao.gd:92"
+  "origem": "navegacao.gd:93"
  },
  {
   "chave": "6f3026cfcc3d",
@@ -1284,7 +1284,7 @@
   "arquivo": "audio/vozes/6f3026cfcc3d.ogg",
   "genero": "mulher",
   "titulo": "TRANSMISSÃO — ALMIRANTE VEGA",
-  "origem": "navegacao.gd:92"
+  "origem": "navegacao.gd:93"
  },
  {
   "chave": "cb402cbd63b0",
@@ -1293,7 +1293,7 @@
   "arquivo": "audio/vozes/cb402cbd63b0.ogg",
   "genero": "ambos",
   "titulo": "RESGATE DE EMERGÊNCIA",
-  "origem": "navegacao.gd:950"
+  "origem": "navegacao.gd:1231"
  },
  {
   "chave": "2fb3afb13ddf",
@@ -1465,6 +1465,42 @@
   "genero": "mulher",
   "titulo": "NARRADOR",
   "origem": "prologo.gd:ataque/fuga"
+ },
+ {
+  "chave": "6ab01ee65ac8",
+  "personagem": "narrador",
+  "texto_falado": "A X-1 pousou na Esperança com o casco aberto e um motor morto. No convés de popa, os engenheiros da TEG passaram a noite montando um caça que ainda nem tinha nome.",
+  "arquivo": "audio/vozes/6ab01ee65ac8.ogg",
+  "genero": "ambos",
+  "titulo": "NARRADOR",
+  "origem": "prologo.gd:ataque/entrega"
+ },
+ {
+  "chave": "f2ddb31826ee",
+  "personagem": "vega",
+  "texto_falado": "Tenente, a X-1 cumpriu o dever. Esta é a X-2 Harpia: blindagem com a liga de Ferrum, três canhões e um canopi blindado. É mais pesada e menos ágil — mas foi feita para voltar inteira.",
+  "arquivo": "audio/vozes/f2ddb31826ee.ogg",
+  "genero": "ambos",
+  "titulo": "ALMIRANTE VEGA",
+  "origem": "prologo.gd:ataque/entrega"
+ },
+ {
+  "chave": "def688ece53c",
+  "personagem": "vega",
+  "texto_falado": "Não sei se Ayla Moreno ainda está lá fora. Sei que você está. A Harpia é sua, Tenente.",
+  "arquivo": "audio/vozes/def688ece53c.ogg",
+  "genero": "homem",
+  "titulo": "ALMIRANTE VEGA",
+  "origem": "prologo.gd:ataque/entrega"
+ },
+ {
+  "chave": "3085bba0c66e",
+  "personagem": "vega",
+  "texto_falado": "Não sei se Caio Moreno ainda está lá fora. Sei que você está. A Harpia é sua, Tenente.",
+  "arquivo": "audio/vozes/3085bba0c66e.ogg",
+  "genero": "mulher",
+  "titulo": "ALMIRANTE VEGA",
+  "origem": "prologo.gd:ataque/entrega"
  },
  {
   "chave": "0d391c57f427",

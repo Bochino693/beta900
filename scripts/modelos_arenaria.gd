@@ -44,14 +44,22 @@ const CHEFES := {
 	"kheprax": {
 		"ataques": ["leque", "rolar", "raio_sol", "enxame", "tempestade", "rajada", "anel", "rolar", "raio_sol", "investida"],
 		"lacaio": "escaravelho", "bala": "bola",
-		"offset": Vector3(0, 6, -84), "entrada": Vector3(0, -75, -150), "escala": 1.5, "investida": 30.0,
-		"corpo": [[6.5, Vector3(0, 1.5, -3.5)], [6.0, Vector3(0, 1.5, 3.0)], [3.0, Vector3(0, 0.5, -9.0)]],
+		"offset": Vector3(0, 1, -84), "entrada": Vector3(0, -75, -150), "escala": 1.5, "investida": 30.0,
+		# esferas por dentro da malha (já inclinadas como o corpo, -0,42 rad):
+		# as gemas dos élitros e o sol do núcleo ficam para fora e levam tiro
+		"corpo": [[3.6, Vector3(0, 1.04, 2.82)], [2.6, Vector3(2.6, 1.19, 3.41)], [2.6, Vector3(-2.6, 1.19, 3.41)],
+				[2.9, Vector3(0, -1.2, -3.19)], [2.0, Vector3(0, -3.67, -8.22)]],
 	},
 	"arraia_plasma": {
 		"ataques": ["ondas", "leque", "chicote", "lacaios", "descarga", "rajada", "mergulho", "anel", "ondas", "descarga"],
 		"lacaio": "chama_solar", "bala": "bola",
-		"offset": Vector3(0, 10, -96), "entrada": Vector3(0, 60, -280), "escala": 1.25, "investida": 28.0,
-		"corpo": [[6.5, Vector3(0, 0, 0)], [4.0, Vector3(8, 0, 1)], [4.0, Vector3(-8, 0, 1)]],
+		"offset": Vector3(0, 3, -96), "entrada": Vector3(0, 60, -280), "escala": 1.25, "investida": 28.0,
+		# anel de esferas rente ao corpo achatado: o núcleo (no centro, dentro
+		# do plasma) e os implantes das asas ficam de fora e levam tiro; a
+		# frente do corpo fica livre para o tiro de frente chegar ao núcleo
+		"corpo": [[2.4, Vector3(0, 0.4, 5.8)], [2.2, Vector3(3.6, 0, 1.5)], [2.2, Vector3(-3.6, 0, 1.5)],
+				[2.0, Vector3(8.0, -0.2, 2.5)], [2.0, Vector3(-8.0, -0.2, 2.5)], [1.5, Vector3(10.8, 0, 3.5)], [1.5, Vector3(-10.8, 0, 3.5)],
+				[1.0, Vector3(0, 0.3, 11.0)]],
 	},
 }
 

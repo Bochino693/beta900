@@ -1709,7 +1709,9 @@ static func _hidra() -> Node3D:
 	encaixar(cor, "hidra_coracao", {"cristal": r.mat_nucleo})
 	r.coracao = cor
 	var bases := [Vector3(-3.6, 3.0, -2.4), Vector3(0.0, 4.4, -1.6), Vector3(3.6, 3.0, -2.4)]
-	var dirs := [Vector3(-0.6, 0.72, -0.35), Vector3(0.0, 0.88, -0.48), Vector3(0.6, 0.72, -0.35)]
+	# pescoços lançados para a frente (contra o jogador), não para o alto:
+	# as três cabeças ficam dentro do alcance da nave (y até ~8 m, x ±10 m)
+	var dirs := [Vector3(-0.3, 0.3, -0.9), Vector3(0.0, 0.18, -0.98), Vector3(0.3, 0.3, -0.9)]
 	var mats_cab := [mat("violeta"), mat("ciano"), mat("rosa")]
 	var luzes := [Color(0.8, 0.5, 1.0), Color(0.4, 0.95, 1.0), Color(1.0, 0.4, 0.7)]
 	var fracos: Array = []

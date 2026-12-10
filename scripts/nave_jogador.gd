@@ -518,10 +518,31 @@ func _atualizar_miras() -> void:
 ## Piloto automático usado nos testes (--auto): desvia e atira sem parar.
 func _entrada_automatica(delta: float) -> Vector2:
 	_auto_t += delta
-	if int(_auto_t * 10.0) % 15 == 0:
+	# na luta contra o chefe o piloto de teste se alinha com um ponto fraco
+	# vivo (troca a cada 3 s); fora dela, passeia ao acaso pela tela
+	var ponto: Variant = _auto_ponto_fraco()
+	if ponto is Vector3:
+		var lp := (get_parent() as Node3D).to_local(ponto)
+		_auto_alvo = Vector2(clampf(lp.x, -fase.limite_x, fase.limite_x), clampf(lp.y, fase.limite_y_min, fase.limite_y_max))
+	elif int(_auto_t * 10.0) % 15 == 0:
 		_auto_alvo = Vector2(randf_range(-fase.limite_x, fase.limite_x), randf_range(fase.limite_y_min, fase.limite_y_max))
 	var d := _auto_alvo - Vector2(position.x, position.y)
 	return d.limit_length(4.0) / 4.0
+
+
+## Piloto de teste: posição global de um ponto fraco vivo do chefe (ou do
+## núcleo, quando só ele resta); null fora da luta.
+func _auto_ponto_fraco() -> Variant:
+	var c := fase.chefe
+	if c == null or not is_instance_valid(c) or c.entrando or c.morto:
+		return null
+	var vivos: Array[ParteChefe] = []
+	for p in c.partes:
+		if not p.destruida:
+			vivos.append(p)
+	if vivos.is_empty():
+		return c.nucleo.global_position if not c.nucleo.destruida else null
+	return vivos[int(_auto_t / 3.0) % vivos.size()].global_position
 
 
 # -----------------------------------------------------------------------------

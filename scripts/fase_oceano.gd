@@ -1651,7 +1651,9 @@ func _cena_lula_baleia(lado: float) -> void:
 	if not _fauna:
 		return
 	var zt := trilho.position.z
-	var sb := _soltar("baleia", lado * 72.0, -58.0, zt - 310.0, Vector3(-lado * 0.3, -0.4, -velocidade_base * 0.55), 1.15, false, 0)
+	# perto e quase na altura da nave, vindo devagar: mais fundo ou mais
+	# longe, o painel da cabine e a névoa do abismo escondiam a briga inteira
+	var sb := _soltar("baleia", lado * 58.0, -8.0, zt - 250.0, Vector3(-lado * 0.15, 0.0, -velocidade_base * 0.35), 1.15, false, 0)
 	if sb.is_empty():
 		return
 	sb["luta"] = 1.0
@@ -1671,7 +1673,18 @@ func _cena_lula_baleia(lado: float) -> void:
 	lula.transform = Transform3D(Basis.looking_at(-d, Vector3.BACK).scaled(Vector3.ONE * 0.95), Vector3(0.0, 4.2, -6.0))
 	var bolhas := Efeitos.ambiente_particulas(Color(0.8, 0.95, 1.0, 0.5), 90, Vector3(8, 5, 12), 0.6, Vector3(0, 3.5, 0))
 	baleia.add_child(bolhas)
-	sb["extras"] = [lula, bolhas]
+	# a luz da briga: os implantes da baleia e a bioluminescência da lula
+	# acendem no escuro do abismo (sem ela a cena some na névoa)
+	var luz := OmniLight3D.new()
+	luz.light_color = Color(0.45, 0.85, 1.0)
+	luz.light_energy = 0.0
+	luz.omni_range = 60.0
+	luz.omni_attenuation = 1.2
+	luz.shadow_enabled = false
+	luz.position = Vector3(lado * 14.0, 12.0, -4.0)  # do lado da rota (a baleia vem de frente)
+	baleia.add_child(luz)
+	create_tween().tween_property(luz, "light_energy", 9.0, 2.5)
+	sb["extras"] = [lula, bolhas, luz]
 	_seres_lula_presa(lula, sb)
 
 

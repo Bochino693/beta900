@@ -67,6 +67,9 @@ var _quads: Dictionary = {}
 ## [lado, z_min, z_max, dx_min, dx_max] (dx = distância ao centro do cânion).
 var _clareiras: Array = []
 var _faixas: Array = []
+## Linhas de visada dos mirantes: [x, z] do bicho; a fase não põe coluna no
+## caminho entre ele e a nave que vem chegando de +z.
+var _visadas: Array = []
 
 
 static func disponivel() -> bool:
@@ -142,6 +145,14 @@ func sem_obstaculo(x: float, z: float) -> bool:
 			var d := (x - fase.terreno.centro_canion(z)) * float(f[0])
 			if d > float(f[3]) and d < float(f[4]):
 				return true
+	var p := Vector2(x, z)
+	for v: Array in _visadas:
+		var a := Vector2(float(v[0]), float(v[1]))
+		if z < a.y - 12.0 or z > a.y + 125.0:
+			continue
+		for alvo: Vector2 in [Vector2(a.x * 0.12, a.y + 115.0), Vector2(a.x * 0.2, a.y + 55.0)]:
+			if p.distance_to(Geometry2D.get_closest_point_to_segment(p, a, alvo)) < 9.0:
+				return true
 	return false
 
 
@@ -153,6 +164,53 @@ func _podar_clareiras(z0: float) -> void:
 	for i in range(_faixas.size() - 1, -1, -1):
 		if float(_faixas[i][1]) > z0:
 			_faixas.remove_at(i)
+	for i in range(_visadas.size() - 1, -1, -1):
+		if float(_visadas[i][1]) > z0 + 140.0:
+			_visadas.remove_at(i)
+
+
+# =============================================================================
+#  Mirantes: onde a câmera VÊ o bicho
+# =============================================================================
+## Ponto de chão firme a 25–70 m do trilho (de lado), perto da altura da
+## linha do horizonte da cabine (platôs e degraus de encosta, não o fundo do
+## vale lá embaixo) e sem terreno tapando quem vem chegando de +z.
+## Devolve Vector3.INF se não achar.
+func _mirante(r: RandomNumberGenerator, esp: String, z: float) -> Vector3:
+	var c: Dictionary = ESP[esp]
+	var faixa: Array = c["mirante"]
+	var alvo_h := fase.altura_trilho - float(c.get("abaixo", 8.0))
+	var melhor := Vector3.INF
+	var nota_melhor := -1.0e9
+	var lado0 := -1.0 if r.randf() < 0.5 else 1.0
+	for t in 40:
+		var lado := lado0 if t % 2 == 0 else -lado0
+		var x := lado * r.randf_range(float(faixa[0]), float(faixa[1]))
+		var zz := z + r.randf_range(-10.0, 10.0)
+		if absf(x) < _livre(esp) + 2.0 or not pisavel(esp, x, zz):
+			continue
+		var h := chao(x, zz)
+		var inc := maxf(absf(chao(x + 2.0, zz) - chao(x - 2.0, zz)), absf(chao(x, zz + 2.0) - chao(x, zz - 2.0))) * 0.25
+		if inc > float(c.get("inclinacao", 0.7)):
+			continue
+		var olho := Vector3(x, h + 1.4, zz)
+		if not _visada(olho, 110.0) or not _visada(olho, 55.0):
+			continue
+		var nota := -absf(h - alvo_h) * 0.6 - inc * 6.0 - absf(absf(x) - float(faixa[0]) - 6.0) * 0.1 + r.randf() * 2.5
+		if nota > nota_melhor:
+			nota_melhor = nota
+			melhor = Vector3(x, h, zz)
+	return melhor
+
+
+## O terreno não tapa a reta entre a cabine (no trilho, dist m atrás) e o bicho?
+func _visada(alvo: Vector3, dist: float) -> bool:
+	var olho := Vector3(alvo.x * 0.1, fase.altura_trilho, alvo.z + dist)
+	for i in range(1, 7):
+		var p := olho.lerp(alvo, float(i) / 7.0)
+		if chao(p.x, p.z) > p.y - 0.6:
+			return false
+	return true
 
 
 # =============================================================================
@@ -186,12 +244,19 @@ func _manada(r: RandomNumberGenerator, esp: String, qtd: int, z: float, espalho:
 	var m: Array = c["margem"]
 	var cx := fase.terreno.centro_canion(z) + lado * r.randf_range(float(m[0]), float(m[1]))
 	var livre := _livre(esp)
-	if absf(cx) < livre + espalho:
+	var mir := _mirante(r, esp, z) if c.has("mirante") else Vector3.INF
+	if mir != Vector3.INF:
+		# num mirante: à vista da cabine, com a linha de visada limpa
+		cx = mir.x
+		z = mir.z
+		_visadas.append([cx, z])
+	elif absf(cx) < livre + espalho:
 		lado = -lado
 		cx = fase.terreno.centro_canion(z) + lado * r.randf_range(float(m[0]), float(m[1]))
 		if absf(cx) < livre + espalho:
 			cx = signf(cx if cx != 0.0 else lado) * (livre + espalho + r.randf_range(0.0, 8.0))
-	var manada := {"alarme": false, "fuga": 0.0, "membros": [], "lado": signf(cx - fase.terreno.centro_canion(z))}
+	var lado_c := signf(cx - fase.terreno.centro_canion(z))
+	var manada := {"alarme": false, "fuga": 0.0, "membros": [], "lado": lado_c if lado_c != 0.0 else lado}
 	_clareiras.append([cx, z, espalho * 1.6 + 16.0])
 	var rumo := r.randf() * TAU
 	for i in qtd:
@@ -200,7 +265,16 @@ func _manada(r: RandomNumberGenerator, esp: String, qtd: int, z: float, espalho:
 		var x := cx + r.randf_range(-espalho, espalho)
 		var zz := z + r.randf_range(-espalho * 1.3, espalho * 1.3)
 		var tent := 0
-		while not pisavel(esp, x, zz) and tent < 8:
+		if mir != Vector3.INF:
+			# mesmo degrau do mirante: troca o ponto se cair em outro nível
+			while (not pisavel(esp, x, zz) or absf(chao(x, zz) - mir.y) > 2.5) and tent < 8:
+				x = cx + r.randf_range(-espalho, espalho) * 0.6
+				zz = z + r.randf_range(-espalho * 1.6, espalho * 1.6)
+				tent += 1
+			if absf(chao(x, zz) - mir.y) > 2.5:
+				x = cx + r.randf_range(-1.0, 1.0)
+				zz = z + r.randf_range(-espalho, espalho)
+		while not pisavel(esp, x, zz) and tent < 16:
 			x += float(manada["lado"]) * 3.0
 			tent += 1
 		if not pisavel(esp, x, zz):
@@ -234,8 +308,8 @@ func _cacada(r: RandomNumberGenerator, predador: String, presa: String, z: float
 		b.presa = alvo
 		b.estado = "cacar"
 		b.manada = {"alarme": false, "fuga": 0.0, "membros": [b], "lado": lado}
-	presas["alarme"] = true
-	presas["fuga"] = 0.0
+	# o bote só sai quando a nave chega perto (_cacar): até lá predador e
+	# presas ficam no mirante, à vista da cabine
 
 
 ## Bando no ar: circula em volta de um centro; foge subindo quando a nave chega.
@@ -749,6 +823,15 @@ class Bicho extends RefCounted:
 			return
 		var v := presa.no.global_position - no.global_position
 		yaw_quer = atan2(-v.x, -v.z)
+		if d_nave > 230.0 and not presa.manada.is_empty() and not presa.manada["alarme"]:
+			# espreita: parado, de olho na presa, até a nave chegar à vista
+			vel_quer = 0.0
+			correr = 0.0
+			t_estado = 0.0
+			rig.olhar_alvo = presa.no.global_position + Vector3(0, 0.6, 0)
+			rig.olhar_quer = 1.0
+			return
+		presa.alarmar(no.global_position)
 		vel_quer = rig.v_correr * escala * (0.9 if v.length() > 6.0 else 0.5)
 		rig.olhar_alvo = presa.no.global_position + Vector3(0, 0.6, 0)
 		rig.olhar_quer = 1.0

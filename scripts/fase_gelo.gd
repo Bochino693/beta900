@@ -524,6 +524,15 @@ func _gerar_trecho(raiz: Node3D, z0: float, z1: float, indice: int) -> void:
 		var s := r.randf_range(2.5, 9.0) * (1.0 + maxf(absf(x) - 40.0, 0.0) / 60.0)
 		var b := Basis.from_euler(Vector3(r.randf_range(-0.3, 0.3), r.randf() * TAU, r.randf_range(-0.3, 0.3))) * Basis.from_scale(Vector3(s, s * r.randf_range(0.8, 1.6), s))
 		var vb := r.randi() % 3
+		# decorativos: perto do rio só 1 em 3, juntos em montes (abre as
+		# linhas de visada); nas encostas altas, 1 em 2 (sorteio intacto)
+		if i % (3 if absf(x) < 75.0 else 2) != 0:
+			continue
+		if absf(x) < 75.0:
+			var monte := (indice * 7 + int(i / 3.0)) % 4
+			x = lerpf(x, lado * (30.0 + float(monte) * 11.0), 0.6)
+			z = lerpf(z, lerpf(z0, z1, 0.2 + 0.6 * float(monte % 2)), 0.75)
+			chao = terreno.altura(x, z)
 		if fauna != null and fauna.sem_obstaculo(x, z):
 			continue     # clareira da manada / caminho do colosso
 		(blocos[vb] as Array).append(Transform3D(b, Vector3(x, chao + s * 0.35, z)))

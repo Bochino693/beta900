@@ -34,8 +34,8 @@ Espécies (todas originais; frente = -Z, cima = +Y, pés em y = 0, metros):
   floco      saltador pequeno e felpudo de chifres de cristal e orelhas-leque
   asavidro   ave de bando: asas de palhetas de cristal (membrana iridescente)
              e cauda de fitas
-  glaciaro   COLOSSO de pescoço longo que carrega uma geleira nas costas
-             (gelo azul partido, neve no alto e pingentes pelos flancos)
+  glaciaro   COLOSSO de ombros altos que carrega uma geleira nas costas
+             (crista de seracs, neve, pingentes) e empurra a neve com uma pá
 
 Campos extras (além dos de Verdânia): "pelo" (pele, marca 4: tufos de
 pelagem), "cristal" (duro, marca 2: gelo/cristal translúcido), "veio" e
@@ -885,6 +885,115 @@ def pelagem(b, campo_base, campo, eixo, cad, angs, n_z, comp_t, raio_t, rng, rai
                 tufo(b, o, campo, r[0], r[1], comp_t(t), raio_t(t), rng, desce=desce, para_tras=para_tras, k=k, frente=-d)
 
 
+def mecha(b, osso, campo, q, n, fluxo, L, w, t, rng, ergue=0.22, cacho=0.25, k=0.02, torce=0.12, fios=1, abre=0.22):
+    """Mecha de pelo de verdade: achatada (largura x espessura), sai da pele
+    DEITADA no sentido do fluxo, com volume na raiz, dobra no meio com o peso
+    e afina até uma ponta fina (lâmina de seção em losango) que se abre um
+    pouco para fora. Várias fileiras sobrepostas viram camadas (telhado)."""
+    n = nz(n)
+    fl = np.asarray(fluxo, float)
+    f = fl - n * float(np.dot(fl, n))
+    if np.linalg.norm(f) < 1e-4:
+        f = V(0, -1, 0) - n * float(-n[1])
+    f = nz(f)
+    u = nz(np.cross(n, f))
+    L = L * rng.uniform(0.8, 1.22)
+    w = w * rng.uniform(0.8, 1.15)
+    tw = rng.normal(0, torce)
+    a = q - n * t * 0.55
+    d1 = nz(f * math.cos(ergue) + n * math.sin(ergue) + u * tw)
+    m1 = a + d1 * L * 0.5
+    d2 = nz(f + V(0, -0.3, 0) + n * (cacho * rng.uniform(0.2, 1.2)) + u * tw * 1.6)
+    p2 = m1 + d2 * L * 0.58
+    mm = b.em(osso)
+    mm.elipsoide(campo, a * 0.45 + m1 * 0.55, (w * 0.5, L * 0.33, t * 0.5), rot=base_y(d1, u), k=k)
+    if fios <= 1:
+        lamina(mm, campo, m1 - d1 * L * 0.16, p2, w * 0.42, t * 0.42, u, k=k)
+        return
+    # corpo da mecha até um terço, depois ela se desfia em fios finos de
+    # comprimentos desiguais, levemente abertos em leque (ponta fibrosa)
+    m2 = m1 + d2 * L * 0.2
+    lamina(mm, campo, m1 - d1 * L * 0.16, m2 + d2 * L * 0.08, w * 0.42, t * 0.42, u, k=k)
+    for j in range(fios):
+        off = (j - (fios - 1) * 0.5) / max(fios - 1, 1)
+        base = m2 + u * off * w * 0.45
+        dj = nz(d2 + u * (off * abre + rng.normal(0, 0.05)) + n * rng.uniform(-0.03, 0.07) + V(0, -0.12, 0))
+        Lj = L * rng.uniform(0.3, 0.48)
+        lamina(mm, campo, base - d2 * L * 0.05, base + dj * Lj, w * 0.22, t * 0.34, u, k=k * 0.5)
+
+
+def pelagem_mechas(b, campo_base, campo, eixo, cad, angs, n_z, comp, larg, esp, fluxo, rng, raio_busca=3.0,
+                   t0=0.0, t1=1.0, jitter=1.0, ergue=0.22, cacho=0.25, k=0.02, fios=1):
+    """Fileiras de mechas em anéis em volta do eixo do corpo. comp/larg/esp/fluxo
+    são funções (t, ângulo em graus) -> valor; ângulo 0 = dorso, 90 = flanco,
+    180 = ventre. As fileiras se sobrepõem como telhas (camadas de pelo)."""
+    cab = [b.p(x) for x in cad]
+    curva = catmull(eixo, 200)
+    for iz in range(n_z):
+        t = t0 + (t1 - t0) * (iz + rng.uniform(-0.3, 0.3) * jitter) / max(n_z - 1, 1)
+        t = min(max(t, 0.0), 1.0)
+        i = min(max(int(t * (len(curva) - 1)), 1), len(curva) - 2)
+        p = curva[i]
+        d = nz(curva[i + 1] - curva[i - 1])
+        cima = nz(CIMA - d * CIMA.dot(d))
+        lado = nz(np.cross(d, cima))
+        for a_g in angs:
+            for s in ((-1, 1) if a_g > 1 else (1,)):
+                ag = a_g + rng.uniform(-5, 5) * jitter + (iz % 2) * 4.0     # fileiras desencontradas
+                a = math.radians(ag) * s
+                dirr = cima * math.cos(a) + lado * math.sin(a)
+                r = pele_no_raio(b, campo_base, p, dirr, raio_busca)
+                if r is None:
+                    continue
+                o = cad[osso_na_cadeia(r[0], cab)]
+                fx = np.asarray(fluxo(t, ag), float)
+                fx = V(fx[0] * s, fx[1], fx[2])
+                mecha(b, o, campo, r[0], r[1], fx, comp(t, ag), larg(t, ag), esp(t, ag), rng, ergue=ergue, cacho=cacho, k=k,
+                      fios=fios)
+
+
+def casco(b, osso, c, r, frente, rng, alt, n_dedos=2, P="pele", G="garra", PE=None, punho=None, esporao=True):
+    """Pé de casco esculpido: quartela de pele, n dedos de queratina (sola
+    chata, parede curva e bico na frente, fenda entre eles), esporões atrás
+    e, se PE, um punho de pelo caindo por cima da coroa do casco."""
+    m = b.em(osso)
+    f = nz(frente)
+    ld = nz(np.cross(CIMA, f))
+    topo = c + V(0, alt * 2.6, 0) - f * r * 0.12
+    m.cone(P, topo, c + V(0, alt * 1.05, 0) + f * r * 0.12, r * 0.52, r * 0.6, k=r * 0.18)
+    m.elipsoide(P, c + V(0, alt * 1.25, 0) + f * r * 0.1, (r * 0.62, alt * 0.45, r * 0.62), k=r * 0.15)    # coroa
+    abre = 0.0 if n_dedos == 1 else (0.5 if n_dedos == 2 else 0.75)
+    for i in range(n_dedos):
+        tt = 0.0 if n_dedos == 1 else (i / (n_dedos - 1)) * 2.0 - 1.0
+        dd = nz(f + ld * tt * abre * 0.55)
+        lado_d = nz(np.cross(CIMA, dd))
+        cc = c + ld * tt * r * (0.42 if n_dedos == 2 else 0.5) + dd * r * 0.3 + V(0, alt * 0.55, 0)
+        rr = r * (0.36 if n_dedos == 2 else 0.3)
+        mg = b.em(osso)
+        mg.elipsoide(G, cc, (rr, r * 0.58, alt * 0.66), rot=base_y(dd, lado_d), k=r * 0.05)
+        lamina(mg, G, cc - dd * r * 0.1 + V(0, alt * 0.05, 0), cc + dd * r * 0.62 - V(0, alt * 0.42, 0), rr * 0.8, alt * 0.48,
+               lado_d, k=r * 0.06)
+    mg = b.em(osso)
+    mg.caixa(G, c - V(0, r * 1.5, 0), (r * 2.5, r * 1.5, r * 2.5), op=SUBTRAIR)        # sola chata no chão
+    if n_dedos >= 2:
+        for i in range(n_dedos - 1):
+            tt = ((i + 0.5) / (n_dedos - 1)) * 2.0 - 1.0
+            mg.caixa(G, c + ld * tt * r * 0.5 + f * r * 0.45 + V(0, alt * 0.6, 0), (r * 0.035, alt * 0.9, r * 0.55),
+                     rot=base_y(V(0, 1, 0), ld), op=SUBTRAIR, k=0.0)
+    if esporao:
+        for s in (-1, 1):
+            garra_curva(b.em(osso), G, c - f * r * 0.5 + ld * s * r * 0.28 + V(0, alt * 1.35, 0), nz(-f + V(0, -0.8, 0)), CIMA,
+                        r * 0.32, r * 0.1, curva=0.5, n=3)
+    if PE is not None:
+        L, w, t, n_m = punho
+        for i in range(n_m):
+            a = 2 * math.pi * i / n_m + rng.uniform(-0.15, 0.15)
+            dirr = V(math.cos(a), 0.0, math.sin(a))
+            rr = pele_no_raio(b, P, c + V(0, alt * 2.3, 0), dirr, r * 2.0)
+            if rr is not None:
+                mecha(b, osso, PE, rr[0], rr[1], V(0, -1, 0) + dirr * 0.15, L, w, t, rng, ergue=0.35, cacho=0.4, k=0.01)
+
+
 # =============================================================================
 #  GLACIALIS 1. GEADEIRO — hexápode de manada: pelagem e escudos de gelo
 # =============================================================================
@@ -957,15 +1066,27 @@ def geadeiro():
     mosaico(b, P, CR, dorso, cad_d, lambda t: interp(t, [0, 0.3, 0.7, 1.0], [0.2, 0.28, 0.25, 0.14]),
             lambda t: interp(t, [0, 0.2, 0.7, 1.0], [30, 42, 40, 30]),
             lambda t: interp(t, [0, 0.3, 1.0], [0.08, 0.13, 0.06]), rng, racha=0.55, raio_busca=2.4, gap=0.05)
-    # ---- pelagem desgrenhada: flancos, papo e ponta da cauda
-    pelagem(b, P, PE, [V(0, 2.2, -2.1), V(0, 2.15, -1.0), V(0, 2.05, 0.4), V(0, 1.95, 1.8), V(0, 1.9, 2.5)],
-            ["ombro", "ombro", "tronco", "quadril", "quadril"], [52, 61, 70, 79, 88, 97, 106, 115, 124], 26,
-            lambda t: interp(t, [0, 0.5, 1.0], [0.62, 0.8, 0.58]), lambda t: 0.085, rng, raio_busca=2.4, desce=1.1, k=0.07)
-    pelagem(b, P, PE, [V(0, 2.1, -2.3), V(0, 1.95, -2.9), V(0, 1.75, -3.35)], ["ombro", "pescoco0", "pescoco1"],
-            [125, 150, 180], 5, lambda t: 0.5, lambda t: 0.08, rng, raio_busca=1.6, desce=1.3)
-    pelagem(b, P, PE, [V(0, 1.62, 3.7), V(0, 1.45, 4.1)], ["cauda1", "cauda2"], [0, 60, 120, 180], 3,
-            lambda t: 0.4, lambda t: 0.07, rng, raio_busca=0.8, desce=0.6, para_tras=0.9)
-    # ---- seis patas de pilar com cascos largos (neve funda)
+    # ---- pelagem em camadas: mechas deitadas para trás no alto do flanco,
+    #      cada vez mais compridas e caídas até a saia que cobre as coxas
+    def fl_flanco(t, ag):
+        k = min(max((ag - 48.0) / 90.0, 0.0), 1.0)
+        return V(0.12 * k, -0.35 - 1.2 * k, 1.0 - 0.45 * k)
+    pelagem_mechas(b, P, PE, [V(0, 2.2, -2.1), V(0, 2.15, -1.0), V(0, 2.05, 0.4), V(0, 1.95, 1.8), V(0, 1.9, 2.6)],
+                   ["ombro", "ombro", "tronco", "quadril", "quadril"], [30, 38, 46, 53, 60, 67, 74, 81, 88, 95, 102, 109, 116, 123, 131, 140], 34,
+                   lambda t, ag: interp(ag, [30, 46, 90, 140], [0.3, 0.42, 0.66, 1.0]) * interp(t, [0, 0.2, 0.8, 1.0], [0.85, 1.0, 1.0, 0.8]),
+                   lambda t, ag: interp(ag, [46, 140], [0.17, 0.22]), lambda t, ag: 0.075, fl_flanco, rng,
+                   raio_busca=2.4, ergue=0.1, cacho=0.18, k=0.02, fios=3)
+    # capa do pescoço e barba do peito (mais comprida, caindo para a frente e para baixo)
+    pelagem_mechas(b, P, PE, [V(0, 2.25, -2.2), V(0, 2.05, -2.85), V(0, 1.85, -3.3)], ["ombro", "pescoco0", "pescoco1"],
+                   [55, 75, 95, 120, 150, 178], 7, lambda t, ag: interp(ag, [55, 178], [0.5, 0.8]),
+                   lambda t, ag: 0.2, lambda t, ag: 0.08, lambda t, ag: V(0, -1.0, 0.45 if ag < 120 else -0.1), rng,
+                   raio_busca=1.6, ergue=0.15, cacho=0.22, fios=3)
+    # tufo da cauda
+    pelagem_mechas(b, P, PE, [V(0, 1.95, 2.3), V(0, 1.85, 3.0), V(0, 1.62, 3.6), V(0, 1.45, 4.1)], ["quadril", "cauda0", "cauda1", "cauda2"],
+                   [0, 30, 60, 90, 120, 150, 180], 9, lambda t, ag: 0.5, lambda t, ag: 0.17, lambda t, ag: 0.07,
+                   lambda t, ag: V(0, -0.7, 1.0), rng, raio_busca=1.2, ergue=0.12, cacho=0.2, fios=3)
+    # ---- seis patas: coxa musculosa escondida na saia, canela seca com
+    #      tendão, casco fendido de queratina e punho de pelo sobre a coroa
     for s, ln in ((1, "d"), (-1, "e")):
         for par, pai, z, dk in (("f", "ombro", -1.75, 0.22), ("m", "tronco", 0.05, 0.2), ("t", "quadril", 1.75, -0.26)):
             H = V(s * 0.82, 1.85, z)
@@ -975,27 +1096,37 @@ def geadeiro():
             b.osso("canela_" + par + ln, "coxa_" + par + ln, K)
             b.osso("pe_" + par + ln, "canela_" + par + ln, A)
             m = b.em("coxa_" + par + ln)
-            m.elipsoide(P, H * 0.55 + K * 0.45, (0.42, 0.7, 0.5), rot=base_y(nz(H - K)), k=0.3)
-            m.cone(P, H, K, 0.4, 0.3, k=0.15)
+            m.elipsoide(P, H * 0.55 + K * 0.45, (0.38, 0.66, 0.46), rot=base_y(nz(H - K)), k=0.3)
+            m.cone(P, H, K, 0.34, 0.22, k=0.15)
+            # calça de pelo na coxa (mechas caindo até o joelho)
+            for hh in (0.35, 0.6, 0.82):
+                for i in range(8):
+                    a = math.radians(i * 45 + hh * 40)
+                    dd = V(math.cos(a), 0.0, math.sin(a))
+                    rr = pele_no_raio(b, P, H * (1 - hh) + K * hh, dd, 0.9)
+                    if rr is not None:
+                        mecha(b, "coxa_" + par + ln, PE, rr[0], rr[1], V(0, -1, 0.15), 0.5 - hh * 0.15, 0.15, 0.065, rng,
+                              ergue=0.1, cacho=0.18, fios=3)
             m = b.em("canela_" + par + ln)
-            m.esfera(P, K, 0.3, k=0.08)
-            m.cone(P, K, A, 0.28, 0.24, k=0.08)
-            for i in range(3):
-                sulco_anel(m, P, K * (0.7 - 0.12 * i) + A * (0.3 + 0.12 * i), nz(A - K), 0.27, 0.018)
-            pe_colunar(b, "pe_" + par + ln, V(s * 0.92, 0.0, z - 0.04), 0.36, V(0, 0, -1), n_dedos=2, abre=36, alt=0.3, unha=0.26)
-            # franja de pelo na coxa
-            for i in range(9):
-                a = math.radians(-70 + i * 17.5)
-                dd = V(s * math.cos(a), 0.15, math.sin(a))
-                r = pele_no_raio(b, P, H * 0.6 + K * 0.4, dd, 1.2)
+            m.esfera(P, K, 0.21, k=0.06)
+            m.cone(P, K, A + V(0, 0.08, 0), 0.19, 0.15, k=0.06)
+            atras = 1.0 if par != "t" else -1.0
+            m.cone(P, K + V(0, -0.05, 0.13 * atras), A + V(0, 0.16, 0.1 * atras), 0.07, 0.05, k=0.05)    # tendão
+            casco(b, "pe_" + par + ln, V(s * 0.92, 0.0, z - 0.04), 0.3, V(0, 0, -1), rng, 0.15, n_dedos=2,
+                  P=P, G=G, PE=PE, punho=(0.3, 0.12, 0.05, 11))
+            # pelo curto na canela, caindo
+            for i in range(7):
+                a = math.radians(-90 + i * 30)
+                dd = V(s * math.cos(a), 0.0, math.sin(a))
+                r = pele_no_raio(b, P, K * 0.55 + A * 0.45, dd, 0.6)
                 if r is not None:
-                    tufo(b, "coxa_" + par + ln, PE, r[0], r[1], 0.42, 0.075, rng, desce=1.2)
+                    mecha(b, "canela_" + par + ln, PE, r[0], r[1], V(0, -1, 0.2), 0.3, 0.12, 0.05, rng, ergue=0.12, fios=2)
     for o in b.ossos:
         if o["nome"].startswith(("coxa", "canela", "pe_")):
             b.rigidez[o["nome"]] = 0.45
-    b.caixa = ((-2.0, -0.12, -5.0), (2.0, 3.8, 4.5))
-    b.passo = 0.04
-    b.alvos = {P: 10000, PE: 12000, CR: 5200, G: 800}
+    b.caixa = ((-2.0, -0.12, -5.0), (2.0, 3.8, 4.8))
+    b.passo = 0.03
+    b.alvos = {P: 9000, PE: 30000, CR: 5200, G: 1600}
     b.duros = {CR: 30, G: 34}
     return b
 
@@ -1069,10 +1200,17 @@ def nevasco():
         L = 0.42 + 0.25 * math.cos(a) + rng.uniform(-0.05, 0.08)
         espinho_cristal(b.em("juba"), CR, r[0] - r[1] * 0.03, nz(r[1] * 0.55 + V(0, 0.25, 1.0)), L, 0.03 + 0.012 * math.cos(a), k=0.006)
     # ---- pelagem: colar no pescoço, franja no ventre e no antebraço
-    pelagem(b, P, PE, [V(0, 1.6, -0.95), V(0, 1.75, -1.4), V(0, 1.9, -1.8)], ["ombro", "pescoco0", "pescoco1"],
-            [95, 120, 145, 170], 6, lambda t: 0.3, lambda t: 0.05, rng, raio_busca=1.0, desce=1.0, k=0.015)
-    pelagem(b, P, PE, [V(0, 1.4, -0.7), V(0, 1.4, 0.0), V(0, 1.42, 0.6)], ["ombro", "tronco", "quadril"],
-            [150, 165, 180], 8, lambda t: 0.26, lambda t: 0.045, rng, raio_busca=1.0, desce=1.4, k=0.012)
+    pelagem_mechas(b, P, PE, [V(0, 1.6, -0.95), V(0, 1.75, -1.4), V(0, 1.9, -1.8)], ["ombro", "pescoco0", "pescoco1"],
+                   [90, 105, 120, 135, 150, 165, 178], 8, lambda t, ag: 0.3, lambda t, ag: 0.075, lambda t, ag: 0.032,
+                   lambda t, ag: V(0, -1.0, 0.6), rng, raio_busca=1.0, ergue=0.25, cacho=0.3, k=0.01)
+    pelagem_mechas(b, P, PE, [V(0, 1.4, -0.7), V(0, 1.4, 0.0), V(0, 1.42, 0.6)], ["ombro", "tronco", "quadril"],
+                   [140, 152, 164, 176], 11, lambda t, ag: 0.26, lambda t, ag: 0.07, lambda t, ag: 0.03,
+                   lambda t, ag: V(0, -1.0, 0.5), rng, raio_busca=1.0, ergue=0.2, cacho=0.25, k=0.01)
+    # crina curta e deitada ao longo da espinha (quebra o liso do dorso)
+    pelagem_mechas(b, P, PE, [V(0, 1.6, -1.05), V(0, 1.6, -0.4), V(0, 1.55, 0.3), V(0, 1.5, 0.9)],
+                   ["ombro", "tronco", "tronco", "quadril"], [0, 14, 28], 16, lambda t, ag: interp(t, [0, 1], [0.24, 0.14]),
+                   lambda t, ag: 0.06, lambda t, ag: 0.028, lambda t, ag: V(0, -0.2, 1.0), rng, raio_busca=0.8,
+                   ergue=0.12, cacho=0.15, k=0.008)
     for s in (-1, 1):   # bochechas de pelo
         for i in range(5):
             r = pele_no_raio(b, P, V(0, 1.98, -2.15 + i * 0.04), V(s, -0.3 + i * 0.12, 0.2), 0.6)
@@ -1307,133 +1445,184 @@ def asavidro():
 
 
 # =============================================================================
-#  GLACIALIS 5. GLACIARO — colosso de pescoço longo com uma geleira nas costas
+#  GLACIALIS 5. GLACIARO — COLOSSO: titã de ombros altos que carrega uma
+#  geleira viva (crista de seracs) e empurra a neve com uma pá de queratina
 # =============================================================================
 def glaciaro():
     b = Bicho("glaciaro", ["pele", "pelo", "cristal", "garra", "geleira", "neve"], suave=0.7)
     P, PE, CR, G, GL, NV = "pele", "pelo", "cristal", "garra", "geleira", "neve"
     rng = np.random.default_rng(83)
     b.osso("raiz", None, (0, 0, 0))
-    b.osso("quadril", "raiz", (0, 10.6, 7.0))
-    b.osso("tronco", "quadril", (0, 11.2, 0.0))
-    b.osso("ombro", "tronco", (0, 11.6, -7.0))
-    b.osso("barriga", "tronco", (0, 7.8, 0.0))
-    pesc = [V(0, 14.0, -10.2), V(0, 17.6, -13.0), V(0, 21.0, -15.2), V(0, 23.8, -16.6)]
+    b.osso("quadril", "raiz", (0, 10.4, 6.8))
+    b.osso("tronco", "quadril", (0, 12.6, 0.4))
+    b.osso("ombro", "tronco", (0, 14.6, -6.4))
+    b.osso("barriga", "tronco", (0, 9.4, 0.0))
+    pesc = [V(0, 15.6, -11.2), V(0, 16.2, -13.8), V(0, 16.2, -16.2), V(0, 15.7, -18.3)]
     b.cadeia("pescoco", "ombro", pesc)
-    b.osso("cabeca", "pescoco3", (0, 25.2, -18.2))
-    b.osso("mandibula", "cabeca", (0, 24.4, -19.0))
-    cad_cauda = b.cadeia("cauda", "quadril", [V(0, 10.0, 11.6), V(0, 8.4, 15.0), V(0, 6.6, 18.0), V(0, 5.0, 20.6)])
-    m = b.em("quadril")
-    m.elipsoide(P, (0, 10.2, 7.0), (5.0, 4.2, 4.8))
-    m = b.em("tronco")
-    m.elipsoide(P, (0, 10.6, 0.0), (5.8, 4.6, 7.2), k=2.0)
-    m = b.em("barriga")
-    m.elipsoide(P, (0, 8.2, 0.0), (4.6, 2.9, 7.4), k=1.6)
+    b.osso("cabeca", "pescoco3", (0, 15.1, -20.2))
+    b.osso("mandibula", "cabeca", (0, 14.0, -20.9))
+    cad_cauda = b.cadeia("cauda", "quadril", [V(0, 10.2, 10.4), V(0, 9.3, 11.9), V(0, 8.4, 13.1), V(0, 7.5, 14.0)])
+    # ---- corpo em cunha: ombros altíssimos e corcova, ancas baixas
     m = b.em("ombro")
-    m.elipsoide(P, (0, 11.2, -7.0), (5.2, 4.6, 4.6), k=2.0)
-    m.elipsoide(P, (0, 10.0, -9.4), (3.5, 3.4, 2.6), k=1.4)
-    # ---- pescoço longo que sobe e avança
-    cad_p = ["ombro", "pescoco0", "pescoco1", "pescoco2", "pescoco3", "cabeca"]
-    curva = catmull([V(0, 12.0, -8.2), V(0, 14.0, -10.2), V(0, 17.6, -13.0), V(0, 21.0, -15.2), V(0, 23.8, -16.6),
-                     V(0, 25.2, -18.2)], 22)
-    raios = [interp(t, [0, 0.3, 1.0], [3.4, 2.2, 1.35]) for t in np.linspace(0, 1, 22)]
-    tubo_cadeia(b, P, curva, raios, cad_p, k=0.9, k_junta=0.25)
-    sulcos_tubo(b, P, curva, raios, cad_p, passo=2, r_sulco=(0.05, 0.03))
-    # ---- cabeça alongada, chifres de cristal ramificados
-    m = b.em("cabeca")
-    m.elipsoide(P, (0, 25.6, -18.6), (1.45, 1.25, 1.7), k=0.4)
-    m.elipsoide(P, (0, 25.0, -20.2), (1.0, 0.8, 1.6), k=0.4)
-    m.elipsoide(P, (0, 24.8, -21.5), (0.75, 0.6, 0.55), k=0.25)
-    for s in (-1, 1):
-        m.elipsoide(P, (s * 0.95, 26.3, -19.2), (0.6, 0.28, 0.9), rot=base_y(V(0, 1, 0), V(1, 0, 0.3 * s)), k=0.25)
-        m.elipsoide(P, (s * 0.32, 25.0, -22.0), (0.16, 0.12, 0.12), op=SUBTRAIR, k=0.08)
-        base = V(s * 0.8, 26.7, -18.2)
-        d1 = nz(V(s * 0.5, 1.0, 0.6))
-        espinho_cristal(b.em("cabeca"), CR, base, d1, 3.2, 0.32, k=0.08)
-        espinho_cristal(b.em("cabeca"), CR, base + d1 * 1.2, nz(V(s * 1.0, 0.6, -0.2)), 1.6, 0.2, k=0.05)
-        espinho_cristal(b.em("cabeca"), CR, base + d1 * 2.1, nz(V(s * 0.2, 0.5, 1.0)), 1.3, 0.16, k=0.04)
-    m = b.em("mandibula")
-    m.elipsoide(P, (0, 24.2, -20.2), (0.85, 0.42, 1.6), k=0.3)
-    Rb = base_y(V(0, 1, 0.08), V(1, 0, 0))
-    b.em("cabeca").caixa(P, (0, 24.55, -20.6), (0.9, 0.05, 1.4), rot=Rb, op=SUBTRAIR, k=0.05)
-    b.boca.append((V(0, 24.55, -20.6), (0.95, 0.15, 1.5), Rb))
-    for s, ln in ((1, "d"), (-1, "e")):
-        olho_completo(b, ln, "cabeca", V(s * 1.2, 25.75, -19.6), 0.3, V(s * 0.8, 0.05, -0.6), abertura=50, recuo=26, esp_palp=0.2)
-    # ---- a geleira nas costas: blocos de gelo azul partidos, neve por cima
+    m.elipsoide(P, (0, 15.0, -6.4), (5.9, 5.5, 5.3))
+    m.elipsoide(P, (0, 18.2, -5.2), (4.3, 3.2, 4.8), k=2.0)          # corcova
+    m.elipsoide(P, (0, 12.0, -9.6), (4.0, 4.3, 3.2), k=1.6)          # peito fundo
     m = b.em("tronco")
-    m.elipsoide(GL, (0, 14.0, 0.0), (6.9, 3.4, 9.6), k=0.6)
-    m.elipsoide(GL, (0, 16.6, 0.6), (5.0, 3.0, 7.0), k=1.2)
-    blocos = []
-    for i in range(24):
-        a = rng.uniform(0, 2 * math.pi)
-        rr = math.sqrt(rng.uniform(0, 1))
-        c = V(math.cos(a) * rr * 5.4, 17.0 + rng.uniform(-0.4, 2.0) * (1 - rr * 0.7), math.sin(a) * rr * 7.8)
-        R0 = fs.rot_eixo((0, 1, 0), rng.uniform(0, 180)) @ fs.rot_eixo((1, 0, 0), rng.uniform(-14, 14))
-        m.prisma_hex(GL, c, rng.uniform(1.4, 2.6), rng.uniform(1.2, 2.8), rot=R0 @ fs.rot_eixo((1, 0, 0), 90), k=0.25)
-        blocos.append(c)
-    for i in range(6):     # seracs altos
-        c = V(rng.uniform(-3.0, 3.0), 19.6, rng.uniform(-5.5, 5.5))
-        m.caixa(GL, c, (1.0, rng.uniform(2.2, 3.4), 1.3), rot=fs.rot_eixo((0, 1, 0), rng.uniform(0, 90)) @ fs.rot_eixo((0, 0, 1), rng.uniform(-12, 12)), k=0.2)
-    for i in range(7):     # fendas (crevasses)
-        c = V(rng.uniform(-4, 4), 18.5, rng.uniform(-7, 7))
-        m.caixa(GL, c, (6.0, 3.0, 0.22), rot=fs.rot_eixo((0, 1, 0), rng.uniform(-70, 70)), op=SUBTRAIR, k=0.1)
-    m.ruido(GL, (0, 17.0, 0), 0.3, 0.45, oitavas=3, semente=19, cristas=0.7, raio_bbox=15.0)
-    for c in blocos[:14]:
-        m.elipsoide(NV, c + V(rng.uniform(-0.3, 0.3), 1.5, rng.uniform(-0.3, 0.3)), (rng.uniform(1.2, 2.2), 0.55, rng.uniform(1.2, 2.2)), k=0.4)
-    # pingentes de gelo pendurados na borda da geleira
-    for i in range(34):
-        a = i * 2 * math.pi / 34 + rng.uniform(-0.06, 0.06)
-        top = V(math.cos(a) * 6.6, 12.6, math.sin(a) * 9.2)
-        L = rng.uniform(1.4, 4.2)
-        r = rng.uniform(0.18, 0.36)
-        osso = "ombro" if top[2] < -4.5 else ("quadril" if top[2] > 4.5 else "tronco")
-        b.em(osso).cone(CR, top + V(0, 0.4, 0), top - V(0, L, 0), r, 0.02, k=0.08)
-    # ---- pelagem grossa nos ombros, no ventre e nas pernas
-    pelagem(b, P, PE, [V(0, 11.0, -7.5), V(0, 10.8, -3.0), V(0, 10.6, 1.5), V(0, 10.3, 6.0)], ["ombro", "tronco", "tronco", "quadril"],
-            [95, 112, 130, 148], 9, lambda t: 2.4, lambda t: 0.42, rng, raio_busca=8.0, desce=1.2, k=0.15)
-    pelagem(b, P, PE, [V(0, 13.0, -9.0), V(0, 15.6, -11.8), V(0, 19.0, -14.2)], ["ombro", "pescoco0", "pescoco1"],
-            [110, 145, 180], 6, lambda t: 1.8, lambda t: 0.32, rng, raio_busca=5.0, desce=1.3, k=0.12)
-    # ---- cauda grossa e curta
-    cc, rc = cauda_padrao(b, P, [V(0, 10.4, 9.8), V(0, 10.0, 11.6), V(0, 8.4, 15.0), V(0, 6.6, 18.0), V(0, 5.0, 20.6),
-                                 V(0, 4.4, 21.6)], ([0, 1.0], [2.8, 0.6]), ["quadril"] + cad_cauda, k=1.0, kj=0.25, n=12, sulco=(0.035, 0.03))
-    # ---- quatro patas de pilar com franja de pelo
+    m.elipsoide(P, (0, 12.9, 0.4), (5.1, 4.8, 6.6), k=2.0)
+    m = b.em("barriga")
+    m.elipsoide(P, (0, 9.8, -0.6), (4.3, 3.0, 6.2), k=1.6)
+    m = b.em("quadril")
+    m.elipsoide(P, (0, 10.5, 6.8), (4.1, 3.8, 4.2), k=1.6)
+    for s in (-1, 1):
+        m.elipsoide(P, (s * 2.9, 10.4, 7.4), (1.6, 2.6, 2.6), k=1.0)       # ancas marcadas
+        b.em("ombro").elipsoide(P, (s * 4.3, 14.0, -7.2), (2.0, 3.4, 3.0), k=1.2)   # escápulas
+    # dobras de couro na barriga e nas ancas
+    for i in range(5):
+        z = -4.0 + i * 2.2
+        sulco_anel(b.em("barriga"), P, V(0, 9.8, z), (0, 0, 1), 4.6, 0.08)
+    # ---- pescoço curto e grosso, para a frente (cabeça baixa, de aríete)
+    cad_p = ["ombro", "pescoco0", "pescoco1", "pescoco2", "pescoco3", "cabeca"]
+    curva = catmull([V(0, 15.0, -8.6), V(0, 15.6, -11.2), V(0, 16.2, -13.8), V(0, 16.2, -16.2), V(0, 15.7, -18.3),
+                     V(0, 15.2, -20.0)], 20)
+    raios = [interp(t, [0, 0.35, 1.0], [3.7, 2.7, 2.0]) for t in np.linspace(0, 1, 20)]
+    tubo_cadeia(b, P, curva, raios, cad_p, k=1.0, k_junta=0.3)
+    sulcos_tubo(b, P, curva, raios, cad_p, passo=2, r_sulco=(0.07, 0.04))
+    # ---- cabeça larga e pesada: sobrancelhas de rocha, pá de queratina
+    m = b.em("cabeca")
+    m.elipsoide(P, (0, 15.6, -20.4), (2.1, 1.9, 2.2), k=0.5)
+    m.elipsoide(P, (0, 14.9, -22.6), (1.6, 1.3, 1.9), k=0.6)
+    m.elipsoide(P, (0, 14.6, -24.1), (1.25, 1.0, 0.9), k=0.4)
+    for s in (-1, 1):
+        m.elipsoide(P, (s * 1.35, 16.75, -21.0), (1.0, 0.55, 1.3), rot=base_y(V(0, 1, 0), V(1, 0, 0.25 * s)), k=0.35)   # sobrancelha
+        m.elipsoide(P, (s * 1.5, 14.9, -21.2), (0.8, 1.0, 1.2), k=0.4)                                           # bochecha
+        m.elipsoide(P, (s * 0.5, 14.7, -24.9), (0.26, 0.2, 0.22), op=SUBTRAIR, k=0.1)                            # narinas
+        for i in range(4):
+            m.elipsoide(P, (s * 1.25, 15.4 + i * 0.2, -22.4 + i * 0.35), (0.05, 0.45, 0.06), rot=base_y(V(0, 1, 0.6)),
+                        op=SUBTRAIR, k=0.04)
+    m = b.em("mandibula")
+    m.elipsoide(P, (0, 13.75, -22.3), (1.35, 0.7, 2.1), k=0.4)
+    # a pá: lâmina larga de queratina azulada que empurra a neve
+    lamina(m, G, V(0, 13.5, -23.2), V(0, 12.2, -26.4), 1.55, 0.32, V(1, 0, 0), k=0.25)
+    for s in (-1, 1):
+        espinho_cristal(m, CR, V(s * 1.2, 13.7, -23.0), nz(V(s * 0.9, 0.45, -0.6)), 2.0, 0.3, k=0.08)    # presas
+    Rb = base_y(V(0, 1, 0.08), V(1, 0, 0))
+    b.em("cabeca").caixa(P, (0, 14.3, -22.9), (1.3, 0.06, 1.6), rot=Rb, op=SUBTRAIR, k=0.05)
+    b.boca.append((V(0, 14.3, -22.9), (1.35, 0.18, 1.7), Rb))
     for s, ln in ((1, "d"), (-1, "e")):
-        for par, pai, z, dk in (("f", "ombro", -6.8, 0.7), ("t", "quadril", 7.0, -0.7)):
-            H = V(s * 4.3, 8.8, z)
-            K = V(s * 5.0, 4.8, z + dk)
-            A = V(s * 5.1, 1.4, z)
+        olho_completo(b, ln, "cabeca", V(s * 1.62, 15.95, -21.45), 0.26, V(s * 0.85, 0.0, -0.55), abertura=44, recuo=30, esp_palp=0.22)
+    # ---- galhada de cristal: tronco que varre para trás e para fora, com pontas
+    for s_ in (-1, 1):
+        base = V(s_ * 1.2, 17.0, -19.9)
+        d1 = nz(V(s_ * 0.85, 1.0, 0.45))
+        espinho_cristal(b.em("cabeca"), CR, base, d1, 7.4, 0.62, k=0.14)
+        espinho_cristal(b.em("cabeca"), CR, base + d1 * 1.8, nz(V(s_ * 0.25, 1.0, -0.75)), 3.4, 0.36, k=0.09)
+        espinho_cristal(b.em("cabeca"), CR, base + d1 * 3.8, nz(V(s_ * 1.0, 0.55, -0.2)), 3.0, 0.32, k=0.08)
+        espinho_cristal(b.em("cabeca"), CR, base + d1 * 5.8, nz(V(s_ * 0.3, 1.0, 0.1)), 2.4, 0.26, k=0.07)
+        espinho_cristal(b.em("cabeca"), CR, base + d1 * 5.8, nz(V(s_ * 0.95, 0.25, 0.6)), 2.1, 0.24, k=0.07)
+    # ---- o ICEBERG: um bloco de geleira tombado sobre os ombros (paredões
+    #      de gelo, topo plano com neve, seracs largos quebrando na frente)
+    #      que escorre como rampa até a anca e acaba num paredão sobre o rabo
+    m = b.em("ombro")
+    Rice = fs.rot_eixo((0, 1, 0), 8) @ fs.rot_eixo((1, 0, 0), -9) @ fs.rot_eixo((0, 0, 1), 4)
+    m.caixa(GL, (0.2, 21.5, -5.6), (5.4, 3.6, 4.6), arred=0.9, rot=Rice, k=1.0)            # o bloco principal
+    m.caixa(GL, (-2.2, 24.4, -6.4), (2.8, 2.6, 3.0), arred=0.6, rot=fs.rot_eixo((0, 1, 0), -14) @ Rice, k=0.5)   # degrau alto
+    m.caixa(GL, (2.6, 23.4, -3.4), (2.4, 2.2, 2.6), arred=0.6, rot=fs.rot_eixo((0, 1, 0), 22) @ Rice, k=0.5)
+    m = b.em("tronco")
+    m.caixa(GL, (0, 18.6, 1.2), (5.0, 2.2, 5.6), arred=1.0, rot=fs.rot_eixo((1, 0, 0), -14), k=1.2)        # rampa
+    mq = b.em("quadril")
+    mq.caixa(GL, (0, 14.8, 7.6), (4.0, 1.9, 3.2), arred=0.8, rot=fs.rot_eixo((1, 0, 0), -24), k=1.0)       # paredão da anca
+    # seracs largos e quebrados na borda da frente e nos cantos (lâminas grossas)
+    for i in range(9):
+        a = math.radians(-70 + i * 17.5)
+        base = V(math.sin(a) * 4.2, 23.0 + rng.uniform(-0.6, 0.8), -8.6 + (1.0 - math.cos(a)) * 2.6)
+        alt = rng.uniform(3.0, 6.5) * (1.25 if abs(i - 4) <= 1 else 1.0)
+        ang = rng.uniform(0, math.pi)
+        topo = base + nz(V(math.sin(a) * 0.35, 1.0, -0.35)) * alt
+        lamina(b.em("ombro"), GL, base, topo, rng.uniform(1.6, 2.4), rng.uniform(1.2, 1.7), V(math.cos(ang), 0, math.sin(ang)), k=0.3)
+    for i in range(5):      # alguns seracs no alto do bloco
+        base = V(rng.uniform(-3.0, 3.0), 26.0, rng.uniform(-7.0, -3.0))
+        ang = rng.uniform(0, math.pi)
+        lamina(b.em("ombro"), GL, base, base + nz(V(rng.uniform(-0.3, 0.3), 1.0, rng.uniform(-0.3, 0.2))) * rng.uniform(2.2, 4.0),
+               rng.uniform(1.3, 1.9), rng.uniform(1.0, 1.4), V(math.cos(ang), 0, math.sin(ang)), k=0.25)
+    for i in range(10):     # blocos partidos rolando pela rampa
+        c = V(rng.uniform(-3.6, 3.6), 0.0, rng.uniform(-1.0, 9.0))
+        c[1] = interp(c[2], [-1.0, 4.0, 9.0], [21.2, 19.0, 16.2])
+        R0 = fs.rot_eixo((0, 1, 0), rng.uniform(0, 180)) @ fs.rot_eixo((1, 0, 0), rng.uniform(-20, 20))
+        (mq if c[2] > 5.0 else m).prisma_hex(GL, c, rng.uniform(0.9, 1.6), rng.uniform(0.8, 1.5), rot=R0 @ fs.rot_eixo((1, 0, 0), 90), k=0.2)
+    for i in range(7):      # fendas atravessando o gelo
+        c = V(rng.uniform(-2.5, 2.5), 20.5, rng.uniform(-9.0, 7.0))
+        (b.em("ombro") if c[2] < -2.0 else m).caixa(GL, c, (6.5, 3.4, 0.22), rot=fs.rot_eixo((0, 1, 0), rng.uniform(-20, 20)),
+                                                     op=SUBTRAIR, k=0.08)
+    for mm_, cc_ in ((b.em("ombro"), (0, 22.0, -5.5)), (m, (0, 18.5, 1.5)), (mq, (0, 14.8, 7.6))):
+        mm_.ruido(GL, cc_, 0.3, 0.5, oitavas=3, semente=19, cristas=0.7, raio_bbox=11.0)
+    # neve: assentada sobre o gelo (raio de dentro para fora, de baixo para cima)
+    for i in range(16):
+        c = V(rng.uniform(-3.8, 3.8), 17.0, rng.uniform(-9.0, 8.0))
+        r = pele_no_raio(b, GL, c, V(0, 1, 0), 14.0)
+        if r is not None and r[1][1] > 0.5:
+            o = "ombro" if c[2] < -2.0 else ("quadril" if c[2] > 5.5 else "tronco")
+            b.em(o).elipsoide(NV, r[0] + V(0, 0.15, 0), (rng.uniform(1.0, 1.9), 0.5, rng.uniform(1.0, 1.9)), k=0.4)
+    # pingentes grossos pendurados na borda do gelo
+    for i in range(24):
+        a = i * 2 * math.pi / 24 + rng.uniform(-0.08, 0.08)
+        z = -1.5 + math.sin(a) * 8.5
+        y0 = interp(z, [-10.0, -2.0, 4.0, 10.0], [18.0, 17.2, 15.8, 13.0])
+        top = V(math.cos(a) * interp(z, [-10.0, 10.0], [5.6, 4.0]), y0, z)
+        L = rng.uniform(1.6, 3.6)
+        r = rng.uniform(0.25, 0.42)
+        osso = "ombro" if z < -4.0 else ("quadril" if z > 5.0 else "tronco")
+        b.em(osso).cone(CR, top + V(0, 0.6, 0), top - V(0, L, 0), r, 0.03, k=0.1)
+    # ---- juba castanha desgrenhada nos ombros, no peito e no pescoço
+    def fl_juba(t, ag):
+        k = min(max((ag - 70.0) / 90.0, 0.0), 1.0)
+        return V(0.05 + 0.1 * k, -0.6 - 1.0 * k, 0.9 - 0.5 * k)
+    pelagem_mechas(b, P, PE, [V(0, 15.0, -9.4), V(0, 15.0, -6.2), V(0, 13.8, -2.4), V(0, 12.6, 1.6)],
+                   ["ombro", "ombro", "tronco", "tronco"], [72, 82, 92, 102, 112, 122, 132, 144, 156, 168], 15,
+                   lambda t, ag: interp(ag, [72, 168], [3.0, 4.8]) * interp(t, [0, 0.7, 1.0], [1.0, 0.9, 0.55]),
+                   lambda t, ag: 1.3, lambda t, ag: 0.36, fl_juba, rng, raio_busca=9.0, ergue=0.1, cacho=0.12, k=0.12, fios=2)
+    pelagem_mechas(b, P, PE, [V(0, 15.0, -9.0), V(0, 16.0, -13.0), V(0, 16.0, -16.6)], ["ombro", "pescoco0", "pescoco2"],
+                   [95, 120, 145, 170, 180], 6, lambda t, ag: 3.2, lambda t, ag: 0.95, lambda t, ag: 0.42,
+                   lambda t, ag: V(0, -1.0, 0.25), rng, raio_busca=6.0, ergue=0.15, cacho=0.2, k=0.12, fios=2)
+    # ---- cauda curta e grossa, coberta pela língua da geleira
+    cc, rc = cauda_padrao(b, P, [V(0, 10.6, 9.2), V(0, 10.2, 10.4), V(0, 9.3, 11.9), V(0, 8.4, 13.1), V(0, 7.5, 14.0),
+                                 V(0, 7.0, 14.6)], ([0, 1.0], [2.5, 1.0]), ["quadril"] + cad_cauda, k=1.0, kj=0.25, n=10,
+                          sulco=(0.05, 0.03))
+    # ---- patas: dianteiras longas como pilares (ombro alto), traseiras
+    #      curtas e dobradas; pés de três cascos com punho de pelo
+    for s, ln in ((1, "d"), (-1, "e")):
+        for par, pai, H, K, A, rr in (("f", "ombro", V(s * 4.6, 11.6, -7.0), V(s * 5.0, 6.0, -6.4), V(s * 5.0, 1.8, -7.0), 2.15),
+                                       ("t", "quadril", V(s * 4.2, 9.6, 7.0), V(s * 4.6, 5.2, 6.0), V(s * 4.6, 1.6, 7.0), 1.85)):
+            z = A[2]
             b.osso("coxa_" + par + ln, pai, H)
             b.osso("canela_" + par + ln, "coxa_" + par + ln, K)
             b.osso("pe_" + par + ln, "canela_" + par + ln, A)
             m = b.em("coxa_" + par + ln)
-            m.elipsoide(P, H * 0.5 + K * 0.5 + V(0, 0.5, 0), (2.2, 2.2, 2.2), rot=base_y(nz(K - H)), k=1.0)
-            m.cone(P, H, K, 2.0, 1.6, k=0.6)
+            m.elipsoide(P, H * 0.55 + K * 0.45 + V(0, 0.4, 0), (rr * 1.05, rr * 1.4, rr * 1.15), rot=base_y(nz(H - K)), k=1.0)
+            m.cone(P, H, K, rr, rr * 0.75, k=0.6)
             m = b.em("canela_" + par + ln)
-            m.esfera(P, K, 1.7, k=0.4)
-            m.cone(P, K, A, 1.6, 1.4, k=0.4)
-            for i in range(4):
-                t = 0.35 + i * 0.12
-                sulco_anel(m, P, K * (1 - t) + A * t, nz(A - K), 1.5 - 0.04 * i, 0.08)
-            pe_colunar(b, "pe_" + par + ln, V(s * 5.1, 0.0, z), 1.75, V(0, 0, -1), n_dedos=4, abre=95, alt=1.2, unha=0.2)
-            for i in range(12):
-                a = math.radians(-80 + i * 14.5)
-                dd = V(s * math.cos(a), 0.1, math.sin(a))
-                for hh in (0.25, 0.6):
+            m.esfera(P, K, rr * 0.8, k=0.4)
+            m.cone(P, K, A + V(0, 0.4, 0), rr * 0.74, rr * 0.62, k=0.4)
+            for i in range(5):
+                t = 0.25 + i * 0.13
+                sulco_anel(m, P, K * (1 - t) + A * t, nz(A - K), rr * 0.7 - 0.05 * i, 0.09)
+            casco(b, "pe_" + par + ln, V(s * 5.0 if par == "f" else s * 4.6, 0.0, z - 0.2), rr * 0.95, V(0, 0, -1), rng, 0.8,
+                  n_dedos=3, P=P, G=G, PE=PE, punho=(2.0, 0.8, 0.34, 12), esporao=False)
+            # pelo comprido na coxa (frente mais peluda)
+            n_t = 12 if par == "f" else 7
+            for i in range(n_t):
+                a = math.radians(-85 + i * (170.0 / (n_t - 1)))
+                dd = V(s * math.cos(a), 0.05, math.sin(a))
+                for hh in ((0.2, 0.55) if par == "f" else (0.3,)):
                     r = pele_no_raio(b, P, H * (1 - hh) + K * hh, dd, 5.0)
                     if r is not None:
-                        tufo(b, "coxa_" + par + ln, PE, r[0], r[1], 1.6, 0.3, rng, desce=1.3, k=0.1)
-            for i in range(10):
-                a = math.radians(-80 + i * 17)
-                dd = V(s * math.cos(a), 0.1, math.sin(a))
-                r = pele_no_raio(b, P, K * 0.4 + A * 0.6, dd, 4.0)
-                if r is not None:
-                    tufo(b, "canela_" + par + ln, PE, r[0], r[1], 1.2, 0.26, rng, desce=1.4, k=0.08)
+                        mecha(b, "coxa_" + par + ln, PE, r[0], r[1], V(0, -1, 0.15), 2.4 if par == "f" else 1.8, 0.85, 0.4, rng,
+                              ergue=0.12, cacho=0.2, k=0.1, fios=2)
     for o in b.ossos:
         if o["nome"].startswith(("coxa", "canela", "pe_")):
             b.rigidez[o["nome"]] = 0.5
-    b.caixa = ((-8.6, -0.3, -23.0), (8.6, 31.5, 22.6))
+    b.caixa = ((-10.5, -0.3, -27.8), (10.5, 33.5, 17.0))
     b.passo = 0.16
-    b.alvos = {P: 14000, PE: 9000, CR: 4500, G: 700, GL: 10000, NV: 2500}
+    b.alvos = {P: 15000, PE: 14000, CR: 4500, G: 1200, GL: 12000, NV: 2200}
     b.duros = {CR: 30, G: 34, GL: 40}
     return b
 

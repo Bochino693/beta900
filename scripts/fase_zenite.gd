@@ -287,7 +287,8 @@ func _criar_eventos() -> void:
 			"Lá está o Trono Supremo. A TEG inteira está com você, {NOME}.", 7.0))
 	_ev(4560.0, _baterias.bind(5))
 	_onda(4660.0, "lanca_imperial", "kamikaze", 6)
-	_texto(4800.0, "O ABISMO DO TRONO", Color(1.0, 0.6, 0.25))
+	# Zênite inteiro é a capital imperial: o cartão marca o coração dela
+	_ev(4800.0, func(): hud.mostrar_titulo("O ABISMO DO TRONO", "O coração da capital dos Imperadores Supremos", 3.5))
 	_item_ev(4860.0, "bomba", 0.0, 0.0)
 	_item_ev(4900.0, "escudo", 3.0, 2.0)
 	_ev(5000.0, tremer.bind(0.6))

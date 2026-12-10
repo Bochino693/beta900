@@ -208,7 +208,8 @@ func _criar_eventos() -> void:
 	_capsula_ev(4040.0, -4.0, 3.0)
 	_onda(4120.0, "mina", "minas", 12)
 	_onda(4240.0, "robo", "andadores", 4)
-	_texto(4400.0, "A GRANDE FORJA — o trono do imperador", UI.COR_PERIGO)
+	# chegada à capital (o cenário vira o alto-forno a partir de 4250 m)
+	_ev(4260.0, func(): hud.mostrar_titulo("CAPITAL — A GRANDE FORJA", "O trono do Grande Soldador", 3.5))
 	_item_ev(4500.0, "escudo", 0.0, 0.0)
 	_item_ev(4530.0, "bomba", 3.0, 2.0)
 

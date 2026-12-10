@@ -418,7 +418,8 @@ func _criar_eventos() -> void:
 	_onda(3300.0, "sentinela", "escolta", 4)
 	_onda(3420.0, "agua_viva", "aleatorio", 5)
 	_capsula_ev(3440.0, -6.0, 3.0)
-	_texto(3540.0, "A capital submersa de Talassor", Color(0.55, 1.0, 0.85))
+	# chegada à capital: cartão grande, igual em todos os planetas
+	_ev(3540.0, func(): hud.mostrar_titulo("CAPITAL — TALASSOR", "A cidade submersa do Rei dos Mares", 3.5))
 	_onda(3560.0, "sentinela", "escolta", 3)
 	_onda(3600.0, "tubarao", "kamikaze", 4)
 	_ev(3640.0, _cena_serpente.bind(1.0, "paralela", 1.6))

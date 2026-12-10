@@ -301,11 +301,28 @@ func configurar_arcade() -> void:
 func mostrar_titulo(titulo: String, sub: String, duracao: float = 3.0) -> void:
 	_titulo.text = titulo
 	_subtitulo.text = sub
+	# nomes longos ("CAPITAL — FORTALEZA DO ARQUITETO") diminuem a letra para
+	# caber na faixa central em vez de vazar pela borda da tela
+	for l: Label in [_titulo, _subtitulo]:
+		if not l.has_meta("tam_base"):
+			l.set_meta("tam_base", l.label_settings.font_size)
+		l.label_settings.font_size = _tamanho_que_cabe(l, int(l.get_meta("tam_base")), 960.0)
 	for l in [_titulo, _subtitulo]:
 		var tw := (l as Label).create_tween()
 		tw.tween_property(l, "modulate:a", 1.0, 0.5)
 		tw.tween_interval(duracao)
 		tw.tween_property(l, "modulate:a", 0.0, 0.8)
+
+
+## Maior tamanho de letra (até "tam") com que o texto do rótulo cabe em "largura".
+func _tamanho_que_cabe(l: Label, tam: int, largura: float) -> int:
+	var ls := l.label_settings
+	if ls == null or ls.font == null or l.text.is_empty():
+		return tam
+	var w := ls.font.get_string_size(l.text, HORIZONTAL_ALIGNMENT_LEFT, -1, tam).x + ls.outline_size * 2.0
+	if w <= largura:
+		return tam
+	return maxi(int(floor(tam * largura / w)), 18)
 
 
 func aviso(msg: String, cor: Color = UI.COR_DESTAQUE, duracao: float = 2.5) -> void:

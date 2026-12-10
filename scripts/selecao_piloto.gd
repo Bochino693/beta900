@@ -147,7 +147,7 @@ func _montar_cena() -> void:
 	add_child(piso)
 
 	# X-1 estacionada atrás dos pilotos
-	var nave := Modelos.nave_jogador()
+	var nave := Modelos.nave_jogador("x1")
 	nave.position = Vector3(0.4, 1.0, -9.5)
 	nave.rotation_degrees = Vector3(0, 152, 0)
 	nave.scale = Vector3.ONE * 1.15
@@ -232,7 +232,7 @@ func _corpo(id: String) -> Node3D:
 	var c: Variant = Modelos.do_modulo("corpo", str(Game.PILOTOS[id]["corpo"]))
 	if c is Node3D:
 		return c
-	var n := Modelos.nave_jogador()
+	var n := Modelos.nave_jogador("x1")
 	n.set_meta("reserva", true)
 	var sh := Shader.new()
 	sh.code = Prologo.SHADER_HOLO

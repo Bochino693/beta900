@@ -16,6 +16,7 @@ extends Node3D
 ##    3. A Aurora sob ataque.
 ##    4. Os Imperadores Supremos aparecem em todos os canais.
 ##    5. A fuga da X-1: o ala fica para trás e some dos radares.
+##    6. Na nave-hospital Esperança, Vega entrega a X-2 Harpia (a nave do Ato II).
 ##
 ##  roteiro = "final"    → Epílogo — A QUEDA DO TRONO (depois de Zênite)
 ##    1. O Trono Supremo despenca no abismo de Zênite.
@@ -68,6 +69,10 @@ const ROTEIROS := {
 				"falas": [[0.6, "{NOME}, a Aurora está perdida! Saia daí agora — a Esperança vai recolher os sobreviventes!", "ALMIRANTE VEGA"],
 					[5.6, "Vai na frente, {NOME}! Eu seguro os caças deles e te alcanço lá fora!", "TENENTE {ALA}"],
 					[10.8, "Foi a última transmissão de {ALA}. A Aurora caiu — e a guerra tinha começado."]]},
+			{"id": "entrega", "local": "NAVE-HOSPITAL ESPERANÇA", "sub": "CONVÉS DE POPA · PROTÓTIPO X-2", "dur": 21.0,
+				"falas": [[0.8, "A X-1 pousou na Esperança com o casco aberto e um motor morto. No convés de popa, os engenheiros da TEG passaram a noite montando um caça que ainda nem tinha nome."],
+					[8.4, "{NOME}, a X-1 cumpriu o dever. Esta é a X-2 Harpia: blindagem com a liga de Ferrum, três canhões e um canopi blindado. É mais pesada e menos ágil — mas foi feita para voltar inteira.", "ALMIRANTE VEGA"],
+					[16.4, "Não sei se {ALA} ainda está lá fora. Sei que você está. A Harpia é sua, Tenente.", "ALMIRANTE VEGA"]]},
 		],
 	},
 	"final": {
@@ -210,6 +215,9 @@ func _ready() -> void:
 	if not ROTEIROS.has(roteiro):
 		roteiro = "prologo"
 	_planos = ROTEIROS[roteiro]["planos"]
+	# a X-2 Harpia é entregue no fim do ataque (vale mesmo pulando a cena)
+	if roteiro == "ataque" and not Game.aventura_ativa and not Game.arcade_ativo:
+		Inventario.entregar_nave("nave_harpia")
 	_sh_holo = Shader.new()
 	_sh_holo.code = SHADER_HOLO
 	_we = WorldEnvironment.new()
@@ -272,6 +280,8 @@ func _ir_para(i: int) -> void:
 			_animar = _montar_imperadores(_raiz)
 		"fuga":
 			_animar = _montar_fuga(_raiz)
+		"entrega":
+			_animar = _montar_entrega(_raiz)
 		"queda":
 			_animar = _montar_queda(_raiz)
 		"reencontro":
@@ -889,7 +899,7 @@ func _montar_aurora(r: Node3D) -> Callable:
 	_sol(r, pos_sol, Color(1.0, 0.93, 0.85), 2.2, true).directional_shadow_max_distance = 60.0
 	_estrela(r, pos_sol, 90.0, 5.0)
 	_planeta(r, "neridia", 2400.0, Vector3(300, -3100, -4200), pos_sol, 256, 0.003)
-	var nave := Modelos.nave_jogador()
+	var nave := Modelos.nave_jogador("x1")
 	r.add_child(nave)
 	# portões de lançamento
 	var sh := Shader.new()
@@ -998,7 +1008,7 @@ func _montar_festa(r: Node3D) -> Callable:
 	# a X-1 volta de Ferrum escoltada por caças da TEG
 	var grupo := Node3D.new()
 	r.add_child(grupo)
-	var x1 := Modelos.nave_jogador()
+	var x1 := Modelos.nave_jogador("x1")
 	grupo.add_child(x1)
 	var alas: Array = []
 	for i in 4:
@@ -1281,7 +1291,7 @@ func _montar_fuga(r: Node3D) -> Callable:
 		_dimensionar(dan, 240.0)
 	# a estação fica atrás da X-1, que foge dela rumo a -Z
 	est.position = Vector3(0, 40, 260)
-	var nave := Modelos.nave_jogador()
+	var nave := Modelos.nave_jogador("x1")
 	r.add_child(nave)
 	# o ala voa ao lado e depois volta para segurar os caças da Armada
 	_preparar_brilho(Color(0.35, 0.75, 1.0))
@@ -1415,6 +1425,188 @@ func _montar_fuga(r: Node3D) -> Callable:
 		if t > 13.0 and not estado["partiu"]:
 			estado["partiu"] = true
 			Game.sfx.tocar("warp", -4.0, 0.0)
+
+
+# -----------------------------------------------------------------------------
+#  ATAQUE 6. Esperança: a Almirante Vega entrega a X-2 Harpia
+# -----------------------------------------------------------------------------
+## Convés de popa aberto para o espaço. A Harpia aparece primeiro como
+## holograma de projeto girando no escuro; os holofotes acendem um a um e o
+## caça real "se materializa" no lugar do holograma, sobre a mesa giratória.
+## A X-1, avariada, fica ao fundo com faíscas de solda.
+func _montar_entrega(r: Node3D) -> Callable:
+	var env := _env_espaco(Color(0.05, 0.16, 0.36), Color(0.42, 0.12, 0.16), Vector3(9, 3, 5), 0.85)
+	env.ambient_light_color = Color(0.16, 0.19, 0.27)
+	env.ambient_light_energy = 0.3
+	_we.environment = env
+	var pos_sol := Vector3(-5200, 1400, -3600)
+	_sol(r, pos_sol, Color(1.0, 0.86, 0.72), 0.55)
+	_estrela(r, pos_sol, 70.0, 4.0)
+	_planeta(r, "ferrum", 1500.0, Vector3(2600, -1500, -4300), pos_sol, 128, 0.003)
+	_piso_espelhado(r, 300.0)
+	# a frota que sobrou, reagrupada ao longe
+	for par in [[Vector3(-170.0, 46.0, -260.0), 0.0], [Vector3(230.0, 70.0, -420.0), 0.5]]:
+		var f: Variant = Modelos.do_modulo("criar", "teg_fragata")
+		if f is Node3D:
+			var fr := f as Node3D
+			r.add_child(fr)
+			_dimensionar(fr, 90.0)
+			fr.position += par[0]
+			fr.rotation.y = par[1]
+			Modelos.desligar_sombras(fr)
+	# mesa giratória, guindastes e faixas de luz do convés (superfície dura)
+	var st_corpo := SurfaceTool.new()
+	var st_det := SurfaceTool.new()
+	var st_luz := SurfaceTool.new()
+	var st_ambar := SurfaceTool.new()
+	for st: SurfaceTool in [st_corpo, st_det, st_luz, st_ambar]:
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	Saque.torno(st_corpo, PackedVector2Array([Vector2(0, 0.44), Vector2(5.0, 0.44), Vector2(5.12, 0.39), Vector2(5.7, 0.39),
+		Vector2(5.84, 0.3), Vector2(5.84, 0.0)]), 32)
+	for k in 16:
+		var a := TAU * k / 16.0
+		var d := Vector3(cos(a), 0, sin(a))
+		var b := Basis(d.cross(Vector3.UP).normalized(), Vector3.UP, d)
+		Saque.caixa(st_luz, Vector3(0.08, 0.025, 0.42), 0.01, Transform3D(b, d * 5.42 + Vector3(0, 0.4, 0)))
+		if k % 4 == 1:
+			Saque.caixa(st_det, Vector3(0.7, 0.16, 0.5), 0.04, Transform3D(b, d * 4.1 + Vector3(0, 0.52, 0)))
+	var giro := Node3D.new()
+	r.add_child(giro)
+	var st_giro := SurfaceTool.new()
+	st_giro.begin(Mesh.PRIMITIVE_TRIANGLES)
+	Saque.torno(st_giro, PackedVector2Array([Vector2(0, 1.0), Vector2(0.4, 1.0), Vector2(0.5, 0.92), Vector2(0.5, 0.7),
+		Vector2(0.72, 0.58), Vector2(0.8, 0.44)]), 8, Transform3D.IDENTITY, [], PI / 8.0)
+	Saque.caixa(st_giro, Vector3(0.6, 0.18, 3.4), 0.05, Transform3D(Basis.IDENTITY, Vector3(0, 1.07, 0.3)))
+	for z: float in [-0.9, 1.3]:
+		Saque.caixa(st_giro, Vector3(1.9, 0.14, 0.46), 0.04, Transform3D(Basis.IDENTITY, Vector3(0, 1.14, z)))
+	# guindastes de manutenção dos dois lados (coluna, lança, refletor)
+	for lado: float in [-1.0, 1.0]:
+		var x := lado * 8.2
+		Saque.caixa(st_det, Vector3(1.4, 0.3, 1.4), 0.06, Transform3D(Basis.IDENTITY, Vector3(x, 0.15, -0.6)))
+		Saque.caixa(st_corpo, Vector3(0.62, 7.4, 0.62), 0.07, Transform3D(Basis.IDENTITY, Vector3(x, 3.9, -0.6)))
+		for y: float in [1.6, 3.4, 5.2]:
+			Saque.caixa(st_det, Vector3(0.74, 0.12, 0.74), 0.03, Transform3D(Basis.IDENTITY, Vector3(x, y, -0.6)))
+		Saque.caixa(st_corpo, Vector3(4.6, 0.42, 0.56), 0.06, Transform3D(Basis.IDENTITY, Vector3(x - lado * 2.0, 7.35, -0.6)))
+		var esc := Basis(Vector3.BACK, lado * 0.62)
+		Saque.caixa(st_det, Vector3(0.18, 2.6, 0.18), 0.03, Transform3D(esc, Vector3(x - lado * 0.75, 6.45, -0.6)))
+		Saque.caixa(st_det, Vector3(0.9, 0.42, 0.7), 0.06, Transform3D(Basis.IDENTITY, Vector3(x - lado * 4.0, 7.0, -0.6)))
+		Saque.caixa(st_luz, Vector3(0.66, 0.03, 0.46), 0.01, Transform3D(Basis.IDENTITY, Vector3(x - lado * 4.0, 6.78, -0.6)))
+		Saque.caixa(st_ambar, Vector3(0.08, 0.08, 0.08), 0.01, Transform3D(Basis.IDENTITY, Vector3(x, 7.66, -0.6)))
+	# faixas de pouso do convés
+	for i in 22:
+		var z := -46.0 + i * 4.4
+		for lado: float in [-1.0, 1.0]:
+			Saque.caixa(st_luz if i % 2 == 0 else st_ambar, Vector3(0.9, 0.04, 0.22), 0.01, Transform3D(Basis.IDENTITY, Vector3(lado * 13.5, 0.02, z)))
+	var m_mesa := Modelos.shader_mat("casco", {"cor": Color(0.19, 0.2, 0.22), "cor_ventre": Color(0.16, 0.17, 0.19), "metal": 0.65, "rugos": 0.32,
+		"desgaste": 0.45, "sujeira": 0.35, "paineis": 0.6, "escala_painel": 1.1, "variacao": 0.05})
+	var m_det := Modelos.shader_mat("casco", {"cor": Color(0.4, 0.42, 0.45), "cor_ventre": Color(0.34, 0.35, 0.38), "cor_metal": Color(0.8, 0.8, 0.82),
+		"metal": 0.75, "rugos": 0.3, "desgaste": 0.8, "sujeira": 0.4, "paineis": 0.0})
+	for par in [[st_corpo, m_mesa, r, true], [st_det, m_det, r, true], [st_luz, Modelos.brilho(Color(0.3, 0.85, 1.0), 3.2), r, false],
+			[st_ambar, Modelos.brilho(Color(1.0, 0.55, 0.15), 3.0), r, false], [st_giro, m_det, giro, true]]:
+		var mi := MeshInstance3D.new()
+		mi.mesh = (par[0] as SurfaceTool).commit()
+		mi.material_override = par[1]
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if par[3] else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		(par[2] as Node3D).add_child(mi)
+	# a Harpia real (com a pintura do jogador) e o holograma de projeto no mesmo lugar
+	var nave := Modelos.nave_jogador("harpia")
+	giro.add_child(nave)
+	Inventario.pintar(nave)
+	var cx := _caixa(nave)
+	nave.position = Vector3(0, 1.22 - float(nave.get_meta("ventre_y", cx.position.y)), 0.0)
+	nave.visible = false
+	var holo := Modelos.nave_jogador("harpia")
+	giro.add_child(holo)
+	holo.position = nave.position
+	_holografar(holo, Color(0.3, 0.8, 1.0), 1.0)
+	var mat_holo: ShaderMaterial = null
+	for n in holo.find_children("*", "MeshInstance3D", true, false):
+		mat_holo = (n as MeshInstance3D).material_override as ShaderMaterial
+		if mat_holo != null:
+			break
+	# a X-1 avariada ao fundo, com um refletor de solda
+	var x1 := Modelos.nave_jogador("x1")
+	r.add_child(x1)
+	x1.position = Vector3(-15.0, 1.15, 12.0)
+	x1.rotation = Vector3(0.0, -2.3, 0.06)
+	for c in x1.get_meta("chamas", []):
+		if is_instance_valid(c):
+			(c as Node3D).visible = false
+	var solda := OmniLight3D.new()
+	solda.light_color = Color(1.0, 0.62, 0.3)
+	solda.omni_range = 9.0
+	solda.light_energy = 0.0
+	solda.position = x1.position + Vector3(1.2, 1.4, -0.6)
+	r.add_child(solda)
+	var luz_holo := OmniLight3D.new()
+	luz_holo.light_color = Color(0.3, 0.75, 1.0)
+	luz_holo.omni_range = 14.0
+	luz_holo.light_energy = 1.4
+	luz_holo.position = Vector3(0, 2.4, 0)
+	r.add_child(luz_holo)
+	# holofotes: acendem um a um na revelação
+	var holofotes: Array = []
+	for def in [[Vector3(0.0, 12.0, 5.5), 7.4, 6.5, true], [Vector3(-8.0, 6.8, -0.6), 7.9, 5.0, false], [Vector3(8.0, 6.8, -0.6), 8.3, 5.0, false],
+			[Vector3(0.0, 7.0, -12.0), 8.8, 3.5, false]]:
+		var sp := SpotLight3D.new()
+		sp.light_color = Color(0.92, 0.95, 1.0)
+		sp.spot_range = 30.0
+		sp.spot_angle = 34.0
+		sp.spot_attenuation = 0.6
+		sp.light_energy = 0.0
+		sp.shadow_enabled = bool(def[3])
+		r.add_child(sp)
+		sp.look_at_from_position(def[0], Vector3(0, 1.6, 0), Vector3.UP if absf((def[0] as Vector3).normalized().y) < 0.95 else Vector3.FORWARD)
+		holofotes.append({"luz": sp, "t": float(def[1]), "e": float(def[2]), "aceso": false})
+	var estado := {"prox_faisca": 0.4, "motor": false}
+	return func(t: float, k: float) -> void:
+		giro.rotation.y = -2.1 + t * 0.12
+		# revelação: o holograma some e o caça real aparece
+		var rev := clampf((t - 7.6) / 1.4, 0.0, 1.0)
+		nave.visible = t >= 7.6
+		holo.visible = rev < 1.0
+		if mat_holo:
+			mat_holo.set_shader_parameter("intensidade", (1.0 - rev) * (0.9 + 0.1 * sin(t * 23.0)))
+		luz_holo.light_energy = 1.4 * (1.0 - rev)
+		for h in holofotes:
+			var sp: SpotLight3D = h["luz"]
+			var u := t - float(h["t"])
+			if u >= 0.0 and not bool(h["aceso"]):
+				h["aceso"] = true
+				Game.sfx.tocar("impacto_metal", -12.0, 0.1)
+			# acende com um tremor, como lâmpada de arco
+			sp.light_energy = 0.0 if u < 0.0 else float(h["e"]) * clampf(u / 0.25, 0.0, 1.0) * (0.55 + 0.45 * (1.0 if u > 0.45 or sin(u * 90.0) > 0.0 else 0.0))
+		# motores em marcha lenta no fim
+		if t > 16.0 and not estado["motor"]:
+			estado["motor"] = true
+			Game.sfx.tocar("sopro", -14.0, 0.0)
+		_chamas(nave, 0.0 if t < 16.0 else lerpf(0.05, 0.35, clampf((t - 16.0) / 1.2, 0.0, 1.0)))
+		for c in nave.get_meta("chamas", []):
+			if is_instance_valid(c):
+				(c as Node3D).visible = t > 16.0
+		# solda na X-1
+		solda.light_energy = 0.0
+		if t > float(estado["prox_faisca"]):
+			estado["prox_faisca"] = t + randf_range(0.25, 0.9)
+			Efeitos.faisca(r, x1.position + Vector3(randf_range(0.6, 1.6), randf_range(0.2, 0.9), randf_range(-1.2, 0.4)))
+			estado["flash"] = t
+		var fl := t - float(estado.get("flash", -9.0))
+		if fl < 0.18:
+			solda.light_energy = 2.4 * (1.0 - fl / 0.18)
+		# câmera: holograma de perto, recua na revelação e termina baixa, de frente
+		if t < 15.5:
+			var u2 := clampf(t / 15.5, 0.0, 1.0)
+			u2 = u2 * u2 * (3.0 - 2.0 * u2)
+			var a := lerpf(-0.55, 0.75, u2)
+			var dist := lerpf(10.0, 12.0, u2)
+			_camera.position = Vector3(sin(a) * dist, lerpf(2.5, 3.3, u2), -cos(a) * dist)
+			_camera.look_at(Vector3(0, lerpf(1.9, 2.1, u2), 0), Vector3.UP)
+			_camera.fov = lerpf(46.0, 52.0, u2)
+		else:
+			var u3 := clampf((t - 15.5) / 6.0, 0.0, 1.0)
+			_camera.position = Vector3(lerpf(-6.5, -5.2, u3), lerpf(1.25, 1.6, u3), lerpf(-9.5, -8.2, u3))
+			_camera.look_at(Vector3(0.4, 2.0, -0.6), Vector3.UP)
+			_camera.fov = 44.0
 
 
 # -----------------------------------------------------------------------------

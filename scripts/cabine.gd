@@ -17,8 +17,9 @@ extends Node3D
 ## sem painel, colunas nem moldura. Tudo o que é desenhado sobre a vista (nomes
 ## do mapa, marcadores, avisos) fica dentro dela, então uma nave com vidro
 ## maior ou painel mais baixo ganha mais espaço de visão sem mexer no resto.
-## A nave nova do Ato II entra aqui com o seu canopi (naves.py: CAB_* dela),
-## e Game.config["nave"] escolhe o perfil (--nave=ID para testar).
+## A nave equipada no hangar (slot "nave" do Inventario) escolhe o perfil;
+## --nave=ID força um perfil para testar. "camera" = (altura, distância) da
+## câmera externa atrás da nave; "silhueta" = desenho da tela de status.
 const PERFIS := {
 	"x1": {
 		"nome": "X-1",
@@ -29,6 +30,21 @@ const PERFIS := {
 		"vista": Rect2(0.11, 0.075, 0.78, 0.6),
 		# aviso projetado no vidro, abaixo do centro da vista
 		"aviso": Vector3(0, -0.12, -0.9),
+		"camera": Vector2(1.7, 7.4),
+		"silhueta": 0,
+	},
+	# X-2 Harpia (Ato II): canopi blindado — para-brisa pentagonal entre pilares
+	# grossos, sobrancelha em V no alto e painel alto sob capota funda. Menos
+	# vidro que a X-1: a vista útil é mais estreita e começa mais alto.
+	"harpia": {
+		"nome": "X-2 Harpia",
+		"modelo": "cabine_harpia",
+		"olhos": Vector3(0, 0.72, -1.5),
+		"fov": 76.0,
+		"vista": Rect2(0.17, 0.17, 0.66, 0.5),
+		"aviso": Vector3(0, -0.06, -0.9),
+		"camera": Vector2(2.05, 8.7),
+		"silhueta": 1,
 	},
 }
 const PERFIL_PADRAO := "x1"
@@ -52,6 +68,7 @@ uniform float fase = 0.0;
 uniform float liga = 1.0;
 uniform vec4 contatos[32];
 uniform int n_contatos = 0;
+uniform int silhueta = 0;
 #EMBLEMA
 const vec3 CIANO = vec3(0.3, 0.85, 1.0);
 const vec3 AMBAR = vec3(1.0, 0.62, 0.15);
@@ -110,6 +127,23 @@ float x1(vec2 p) {
 	d = min(d, caixa(p - vec2(0.0, -0.026), vec2(0.014, 0.012)));
 	d = min(d, caixa(vec2(abs(p.x), p.y) - vec2(0.0105, -0.041), vec2(0.0045, 0.006)));
 	d = min(d, teg_tri(vec2(abs(p.x), p.y), vec2(0.016, -0.012), vec2(0.022, -0.036), vec2(0.016, -0.036)));
+	return d;
+}
+vec2 hp(float x, float z) {
+	return vec2(x, -(z + 0.45)) * 0.0128;
+}
+float harpia(vec2 p) {
+	// a X-2 Harpia vista de cima: bico, corpo, naceles, asas de enflechamento
+	// negativo com os casulos dos canhões, canards e bocais retangulares
+	vec2 q = vec2(abs(p.x), p.y);
+	float d = teg_tri(q, hp(0.0, -4.45), hp(0.84, -1.05), hp(0.0, -1.05));
+	d = min(d, caixa(q - hp(0.0, 0.0), vec2(0.84, 1.05) * 0.0128));
+	d = min(d, caixa(q - hp(0.62, 0.95), vec2(0.5, 2.0) * 0.0128));
+	d = min(d, teg_tri(q, hp(1.0, -0.38), hp(3.3, -1.25), hp(1.0, 2.15)));
+	d = min(d, teg_tri(q, hp(3.3, -1.25), hp(3.3, -0.46), hp(1.0, 2.15)));
+	d = min(d, caixa(q - hp(3.32, -1.2), vec2(0.13, 1.4) * 0.0128));
+	d = min(d, teg_tri(q, hp(0.4, -2.95), hp(1.35, -2.3), hp(0.4, -1.75)));
+	d = min(d, caixa(q - hp(0.62, 3.13), vec2(0.3, 0.23) * 0.0128));
 	return d;
 }
 void fragment() {
@@ -178,7 +212,7 @@ void fragment() {
 		// STATUS: a X-1 de cima no campo de escudo facetado + emblema da TEG
 		vec3 ce = mix(VERMELHO, CIANO, smoothstep(0.2, 0.5, val_a));
 		vec2 q = p - vec2(-0.008, -0.005);
-		float d = x1(q);
+		float d = silhueta == 1 ? harpia(q) : x1(q);
 		c += ce * 0.22 * cobre(d, px) + ce * 1.3 * cobre(abs(d) - 0.0005, px);
 		float hx = max(abs(q.x) * 0.866 + q.y * 0.5, abs(q.y));
 		hx = max(hx, abs(q.x) * 0.866 - q.y * 0.5);
@@ -265,9 +299,10 @@ var _manche_r := Vector3.ZERO
 var _hd := false
 
 
-## Nave que o piloto voa agora (o perfil de cabine dela).
+## Nave que o piloto voa agora (o perfil de cabine dela): a equipada no
+## hangar do piloto (no Aventura, a do simulador); --nave=ID força uma.
 static func id_nave() -> String:
-	var id := str(Game.args.get("nave", Game.config.get("nave", PERFIL_PADRAO)))
+	var id := str(Game.args.get("nave", Inventario.nave_equipada()))
 	return id if PERFIS.has(id) else PERFIL_PADRAO
 
 
@@ -282,6 +317,11 @@ static func olhos() -> Vector3:
 
 static func fov() -> float:
 	return float(perfil()["fov"])
+
+
+## Câmera externa: (altura, distância) atrás do pivô da nave.
+static func camera_externa() -> Vector2:
+	return perfil().get("camera", Vector2(1.7, 7.4))
 
 
 ## Área livre do vidro em pixels, para uma tela deste tamanho.
@@ -316,6 +356,7 @@ func _ready() -> void:
 	_mat_radar = _tela(cab, "tela_cen", RADAR)
 	_mat_status = _tela(cab, "tela_sis", STATUS)
 	_mat_nav = _tela(cab, "tela_nav", NAV)
+	_mat_status.set_shader_parameter("silhueta", int(p.get("silhueta", 0)))
 	_contatos.resize(MAX_CONTATOS)
 	# textos (fonte de campo de distância: nítida a qualquer distância)
 	var t_esq: Node3D = cab.get_meta("tela_esq")

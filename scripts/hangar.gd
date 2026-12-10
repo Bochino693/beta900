@@ -1,8 +1,9 @@
 class_name Hangar
 extends Node3D
 ## =============================================================================
-##  HANGAR — personalização da X-1 (pintura, armas, escudo, propulsor, casco
-##  e módulos) e fabricação de peças com estelares (✦) e fragmentos.
+##  HANGAR — escolha do caça (X-1 ou, depois do ataque à Aurora, a X-2
+##  Harpia), personalização (pintura, armas, escudo, propulsor, casco e
+##  módulos) e fabricação de peças com estelares (✦) e fragmentos.
 ##
 ##  Cena montada em código: baia de manutenção de superfície dura (vigas,
 ##  colunas, piso espelhado, plataforma giratória), janela para o espaço com
@@ -20,6 +21,7 @@ extends Node3D
 static var voltar_para := "titulo"
 
 const ABAS := [
+	{"nome": "NAVE", "slots": ["nave"]},
 	{"nome": "PINTURA", "slots": ["pintura", "motor_cor"]},
 	{"nome": "ARMAS", "slots": ["arma"]},
 	{"nome": "ESCUDO", "slots": ["escudo"]},
@@ -27,7 +29,7 @@ const ABAS := [
 	{"nome": "CASCO", "slots": ["casco"]},
 	{"nome": "MÓDULOS", "slots": ["modulo"]},
 ]
-const SECOES := {"pintura": "PINTURA DO CASCO", "motor_cor": "COR DO PROPULSOR", "arma": "ARMA PRINCIPAL",
+const SECOES := {"nave": "CAÇA", "pintura": "PINTURA DO CASCO", "motor_cor": "COR DO PROPULSOR", "arma": "ARMA PRINCIPAL",
 	"escudo": "GERADOR DE ESCUDO", "motor": "PROPULSOR", "casco": "BLINDAGEM", "modulo": "MÓDULO AUXILIAR"}
 
 ## [rótulo, máximo da barra, formato] — "pct" mostra em porcentagem
@@ -49,6 +51,7 @@ const STATS := {
 	"sorte_fragmento": ["Coleta de fragmentos", 2.0, "pct"],
 }
 const STATS_FIXOS := {
+	"nave": ["escudo_max", "reducao_dano", "dano_mult", "vel_lateral_mult"],
 	"arma": ["poder", "cadencia", "cobertura", "perfuracao"],
 	"escudo": ["escudo_max", "regen_escudo", "reducao_dano"],
 	"motor": ["energia_max", "regen_energia", "vel_lateral_mult"],
@@ -65,6 +68,8 @@ var _camera: Camera3D
 var _ambiente: Environment
 var _mesa: Node3D
 var _nave: Node3D
+var _nave_perfil := ""   # perfil do modelo na mesa ("x1", "harpia")
+var _lbl_sub: Label
 var _chamas: Array = []
 var _scanner: MeshInstance3D
 var _mat_scanner: ShaderMaterial
@@ -511,16 +516,40 @@ void fragment() {
 # =============================================================================
 #  A NAVE
 # =============================================================================
-func _montar_nave() -> void:
-	_nave = Modelos.nave_jogador()
+func _montar_nave(perfil: String = "") -> void:
+	if perfil == "":
+		perfil = Cabine.id_nave()
+	if is_instance_valid(_nave):
+		_nave.queue_free()
+	_nave_perfil = perfil
+	_nave = Modelos.nave_jogador(perfil)
 	_mesa.add_child(_nave)
+	# caça maior, câmera um pouco mais longe (na proporção da câmera externa)
+	var cam: Vector2 = Cabine.PERFIS.get(perfil, Cabine.PERFIS["x1"]).get("camera", Vector2(1.7, 7.4))
+	_cam_dist_alvo = clampf(11.5 * cam.y / 7.4, 7.5, 15.0)
 	_chamas = _nave.get_meta("chamas", [])
 	Inventario.pintar(_nave)
 	# apoia o ventre da nave no berço, seja qual for o modelo
 	var caixa := _aabb(_nave, _nave.global_transform.affine_inverse())
-	_nave.position = Vector3(0, 1.2 - caixa.position.y, -0.1)
+	_nave.position = Vector3(0, 1.2 - float(_nave.get_meta("ventre_y", caixa.position.y)), -0.1)
 	_nave.rotation.y = 0.0
-	_mesa.rotation.y = deg_to_rad(205.0)
+	if _lbl_sub == null:
+		_mesa.rotation.y = deg_to_rad(205.0)
+
+
+## Troca o caça na mesa (prévia da aba NAVE ou depois de equipar).
+func _trocar_modelo(perfil: String) -> void:
+	if perfil == _nave_perfil:
+		return
+	_montar_nave(perfil)
+
+
+func _atualizar_subtitulo() -> void:
+	if _lbl_sub == null:
+		return
+	var perfil := Cabine.id_nave()
+	var nome := str(Cabine.PERFIS.get(perfil, Cabine.PERFIS["x1"])["nome"])
+	_lbl_sub.text = "CAÇA %s  •  BAIA DE MANUTENÇÃO 07  •  TEN. %s" % [nome.to_upper(), Game.nome_piloto().to_upper()]
 
 
 func _aabb(no: Node, base: Transform3D) -> AABB:
@@ -642,7 +671,9 @@ func _montar_interface() -> void:
 	_ui.add_child(topo)
 	var lugar := "NAVE ESPERANÇA" if bool(Game.progresso.get("ataque_visto", false)) else "ESTAÇÃO AURORA"
 	topo.add_child(UI.rotulo("HANGAR — " + lugar, 42, Color.WHITE, 8))
-	topo.add_child(UI.rotulo("CAÇA X-1  •  BAIA DE MANUTENÇÃO 07  •  TEN. %s" % Game.nome_piloto().to_upper(), 18, UI.COR_APAGADA, 3))
+	_lbl_sub = UI.rotulo("", 18, UI.COR_APAGADA, 3)
+	topo.add_child(_lbl_sub)
+	_atualizar_subtitulo()
 	_paineis.append(topo)
 	# ---- estelares e porão de fragmentos ----
 	var dir := VBoxContainer.new()
@@ -960,7 +991,11 @@ func _mostrar_selecao() -> void:
 	_garantir_visivel.call_deferred(painel)
 	var slot := Inventario.slot_de(id)
 	var estado := Inventario.estado_item(id)
-	# prévia ao vivo no modelo
+	# prévia ao vivo no modelo (na aba NAVE, o próprio caça escolhido)
+	var perfil := Cabine.id_nave()
+	if slot == "nave":
+		perfil = str(Inventario.ITENS[id].get("perfil", "x1"))
+	_trocar_modelo(perfil)
 	match slot:
 		"pintura":
 			Inventario.pintar(_nave, id, Inventario.equipado("motor_cor"))
@@ -1014,7 +1049,8 @@ func _montar_stats(id: String, slot: String) -> void:
 	for c in _card_stats.get_children():
 		c.queue_free()
 	if slot == "pintura" or slot == "motor_cor":
-		var l := UI.rotulo("Estética: não altera o desempenho da nave.\nPré-visualização ao vivo na X-1.", 17, UI.COR_APAGADA, 3)
+		var nome_nave := str(Cabine.PERFIS.get(_nave_perfil, Cabine.PERFIS["x1"])["nome"])
+		var l := UI.rotulo("Estética: não altera o desempenho da nave.\nPré-visualização ao vivo na %s." % nome_nave, 17, UI.COR_APAGADA, 3)
 		_card_stats.add_child(l)
 		return
 	var atual := Inventario.config_nave()
@@ -1054,9 +1090,15 @@ func _chaves_atrib(id: String) -> Array:
 func _montar_custo(id: String, estado: String) -> void:
 	for c in _card_custo.get_children():
 		c.queue_free()
+	var entrega := bool(Inventario.ITENS.get(id, {}).get("entrega", false))
 	if estado == "equipado" or estado == "possui":
 		var txt := "Item inicial da X-1." if Inventario.inicial(id) else "Fabricado — guardado no hangar."
+		if Inventario.slot_de(id) == "nave":
+			txt = "Caça inicial da TEG." if Inventario.inicial(id) else "Entregue pela Almirante Vega na nave-hospital Esperança."
 		_card_custo.add_child(UI.rotulo(txt, 18, UI.COR_APAGADA, 3))
+		return
+	if entrega:
+		_card_custo.add_child(UI.rotulo("Não se fabrica: a TEG entrega este caça no Modo História.", 18, UI.COR_APAGADA, 3))
 		return
 	_card_custo.add_child(UI.rotulo("CUSTO DE FABRICAÇÃO", 15, UI.COR_PRIMARIA, 3))
 	var c := Inventario.custo(id)
@@ -1095,6 +1137,9 @@ func _acionar() -> void:
 				Game.sfx.tocar("menu", -10.0, 0.0)
 		"possui":
 			Inventario.equipar(id)
+			if slot == "nave":
+				_trocar_modelo(Cabine.id_nave())
+				_atualizar_subtitulo()
 			_avisar("EQUIPADO: " + Inventario.nome(id).to_upper(), UI.COR_PRIMARIA)
 			Game.sfx.tocar("impacto_metal", -8.0, 0.05)
 			_efeito_equipar()

@@ -316,7 +316,16 @@ static func malha_alga() -> ArrayMesh:
 # -----------------------------------------------------------------------------
 #  NAVE DO JOGADOR
 # -----------------------------------------------------------------------------
-static func nave_jogador() -> Node3D:
+## id: "x1" ou "harpia" (perfis de Cabine.PERFIS); "" = a nave que o piloto
+## escolheu no hangar (Cabine.id_nave()). Cinemáticas de antes do ataque à
+## Aurora pedem "x1" de propósito.
+static func nave_jogador(id: String = "") -> Node3D:
+	if id == "":
+		id = Cabine.id_nave()
+	if id == "harpia":
+		var h: Variant = do_modulo("criar", "nave_harpia")
+		if h is Node3D:
+			return h
 	# X-1 esculpida em alta definição (naves.glb), com o modelo antigo de reserva
 	var hd: Variant = do_modulo("criar", "nave")
 	if hd is Node3D:
@@ -365,6 +374,8 @@ const MODULOS := [
 	# Cristalis antes das naves: o tipo "cristal" usa o cristal facetado esculpido
 	"res://scripts/modelos_cristalis.gd",
 	"res://scripts/modelos_naves.gd", "res://scripts/modelos_criaturas.gd",
+	# X-2 Harpia (nave do Ato II): casco e cabine
+	"res://scripts/modelos_harpia.gd",
 	"res://scripts/modelos_ignea.gd", "res://scripts/modelos_glacialis.gd",
 	"res://scripts/modelos_arenaria.gd", "res://scripts/modelos_supremos.gd",
 	# módulos das fases antigas refeitas (ignorados enquanto não existirem)

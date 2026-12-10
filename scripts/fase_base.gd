@@ -230,7 +230,7 @@ func _criar_base() -> void:
 	camera.fov = 72.0
 	camera.near = 0.1
 	camera.far = 3000.0
-	camera.position = Vector3(0, 1.7, 7.4)
+	camera.position = Vector3(0, camera_ext.x, camera_ext.y)
 	trilho.add_child(camera)
 	camera.make_current()
 	modo_camera = 1 if str(Game.config.get("camera_nave", "cabine")) == "externa" else 0
@@ -350,6 +350,7 @@ func trecho_livre_para_obstaculos(z0: float) -> bool:
 const CAMERAS := ["CABINE", "EXTERNA"]
 ## olhos do piloto: vêm do perfil de cabine da nave (Cabine.PERFIS)
 var olhos_cabine: Vector3 = Cabine.olhos()
+var camera_ext: Vector2 = Cabine.camera_externa()   # (altura, distância) da câmera externa
 var modo_camera := 0
 var _cabine: Cabine = null
 var _cabine_t := 0.0
@@ -382,7 +383,7 @@ func _atualizar_camera(delta: float) -> void:
 	var fov_base := 72.0
 	match modo_camera:
 		1:  # externa: logo atrás e um pouco acima da nave, bem próxima
-			var alvo := Vector3(p.x * 0.82, p.y * 0.82 + 1.7, p.z + 7.4)
+			var alvo := Vector3(p.x * 0.82, p.y * 0.82 + camera_ext.x, p.z + camera_ext.y)
 			camera.position = camera.position.lerp(alvo, 1.0 - exp(-9.0 * delta))
 			camera.look_at(trilho.global_position + Vector3(p.x * 0.6, p.y * 0.6 + 0.7, -55.0), Vector3.UP)
 			rolagem *= 2.0

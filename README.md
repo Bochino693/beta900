@@ -74,7 +74,7 @@ Os bichos reagem à nave e levam tiro, mas não contam como inimigos. Abatê-los
 | Ficha (modo fliperama) | Guide | 5 / Insert |
 | Tela cheia | — | F11 |
 
-A câmera de cabine é a padrão.
+A câmera de cabine é a padrão. Depois do ataque à Estação Aurora, o Modo História entrega a **X-2 Harpia**: um caça pesado, com mais escudo e mais poder de fogo e um pouco menos de agilidade. Ela tem cabine própria, com outro vidro, outros painéis e outro campo de visão. A troca entre a X-1 e a Harpia fica na aba NAVE do hangar. No Modo Aventura, as duas naves estão sempre liberadas.
 
 ### Atalhos de teste (linha de comando)
 
@@ -84,6 +84,8 @@ godot --path . -- --fase=neridia --distancia=4200 --invencivel   # direto no che
 godot --path . -- --fase=verdania --camera=externa               # câmera externa
 godot --path . -- --fase=ignea --auto --invencivel               # a nave voa e atira sozinha
 godot --path . -- --navegacao=neridia --nomes=1                  # mapa com todos os nomes
+godot --path . -- --fase=ferrum --nave=harpia                    # força a nave (x1 ou harpia)
+godot --path . -- --cinematica=ataque                            # a queda da Aurora e a entrega da Harpia
 godot --path . -- --explorar=arenaria                            # incursão livre (Aventura)
 godot --path . -- --arcade=cristalis                             # partida do Arcade
 godot --path . -- --aventura | --hangar | --titulo | --prologo
@@ -126,4 +128,4 @@ python talassor.py --rapido   # prévia rápida
 python talassor.py --so=capa  # refaz só uma peça (as outras vêm do cache)
 ```
 
-Os outros escultores funcionam do mesmo jeito: `naves.py`, `mar.py`, `fauna_selva.py`, `fauna_fogo_gelo.py`, `fauna_areia_cristal.py`…
+Os outros escultores funcionam do mesmo jeito: `naves.py`, `harpia.py`, `mar.py`, `fauna_selva.py`, `fauna_fogo_gelo.py`, `fauna_areia_cristal.py`, `fauna_ferrum.py`…

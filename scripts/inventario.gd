@@ -19,12 +19,13 @@ class_name Inventario
 ##  Na nave:  Inventario.config_nave()  e  Inventario.pintar(modelo)
 ## =============================================================================
 
-const SLOTS := ["arma", "escudo", "motor", "casco", "modulo"]
+const SLOTS := ["arma", "escudo", "motor", "casco", "modulo", "nave"]
 const NOMES_SLOT := {
 	"arma": "ARMA PRINCIPAL", "escudo": "GERADOR DE ESCUDO", "motor": "PROPULSOR",
-	"casco": "BLINDAGEM DO CASCO", "modulo": "MÓDULO AUXILIAR",
+	"casco": "BLINDAGEM DO CASCO", "modulo": "MÓDULO AUXILIAR", "nave": "NAVE",
 }
-const PADRAO := {"arma": "laser_padrao", "escudo": "escudo_mk1", "motor": "motor_padrao", "casco": "casco_padrao", "modulo": ""}
+const PADRAO := {"arma": "laser_padrao", "escudo": "escudo_mk1", "motor": "motor_padrao", "casco": "casco_padrao", "modulo": "",
+	"nave": "nave_x1"}
 const PINTURA_PADRAO := "teg_padrao"
 const MOTOR_PADRAO := "motor_azul"
 
@@ -179,6 +180,16 @@ const ITENS := {
 		"desc": "Um reator de cometa em miniatura. Mais escudo e recarga de energia mais rápida."},
 	"nucleo_domado": {"nome": "Núcleo de Tirano Domado", "slot": "modulo", "atrib": {"*dano_mult": 1.2}, "custo": {"est": 2800, "nucleo": 3}, "req": "ferrum",
 		"desc": "Três núcleos de tirano acorrentados num estabilizador. Vinte por cento a mais de dano em todas as armas."},
+	# NAVES ------------------------------------------------------------------
+	# Não se fabricam: a X-1 é a nave de serviço; a X-2 Harpia é entregue na
+	# história depois do ataque à Estação Aurora (Inventario.entregar_nave) e
+	# vem pronta no simulador (Aventura). "perfil" = id em Cabine.PERFIS.
+	"nave_x1": {"nome": "Caça X-1", "slot": "nave", "inicial": true, "perfil": "x1", "atrib": {}, "custo": {}, "req": "",
+		"desc": "O caça de exploração da TEG. Leve, rápido e de canopi panorâmico: vê tudo e escapa de quase tudo."},
+	"nave_harpia": {"nome": "X-2 Harpia", "slot": "nave", "perfil": "harpia", "entrega": true,
+		"atrib": {"+escudo_max": 30.0, "+reducao_dano": 0.06, "*dano_mult": 1.12, "*vel_lateral_mult": 0.9},
+		"custo": {}, "req": "ferrum",
+		"desc": "Caça pesado terminado às pressas na nave-hospital Esperança, com a liga e os projetos que o Selo da Grande Forja abriu. Mais escudo, blindagem e poder de fogo — e menos agilidade. Canopi blindado: menos vidro, mais chance de voltar."},
 }
 
 # -----------------------------------------------------------------------------
@@ -334,6 +345,10 @@ static func _normalizar(e: Dictionary) -> void:
 			id = PADRAO[s]
 		eq[s] = id
 	e["equipado"] = eq
+	# jogos salvos de antes da Harpia: quem já viu o ataque à Aurora recebe a nave
+	if is_same(e, Game.progresso.get("inventario")) and bool(Game.progresso.get("ataque_visto", false)) \
+			and not (e["itens"] as Array).has("nave_harpia"):
+		(e["itens"] as Array).append("nave_harpia")
 	var pint := str(e.get("pintura", PINTURA_PADRAO))
 	e["pintura"] = pint if PINTURAS.has(pint) and (e["pinturas"] as Array).has(pint) else PINTURA_PADRAO
 	var mot := str(e.get("motor_cor", MOTOR_PADRAO))
@@ -506,6 +521,8 @@ static func liberado(id: String) -> bool:
 
 ## Texto do bloqueio ("" se liberado).
 static func motivo_bloqueio(id: String) -> String:
+	if bool(_dados(id).get("entrega", false)) and not possui(id):
+		return "Siga a história até o ataque à Estação Aurora"
 	if liberado(id):
 		return ""
 	var req := requisito(id)
@@ -524,14 +541,14 @@ static func falta(id: String) -> Dictionary:
 
 
 static func pode_fabricar(id: String) -> bool:
-	return existe(id) and not possui(id) and liberado(id) and falta(id).is_empty()
+	return existe(id) and not possui(id) and liberado(id) and falta(id).is_empty() and not bool(_dados(id).get("entrega", false))
 
 
 ## Estado para a interface: "equipado", "possui", "fabricar", "insuficiente", "bloqueado".
 static func estado_item(id: String) -> String:
 	if possui(id):
 		return "equipado" if esta_equipado(id) else "possui"
-	if not liberado(id):
+	if not liberado(id) or bool(_dados(id).get("entrega", false)):
 		return "bloqueado"
 	return "fabricar" if falta(id).is_empty() else "insuficiente"
 
@@ -573,6 +590,22 @@ static func equipar(id: String) -> bool:
 	return true
 
 
+## Nave equipada: o perfil dela em Cabine.PERFIS ("x1", "harpia").
+static func nave_equipada() -> String:
+	return str(ITENS.get(equipado("nave"), ITENS["nave_x1"]).get("perfil", "x1"))
+
+
+## Entrega uma nave (a história dá, não se fabrica) e já a equipa.
+static func entregar_nave(id: String) -> void:
+	if not ITENS.has(id):
+		return
+	var e := _estado()
+	if not (e["itens"] as Array).has(id):
+		(e["itens"] as Array).append(id)
+	(e["equipado"] as Dictionary)[slot_de(id)] = id
+	salvar()
+
+
 ## Só o módulo pode ficar vazio.
 static func desequipar(slot: String) -> void:
 	if slot != "modulo":
@@ -589,6 +622,10 @@ static func config_nave(simular: Dictionary = {}) -> Dictionary:
 	var c := BASE.duplicate()
 	var e := _estado()
 	var eq: Dictionary = (e["equipado"] as Dictionary).duplicate()
+	# depuração: --nave=harpia voa com o caça pedido (e os atributos dele)
+	var forcada := "nave_" + str(Game.args.get("nave", ""))
+	if Game.args.has("nave") and ITENS.has(forcada):
+		eq["nave"] = forcada
 	for s in simular:
 		eq[s] = simular[s]
 	var pecas: Array = []
@@ -654,6 +691,9 @@ static func pintar(modelo: Node3D, pintura_id: String = "", motor_id: String = "
 		if not n is MeshInstance3D:
 			continue
 		var mi := n as MeshInstance3D
+		if mi.has_meta("paleta_campos"):
+			mi.material_override = _paleta_pintada(mi, pintura_id, motor_id, cor_motor)
+			continue
 		if not mi.has_meta("mat_original"):
 			if mi.material_override == null:
 				continue
@@ -680,6 +720,22 @@ static func pintar(modelo: Node3D, pintura_id: String = "", motor_id: String = "
 				(f as MeshInstance3D).material_override = mats[1]
 	modelo.set_meta("pintura", pintura_id)
 	modelo.set_meta("motor_cor", motor_id)
+
+
+## Casco esculpido numa malha só (paleta: uma tinta por campo, ver
+## ModelosNaves._paleta): remonta a paleta com os campos pintados.
+static func _paleta_pintada(mi: MeshInstance3D, pintura_id: String, motor_id: String, cor_motor: Color) -> Material:
+	var campos: PackedStringArray = mi.get_meta("paleta_campos")
+	var mats: Dictionary = mi.get_meta("paleta_mats")
+	var novos := mats.duplicate()
+	for c in campos:
+		if not mats.has(c):
+			continue
+		if c in _CAMPOS_PINTURA and pintura_id != PINTURA_PADRAO:
+			novos[c] = _mat_pintado(mats[c], pintura_id, c)
+		elif c == "luz_motor" and motor_id != MOTOR_PADRAO:
+			novos[c] = Modelos.brilho(cor_motor.lerp(Color.WHITE, 0.25), 5.0)
+	return ModelosNaves._paleta(novos, campos)
 
 
 ## Campo de material de uma malha: pelo nome do .glb ("nave_asa_d__acento")

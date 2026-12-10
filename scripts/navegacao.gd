@@ -1258,7 +1258,8 @@ func _animar_nave(delta: float) -> void:
 func _transform_camera_externa() -> Transform3D:
 	var turbo := clampf((velocidade - VEL_CRUZEIRO) / (VEL_TURBO - VEL_CRUZEIRO), 0.0, 1.0)
 	# bem próxima: logo atrás e um pouco acima da nave
-	var pos := nave.transform * Vector3(0, 1.8 + turbo * 0.5, 7.6 + turbo * 2.5)
+	var ce := Cabine.camera_externa()
+	var pos := nave.transform * Vector3(0, ce.x + 0.1 + turbo * 0.5, ce.y + 0.2 + turbo * 2.5)
 	var t := Transform3D(Basis.IDENTITY, pos)
 	return t.looking_at(nave.transform * Vector3(0, 0.9, -30.0), nave.basis.y)
 

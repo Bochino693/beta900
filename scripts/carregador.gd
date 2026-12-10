@@ -19,6 +19,7 @@ const GLBS := [
 	"res://modelos3d/talassor.glb",
 	"res://modelos3d/mar.glb",
 	"res://modelos3d/naves.glb",
+	"res://modelos3d/harpia.glb",
 	"res://modelos3d/criaturas.glb",
 	"res://modelos3d/ignea.glb",
 	"res://modelos3d/glacialis.glb",

@@ -108,6 +108,9 @@ static func _encaixar(pai: Node3D, hd: Dictionary, prefixo: String, mats: Dictio
 		mi.mesh = hd[s]
 		if campo.begins_with("pal-"):
 			mi.material_override = _paleta(mats, campo.substr(4).split("-"))
+			# para a pintura do hangar remontar a paleta (Inventario.pintar)
+			mi.set_meta("paleta_campos", campo.substr(4).split("-"))
+			mi.set_meta("paleta_mats", mats)
 			campo = "pal"
 		else:
 			mi.material_override = mats.get(campo, mats.get("casco"))

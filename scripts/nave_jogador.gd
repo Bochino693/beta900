@@ -96,7 +96,8 @@ func _ready() -> void:
 	# escudo visível ao levar dano
 	# campo de energia facetado, justo ao formato da nave (não uma bolha)
 	_mat_escudo = Shaders.material("escudo_facetado", {"cor": Color(0.4, 0.85, 1.0), "intensidade": 0.0})
-	escudo_visual = Modelos.parte(pivo, Modelos.casca_facetada(2), _mat_escudo, Vector3(0, 0.05, 0.25), Vector3.ZERO, Vector3(3.3, 1.15, 3.6))
+	var forma_escudo: Array = modelo.get_meta("escudo_forma", [Vector3(0, 0.05, 0.25), Vector3(3.3, 1.15, 3.6)])
+	escudo_visual = Modelos.parte(pivo, Modelos.casca_facetada(2), _mat_escudo, forma_escudo[0], Vector3.ZERO, forma_escudo[1])
 	escudo_visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	# colisão
 	area = Area3D.new()
@@ -125,7 +126,7 @@ func _ready() -> void:
 	var mat_clarao := Shaders.material("clarao")
 	var q2 := QuadMesh.new()
 	q2.size = Vector2(1.0, 1.0)
-	for pos in [Vector3(0, 0, -3.9), Vector3(2.75, -0.28, -1.45), Vector3(-2.75, -0.28, -1.45)]:
+	for pos in _canhoes():
 		var c := MeshInstance3D.new()
 		c.mesh = q2
 		c.material_override = mat_clarao
@@ -135,6 +136,11 @@ func _ready() -> void:
 		pivo.add_child(c)
 		_claroes.append(c)
 	automatico = Game.args.has("auto")
+
+
+## Bocas dos canhões [nariz, asa direita, asa esquerda] em coordenadas da nave.
+func _canhoes() -> Array:
+	return modelo.get_meta("canhoes", [Vector3(0, 0, -3.9), Vector3(2.75, -0.28, -1.45), Vector3(-2.75, -0.28, -1.45)])
 
 
 func girando() -> bool:
@@ -276,9 +282,14 @@ func _atirar() -> void:
 	var lado := pivo.global_transform.basis.x
 	var cima := pivo.global_transform.basis.y
 	var avanco := Vector3(0, 0, -fase.velocidade_atual)
-	var nariz := base + dir * 3.5
-	var asa_d := base + lado * 2.75 + dir * 1.0 - cima * 0.28
-	var asa_e := base - lado * 2.75 + dir * 1.0 - cima * 0.28
+	# bocas dos canhões da nave (meta "canhoes" do modelo; X-1 por padrão)
+	var cn := _canhoes()
+	var c0: Vector3 = cn[0]
+	var c1: Vector3 = cn[1]
+	var c2: Vector3 = cn[2]
+	var nariz := base + dir * (-c0.z - 0.4) + cima * c0.y
+	var asa_d := base + lado * c1.x + dir * (-c1.z - 0.45) + cima * c1.y
+	var asa_e := base + lado * c2.x + dir * (-c2.z - 0.45) + cima * c2.y
 	var d := dano_mult
 	var nv := clampi(nivel_laser, 1, 3)
 	match arma:
@@ -528,8 +539,9 @@ func _montar_modulo_abissal() -> void:
 	_mat_campo = Shaders.material(nome, {"cor": cor, "intensidade": 1.0})
 	_mat_campo_int = Shaders.material("campo_pressao_interno", {"cor": cor, "intensidade": 0.8})
 	_mat_campo_int.render_priority = -1
-	var escala := Vector3(3.0, 1.75, 4.3)
-	var centro := Vector3(0, 0.1, 0.25)
+	var env: Array = modelo.get_meta("envelope", [Vector3(0, 0.1, 0.25), Vector3(3.0, 1.75, 4.3)])
+	var escala: Vector3 = env[1]
+	var centro: Vector3 = env[0]
 	for m in [_mat_campo_int, _mat_campo]:
 		var mi := Modelos.parte(_campo, envelope, m, centro, Vector3.ZERO, escala)
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
